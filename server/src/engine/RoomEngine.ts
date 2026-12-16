@@ -32,6 +32,17 @@ export type RoomConfig = {
 
 export type EngineResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
+/** Everything worth keeping across a server restart (members are intentionally excluded). */
+export type RoomSnapshot = {
+  version: 1;
+  config: RoomConfig;
+  queue: QueueItem[];
+  messages: ChatMessage[];
+  playback: PlaybackState;
+  votes: Record<string, Record<string, 1 | -1>>;
+  savedAt: number;
+};
+
 const DEFAULT_SETTINGS: RoomSettings = {
   whoCanAdd: 'everyone',
   slowModeSeconds: 0,
@@ -65,10 +76,79 @@ export class RoomEngine {
   private readonly votes = new Map<string, Map<string, 1 | -1>>();
   private skipVoters = new Set<string>();
   private playback: PlaybackState = emptyPlayback();
+  private revision = 1;
+  private savedRevision = 0;
 
   constructor(config: RoomConfig) {
     this.config = config;
     this.settings = { ...DEFAULT_SETTINGS, ...config.settings };
+  }
+
+  /** Rebuild a room from a persisted snapshot. Playback restarts from the current song. */
+  static fromSnapshot(snapshot: RoomSnapshot, now = Date.now()): RoomEngine {
+    const room = new RoomEngine(snapshot.config);
+    room.messages.push(...snapshot.messages.slice(-CHAT_HISTORY_LIMIT));
+    room.queue.restore(snapshot.queue ?? []);
+    for (const [itemId, votes] of Object.entries(snapshot.votes ?? {})) {
+      room.votes.set(itemId, new Map(Object.entries(votes)));
+    }
+    if (snapshot.playback?.song && snapshot.playback.source) {
+      room.queue.restore([
+        {
+          id: randomUUID(),
+          roomId: snapshot.config.id,
+          song: snapshot.playback.song,
+          source: snapshot.playback.source,
+          addedBy: 'restored',
+          addedByNickname: snapshot.playback.addedByNickname ?? 'Earlier',
+          isAuto: true,
+          score: 0,
+          createdAt: now,
+        },
+        ...room.queue.list(),
+      ]);
+      room.startNext(now);
+    }
+    room.savedRevision = room.revision;
+    return room;
+  }
+
+  toSnapshot(now = Date.now()): RoomSnapshot {
+    const votes: Record<string, Record<string, 1 | -1>> = {};
+    for (const [itemId, userVotes] of this.votes) {
+      votes[itemId] = Object.fromEntries(userVotes);
+    }
+    return {
+      version: 1,
+      config: this.config,
+      queue: this.getQueue(),
+      messages: this.getMessages(),
+      playback: this.getPlayback(),
+      votes,
+      savedAt: now,
+    };
+  }
+
+  isDirty(): boolean {
+    return this.revision !== this.savedRevision;
+  }
+
+  /** Revision captured when a snapshot was taken. */
+  getRevision(): number {
+    return this.revision;
+  }
+
+  /** Mark the given revision as saved; newer changes keep the room dirty. */
+  markSaved(revision: number): void {
+    if (this.revision === revision) this.savedRevision = revision;
+  }
+
+  clearDirty(): void {
+    this.savedRevision = this.revision;
+  }
+
+  private markDirty(): void {
+    this.revision += 1;
   }
 
   get id(): string {
@@ -105,6 +185,9 @@ export class RoomEngine {
       createdAt: member.joinedAt,
       system: true,
     });
+    if (this.playback.status === 'idle' && this.queue.length > 0) {
+      this.startNext(member.joinedAt);
+    }
     return { ok: true, value: member };
   }
 
@@ -204,6 +287,7 @@ export class RoomEngine {
     if (this.playback.status === 'idle') {
       this.startNext(params.now ?? Date.now());
     }
+    this.markDirty();
     return { ok: true, value: item };
   }
 
@@ -243,6 +327,7 @@ export class RoomEngine {
     }
     this.votes.set(item.id, votes);
     item.score = [...votes.values()].reduce((sum, value) => sum + value, 0);
+    this.markDirty();
     return { ok: true, value: item };
   }
 
@@ -257,6 +342,7 @@ export class RoomEngine {
     }
     this.queue.remove(queueItemId);
     this.votes.delete(queueItemId);
+    this.markDirty();
     return { ok: true, value: item };
   }
 
@@ -266,6 +352,7 @@ export class RoomEngine {
     if (this.playback.status === 'idle') return { ok: false, error: 'Nothing is playing' };
 
     this.skipVoters.add(userId);
+    this.markDirty();
     const needed = this.skipNeeded();
     if (this.skipVoters.size >= needed) {
       this.startNext(now);
@@ -283,6 +370,7 @@ export class RoomEngine {
     if (this.playback.status !== 'playing') return { ok: false, error: 'Nothing is playing' };
     const position = Math.max(0, now - (this.playback.startedAtServerMs ?? now));
     this.playback = { ...this.playback, status: 'paused', pausedPositionMs: position };
+    this.markDirty();
     return { ok: true, value: this.getPlayback() };
   }
 
@@ -296,6 +384,7 @@ export class RoomEngine {
       startedAtServerMs: now - position,
       pausedPositionMs: null,
     };
+    this.markDirty();
     return { ok: true, value: this.getPlayback() };
   }
 
@@ -354,6 +443,7 @@ export class RoomEngine {
   }
 
   private startNext(now: number): boolean {
+    this.markDirty();
     this.skipVoters = new Set<string>();
     const next = this.queue.next();
     if (!next) {
@@ -393,6 +483,7 @@ export class RoomEngine {
     if (this.messages.length > CHAT_HISTORY_LIMIT) {
       this.messages.splice(0, this.messages.length - CHAT_HISTORY_LIMIT);
     }
+    this.markDirty();
     return message;
   }
 }

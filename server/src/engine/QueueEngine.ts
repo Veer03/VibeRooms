@@ -60,6 +60,14 @@ export class QueueEngine {
     return [...this.items];
   }
 
+  /** Replace the queue with persisted items (used on boot). */
+  restore(items: QueueItem[]): void {
+    this.items.length = 0;
+    for (const item of items) {
+      this.items.push({ ...item, song: { ...item.song }, source: { ...item.source } });
+    }
+  }
+
   get length(): number {
     return this.items.length;
   }

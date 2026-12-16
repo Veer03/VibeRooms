@@ -18,6 +18,8 @@ cp .env.example client/.env   # Windows: copy .env.example client\.env
 npm run dev
 ```
 
+For persistence, run `supabase/migrations/0001_init.sql` and `0002_room_snapshots.sql` in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. Details: `docs/persistence.md`.
+
 - Client: http://localhost:5173
 - Server health: http://localhost:4000/health
 
@@ -28,7 +30,7 @@ npm run dev
 - Shared queue with up/down votes, per-person queue limit, host/owner removal, skip vote, host pause/resume, and emoji reactions.
 - Automatic skip of broken/non-embeddable videos and server-clock drift correction.
 
-Rooms and queues are in memory until the Supabase persistence phase lands.
+Rooms, queues, votes, and recent chat persist to Supabase when it is configured (see `docs/persistence.md`); otherwise they stay in memory.
 
 ## Scripts
 - `npm run dev` — run server + client together
@@ -42,6 +44,7 @@ Rooms and queues are in memory until the Supabase persistence phase lands.
 - `docs/phase-0-testing.md` — Phase 0 test steps
 - `docs/phase-1-testing.md` — Phase 1 rooms + chat test steps
 - `docs/phase-2-testing.md` — Phase 2 playback, search, queue, and vote test steps
+- `docs/persistence.md` — Supabase room persistence setup and verification
 - `C:\Users\veerp\.opencode\plan\viberooms-plan.md` — phase-by-phase implementation plan
 
 ## Env vars

@@ -1,6 +1,6 @@
 # Phase 2 — Synced playback, search, queue features
 
-Phase 2 rooms are still stored **in memory**. Restarting the server clears rooms and queues; Supabase persistence is the next phase.
+Rooms persist to Supabase when configured (migration `0002_room_snapshots.sql`), otherwise they stay in memory. See `docs/persistence.md`.
 
 ## Automated
 ```bash
@@ -42,4 +42,4 @@ Covered:
 - Playback is synchronized via a server clock plus periodic drift correction. It is not sample-accurate and does not play with the phone locked or in the background (YouTube embed limitation).
 - Only public, embeddable videos are allowed. Broken embed errors (2, 5, 100, 101, 150, 153) skip automatically.
 - The room creator is the host. Host powers currently cover pause/resume and removing any song.
-- No Supabase persistence yet: rooms, queue, and chat reset on server restart.
+- Persistence is snapshot-based every ~15 seconds (plus Ctrl+C). Without the migration or Supabase keys, rooms reset on restart.
