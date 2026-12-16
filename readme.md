@@ -27,6 +27,7 @@ For persistence, run `supabase/migrations/0001_init.sql` and `0002_room_snapshot
 - Create or join public rooms (random, by link, or by id), with guest nicknames.
 - Live chat, member list, join/leave system lines, slow mode and rate limits.
 - Paste a YouTube link or search songs (official YouTube Data API), then play in sync via the official IFrame player.
+- Genre-aware **suggested songs** for each room from a curated 48-song seed catalog (Punjabi, Bollywood, Hindi pop, English pop, lo-fi, hip hop).
 - Shared queue with up/down votes, per-person queue limit, host/owner removal, skip vote, host pause/resume, and emoji reactions.
 - Automatic skip of broken/non-embeddable videos and server-clock drift correction.
 
@@ -45,6 +46,7 @@ Rooms, queues, votes, and recent chat persist to Supabase when it is configured 
 - `docs/phase-1-testing.md` — Phase 1 rooms + chat test steps
 - `docs/phase-2-testing.md` — Phase 2 playback, search, queue, and vote test steps
 - `docs/persistence.md` — Supabase room persistence setup and verification
+- `docs/phase-3-testing.md` — seed catalog + suggestions test steps
 - `C:\Users\veerp\.opencode\plan\viberooms-plan.md` — phase-by-phase implementation plan
 
 ## Env vars

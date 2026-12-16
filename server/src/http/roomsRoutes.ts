@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { RoomRegistry, roomRegistry } from '../rooms/RoomRegistry.js';
+import { recommendSongs, songKey } from '../catalog/recommend.js';
 
 const createRoomSchema = z.object({
   name: z.string().trim().min(1).max(60),
@@ -43,6 +44,27 @@ export function createRoomsRouter(registry: RoomRegistry = roomRegistry): Router
       return;
     }
     res.json({ room: engine.toPublicRoom() });
+  });
+
+  router.get('/:roomId/suggestions', (req, res) => {
+    const engine = registry.get(req.params.roomId);
+    if (!engine) {
+      res.status(404).json({ error: 'Room not found' });
+      return;
+    }
+
+    const publicRoom = engine.toPublicRoom();
+    const playbackSong = engine.getPlayback().song;
+    const active = [...(playbackSong ? [playbackSong] : []), ...engine.getQueue().map((i) => i.song)];
+
+    const suggestions = recommendSongs({
+      genre: publicRoom.genre,
+      language: publicRoom.language,
+      excludeKeys: active.map((song) => songKey(song.artist, song.title)),
+      recentArtists: active.map((song) => song.artist),
+      limit: 6,
+    });
+    res.json({ suggestions });
   });
 
   return router;

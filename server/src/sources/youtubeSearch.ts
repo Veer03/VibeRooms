@@ -1,5 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
-import { parseIsoDuration, splitArtistTitle, YouTubeError } from './youtube.js';
+import {
+  parseIsoDuration,
+  splitArtistTitle,
+  YouTubeError,
+  type ResolvedSong,
+} from './youtube.js';
 
 /** A lightweight search hit the client can queue by video id. */
 export type SearchResult = {
@@ -137,4 +143,33 @@ export async function searchYouTubeSongs(
 
   cache.set(cacheKey, { at: Date.now(), results });
   return results;
+}
+
+/** Resolve a catalog suggestion ("Artist Title") into a queueable song. */
+export async function resolveSongFromQuery(
+  query: string,
+  apiKey = config.YOUTUBE_API_KEY,
+): Promise<ResolvedSong> {
+  const results = await searchYouTubeSongs(query, apiKey);
+  const first = results[0];
+  if (!first) {
+    throw new YouTubeError('No playable video matched that song', 'not_found');
+  }
+  return {
+    song: {
+      id: randomUUID(),
+      artist: first.artist,
+      title: first.title,
+      mbid: null,
+      language: null,
+      genres: [],
+      blocked: false,
+    },
+    source: {
+      source: 'youtube',
+      sourceId: first.videoId,
+      durationMs: first.durationMs,
+      embeddable: true,
+    },
+  };
 }

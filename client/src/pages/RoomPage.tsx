@@ -16,6 +16,7 @@ import Player from '../components/Player';
 import QueuePanel from '../components/QueuePanel';
 import RoomHeader from '../components/RoomHeader';
 import SongSearch from '../components/SongSearch';
+import Suggestions from '../components/Suggestions';
 import { getGuest } from '../lib/guest';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
@@ -127,6 +128,12 @@ export default function RoomPage() {
     });
   }
 
+  function addQuery(query: string): Promise<{ ok: boolean; error?: string }> {
+    return new Promise((resolve) => {
+      getSocket().emit('queue:addQuery', { roomId, query }, resolve);
+    });
+  }
+
   function vote(queueItemId: string, value: 1 | -1) {
     getSocket().emit('queue:vote', { roomId, queueItemId, value }, (result) => {
       if (!result.ok) setError(result.error ?? 'Could not vote');
@@ -201,6 +208,12 @@ export default function RoomPage() {
               onPause={pause}
               onResume={resume}
               onReaction={react}
+            />
+            <Suggestions
+              roomId={roomId}
+              activeKey={`${state.playback.song?.id ?? ''}:${state.queue.map((i) => i.id).join(',')}`}
+              onAdd={addQuery}
+              disabled={!joined}
             />
             <SongSearch onAdd={addSong} disabled={!joined} />
             <AddSongLink onAdd={addSong} disabled={!joined} />

@@ -4,6 +4,7 @@ import type { QueueItem } from '@viberooms/shared';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
 import { resolveSongFromLink, type ResolvedSong } from '../sources/youtube.js';
+import { resolveSongFromQuery } from '../sources/youtubeSearch.js';
 
 const joinSchema = z.object({
   roomId: z.string().trim().min(1).max(80),
@@ -19,6 +20,11 @@ const chatSchema = z.object({
 const addSongSchema = z.object({
   roomId: z.string().trim().min(1).max(80),
   link: z.string().trim().min(1).max(500),
+});
+
+const addQuerySchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  query: z.string().trim().min(1).max(200),
 });
 
 const voteSchema = z.object({
@@ -54,9 +60,13 @@ type RoomSocketData = {
 
 export type RoomHandlerDeps = {
   resolveLink: (link: string) => Promise<ResolvedSong>;
+  searchSong: (query: string) => Promise<ResolvedSong>;
 };
 
-const defaultDeps: RoomHandlerDeps = { resolveLink: resolveSongFromLink };
+const defaultDeps: RoomHandlerDeps = {
+  resolveLink: resolveSongFromLink,
+  searchSong: resolveSongFromQuery,
+};
 
 export function attachRoomHandlers(
   io: VibeSocketServer,
@@ -142,46 +152,16 @@ export function attachRoomHandlers(
         ack?.({ ok: false, error: 'Paste a valid YouTube link' });
         return;
       }
+      await resolveAndQueue(io, registry, data, deps.resolveLink, parsed.data.link, parsed.data.roomId, ack);
+    });
 
-      const engine = registry.get(parsed.data.roomId);
-      const guestId = data.guestId;
-      if (!engine) {
-        ack?.({ ok: false, error: 'Room not found' });
+    socket.on('queue:addQuery', async (payload, ack) => {
+      const parsed = addQuerySchema.safeParse(payload);
+      if (!parsed.success) {
+        ack?.({ ok: false, error: 'Pick a song to add' });
         return;
       }
-      if (!guestId) {
-        ack?.({ ok: false, error: 'Join the room before adding songs' });
-        return;
-      }
-      const member = engine.getMembers().find((m) => m.userId === guestId);
-      if (!member) {
-        ack?.({ ok: false, error: 'Join the room before adding songs' });
-        return;
-      }
-
-      try {
-        const resolved = await deps.resolveLink(parsed.data.link);
-        const added = engine.addSongToQueue({
-          song: resolved.song,
-          source: resolved.source,
-          addedBy: guestId,
-          addedByNickname: member.nickname,
-        });
-        if (!added.ok) {
-          ack?.({ ok: false, error: added.error });
-          return;
-        }
-
-        broadcastQueue(io, parsed.data.roomId, engine.getQueue());
-        io.to(parsed.data.roomId).emit('playback:update', engine.getPlayback());
-        io.to(parsed.data.roomId).emit('notice', {
-          text: `${member.nickname} added ${resolved.song.title}`,
-        });
-        ack?.({ ok: true });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Could not add that song';
-        ack?.({ ok: false, error: message });
-      }
+      await resolveAndQueue(io, registry, data, deps.searchSong, parsed.data.query, parsed.data.roomId, ack);
     });
 
     socket.on('queue:vote', (payload, ack) => {
@@ -320,6 +300,54 @@ export function attachRoomHandlers(
       data.joinedRooms?.clear();
     });
   });
+}
+
+async function resolveAndQueue(
+  io: VibeSocketServer,
+  registry: RoomRegistry,
+  data: RoomSocketData,
+  resolve: (value: string) => Promise<ResolvedSong>,
+  value: string,
+  roomId: string,
+  ack?: (result: { ok: boolean; error?: string }) => void,
+) {
+  const engine = registry.get(roomId);
+  const guestId = data.guestId;
+  if (!engine) {
+    ack?.({ ok: false, error: 'Room not found' });
+    return;
+  }
+  if (!guestId) {
+    ack?.({ ok: false, error: 'Join the room before adding songs' });
+    return;
+  }
+  const member = engine.getMembers().find((m) => m.userId === guestId);
+  if (!member) {
+    ack?.({ ok: false, error: 'Join the room before adding songs' });
+    return;
+  }
+
+  try {
+    const resolved = await resolve(value);
+    const added = engine.addSongToQueue({
+      song: resolved.song,
+      source: resolved.source,
+      addedBy: guestId,
+      addedByNickname: member.nickname,
+    });
+    if (!added.ok) {
+      ack?.({ ok: false, error: added.error });
+      return;
+    }
+
+    broadcastQueue(io, roomId, engine.getQueue());
+    io.to(roomId).emit('playback:update', engine.getPlayback());
+    io.to(roomId).emit('notice', { text: `${member.nickname} added ${resolved.song.title}` });
+    ack?.({ ok: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not add that song';
+    ack?.({ ok: false, error: message });
+  }
 }
 
 function broadcastQueue(io: VibeSocketServer, roomId: string, queue: QueueItem[]) {

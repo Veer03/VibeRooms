@@ -16,6 +16,10 @@ export type ClientToServerEvents = {
     payload: { roomId: string; link: string },
     ack?: (result: { ok: boolean; error?: string }) => void,
   ) => void;
+  'queue:addQuery': (
+    payload: { roomId: string; query: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
   'queue:vote': (
     payload: { roomId: string; queueItemId: string; value: 1 | -1 },
     ack?: (result: { ok: boolean; error?: string; score?: number }) => void,

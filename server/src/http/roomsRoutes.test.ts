@@ -37,6 +37,23 @@ describe('rooms REST API', () => {
     await request(app).get('/api/rooms/nope').expect(404);
   });
 
+  it('suggests songs that match the room genre and language', async () => {
+    const registry = new RoomRegistry();
+    const app = createApp(registry);
+    const created = await request(app)
+      .post('/api/rooms')
+      .send({ name: 'Punjabi Night', genre: 'Punjabi', language: 'Punjabi' })
+      .expect(201);
+    const id = created.body.room.id as string;
+
+    const response = await request(app).get(`/api/rooms/${id}/suggestions`).expect(200);
+    const suggestions = response.body.suggestions as { genre: string; query: string }[];
+    expect(suggestions).toHaveLength(6);
+    expect(suggestions[0]?.genre).toBe('Punjabi');
+    expect(suggestions[0]?.query).toMatch(/ /);
+    await request(app).get('/api/rooms/nope/suggestions').expect(404);
+  });
+
   it('returns a random public room or 404 when none exist', async () => {
     const app = createApp(new RoomRegistry());
     await request(app).get('/api/rooms/random').expect(404);

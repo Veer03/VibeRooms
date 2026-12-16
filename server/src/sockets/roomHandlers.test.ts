@@ -32,6 +32,10 @@ const testSource = {
 
 const fakeDeps = {
   resolveLink: async () => ({ song: testSong, source: testSource }),
+  searchSong: async () => ({
+    song: { ...testSong, id: 'song-search', title: 'Searched Song' },
+    source: testSource,
+  }),
 };
 
 type TestClient = ClientSocket<ServerToClientEvents, ClientToServerEvents>;
@@ -124,6 +128,23 @@ describe('room socket handlers', () => {
     expect(playback.song?.title).toBe('Never Gonna Give You Up');
     expect(playback.source?.sourceId).toBe('dQw4w9WgXcQ');
     expect(typeof playback.startedAtServerMs).toBe('number');
+  });
+
+  it('resolves a catalog query and queues it', async () => {
+    const room = registry.create({ name: 'Test Room' });
+    const client = await connect();
+    await join(client, room.id, 'guest-a', 'Aman');
+
+    const playbackUpdate = waitFor<PlaybackState>(client, 'playback:update');
+    const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      client.emit('queue:addQuery', { roomId: room.id, query: 'Artist Song' }, resolve);
+    });
+
+    expect(ack.ok).toBe(true);
+    await expect(playbackUpdate).resolves.toMatchObject({
+      status: 'playing',
+      song: { title: 'Searched Song' },
+    });
   });
 
   it('skips a broken video and goes idle', async () => {
