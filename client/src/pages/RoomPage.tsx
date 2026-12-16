@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
+  ChatMessage,
   PlaybackState,
   QueueItem,
   Reaction,
+  RoomSettings,
   RoomState,
   SkipVoteState,
 } from '@viberooms/shared';
@@ -15,6 +17,7 @@ import PlaybackControls from '../components/PlaybackControls';
 import Player from '../components/Player';
 import QueuePanel from '../components/QueuePanel';
 import RoomHeader from '../components/RoomHeader';
+import SettingsPanel from '../components/SettingsPanel';
 import SongSearch from '../components/SongSearch';
 import Suggestions from '../components/Suggestions';
 import { getGuest } from '../lib/guest';
@@ -23,9 +26,11 @@ import { medianOffset } from '../lib/sync';
 
 export default function RoomPage() {
   const { roomId = '' } = useParams();
+  const navigate = useNavigate();
   const guest = useRef(getGuest()).current;
   const [state, setState] = useState<RoomState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [joined, setJoined] = useState(false);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
@@ -61,6 +66,19 @@ export default function RoomPage() {
     function onNotice(payload: { text: string }) {
       if (payload.text !== 'connected') setError(payload.text);
     }
+    function onSettingsUpdated(payload: { roomId: string; settings: RoomSettings }) {
+      setState((prev) => (prev ? { ...prev, settings: payload.settings } : prev));
+    }
+    function onKicked(payload: { roomId: string; userId: string; reason: string }) {
+      if (payload.userId !== guest.id) return;
+      setJoined(false);
+      setError(
+        payload.reason === 'banned'
+          ? 'You were banned from this room.'
+          : 'You were removed from this room.',
+      );
+      window.setTimeout(() => navigate('/'), 1_500);
+    }
     function onChatMessage(message: RoomState['messages'][number]) {
       setState((prev) => {
         if (!prev) return prev;
@@ -77,6 +95,8 @@ export default function RoomPage() {
     socket.on('reaction', onReaction);
     socket.on('chat:message', onChatMessage);
     socket.on('notice', onNotice);
+    socket.on('room:settingsUpdated', onSettingsUpdated);
+    socket.on('room:kicked', onKicked);
 
     socket.emit('room:join', { roomId, guestId: guest.id, nickname: guest.nickname }, (next) => {
       if (!next) {
@@ -112,6 +132,8 @@ export default function RoomPage() {
       socket.off('reaction', onReaction);
       socket.off('chat:message', onChatMessage);
       socket.off('notice', onNotice);
+      socket.off('room:settingsUpdated', onSettingsUpdated);
+      socket.off('room:kicked', onKicked);
       setJoined(false);
     };
   }, [roomId, guest.id, guest.nickname]);
@@ -172,6 +194,41 @@ export default function RoomPage() {
     getSocket().emit('playback:broken', { roomId, songId, code });
   }
 
+  function kick(userId: string) {
+    getSocket().emit('mod:kick', { roomId, userId }, (result) => {
+      if (!result.ok) setError(result.error ?? 'Could not remove that person');
+    });
+  }
+
+  function ban(userId: string) {
+    getSocket().emit('mod:ban', { roomId, userId }, (result) => {
+      if (!result.ok) setError(result.error ?? 'Could not ban that person');
+    });
+  }
+
+  function updateSettings(patch: Partial<RoomSettings>) {
+    getSocket().emit('room:settings', { roomId, settings: patch }, (result) => {
+      if (!result.ok) setError(result.error ?? 'Could not update settings');
+    });
+  }
+
+  function reportMessage(message: ChatMessage) {
+    const reason = window.prompt('Why are you reporting this message?');
+    if (!reason || reason.trim().length < 3) return;
+    getSocket().emit(
+      'report:create',
+      { roomId, targetType: 'message', targetId: message.id, reason: reason.trim() },
+      (result) => {
+        if (!result.ok) {
+          setError(result.error ?? 'Could not send report');
+          return;
+        }
+        setInfo('Report sent to the host');
+        window.setTimeout(() => setInfo(null), 3_000);
+      },
+    );
+  }
+
   if (!state) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-100">
@@ -193,6 +250,11 @@ export default function RoomPage() {
         {error && (
           <p className="rounded-lg border border-amber-900 bg-amber-950/40 px-4 py-2 text-sm text-amber-300">
             {error}
+          </p>
+        )}
+        {info && (
+          <p className="rounded-lg border border-emerald-900 bg-emerald-950/40 px-4 py-2 text-sm text-emerald-300">
+            {info}
           </p>
         )}
 
@@ -228,7 +290,13 @@ export default function RoomPage() {
 
           <div className="space-y-4">
             <div className="relative flex h-[420px]">
-              <ChatPanel messages={state.messages} onSend={sendMessage} disabled={!joined} error={chatError} />
+              <ChatPanel
+                messages={state.messages}
+                onSend={sendMessage}
+                onReport={reportMessage}
+                disabled={!joined}
+                error={chatError}
+              />
               <div className="pointer-events-none absolute bottom-16 right-3 flex flex-col items-end gap-1">
                 {reactions.map((reaction) => (
                   <span
@@ -240,7 +308,14 @@ export default function RoomPage() {
                 ))}
               </div>
             </div>
-            <MemberList members={state.members} />
+            <MemberList
+              members={state.members}
+              currentUserId={guest.id}
+              isHost={isHost}
+              onKick={kick}
+              onBan={ban}
+            />
+            {isHost && <SettingsPanel settings={state.settings} onUpdate={updateSettings} />}
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-400">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Invite</h2>
               <p className="mt-2 text-xs text-slate-500">Share this room link with friends.</p>

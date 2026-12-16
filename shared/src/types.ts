@@ -86,7 +86,21 @@ export type RoomState = {
   queue: QueueItem[];
   messages: ChatMessage[];
   playback: PlaybackState;
+  settings: RoomSettings;
   serverNow: number;
+};
+
+export type ReportTarget = 'message' | 'user' | 'song' | 'room';
+
+export type Report = {
+  id: string;
+  roomId: string;
+  reporterId: string;
+  reporterNickname: string;
+  targetType: ReportTarget;
+  targetId: string;
+  reason: string;
+  createdAt: number;
 };
 
 export type SkipVoteState = {

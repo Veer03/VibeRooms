@@ -4,11 +4,12 @@ import type { ChatMessage } from '@viberooms/shared';
 type Props = {
   messages: ChatMessage[];
   onSend: (body: string) => void;
+  onReport?: (message: ChatMessage) => void;
   disabled?: boolean;
   error?: string | null;
 };
 
-export default function ChatPanel({ messages, onSend, disabled, error }: Props) {
+export default function ChatPanel({ messages, onSend, onReport, disabled, error }: Props) {
   const [body, setBody] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -37,9 +38,19 @@ export default function ChatPanel({ messages, onSend, disabled, error }: Props) 
               {message.body}
             </p>
           ) : (
-            <p key={message.id} className="text-sm">
+            <p key={message.id} className="group text-sm">
               <span className="font-semibold text-indigo-300">{message.nickname}</span>{' '}
               <span className="text-slate-200">{message.body}</span>
+              {onReport && (
+                <button
+                  onClick={() => onReport(message)}
+                  title="Report this message"
+                  aria-label="Report this message"
+                  className="ml-1 text-xs text-slate-600 opacity-0 transition hover:text-amber-400 group-hover:opacity-100"
+                >
+                  ⚑
+                </button>
+              )}
             </p>
           ),
         )}

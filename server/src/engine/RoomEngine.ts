@@ -5,6 +5,8 @@ import type {
   PlaybackState,
   PublicRoom,
   QueueItem,
+  Report,
+  ReportTarget,
   RoomMember,
   RoomSettings,
   RoomState,
@@ -16,6 +18,9 @@ import { isFinished } from './PlaybackClock.js';
 export const CHAT_HISTORY_LIMIT = 50;
 export const MAX_CHAT_LENGTH = 500;
 export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5_000 };
+export const QUEUE_ADD_RATE_LIMIT = { maxAdds: 8, windowMs: 60_000 };
+const MATURE_WORDS = ['porn', 'xxx', 'nude', 'nsfw', 'sex tape', 'fuck'];
+const REPORT_LIMIT = 200;
 
 export type RoomConfig = {
   id: string;
@@ -40,6 +45,8 @@ export type RoomSnapshot = {
   messages: ChatMessage[];
   playback: PlaybackState;
   votes: Record<string, Record<string, 1 | -1>>;
+  settings?: RoomSettings;
+  bannedUserIds?: string[];
   savedAt: number;
 };
 
@@ -66,12 +73,20 @@ function clampName(input: string): string {
   return input.trim().replace(/\s+/g, ' ').slice(0, 40);
 }
 
+function isMature(song: Song): boolean {
+  const haystack = `${song.artist} ${song.title}`.toLowerCase();
+  return MATURE_WORDS.some((word) => haystack.includes(word));
+}
+
 export class RoomEngine {
   private readonly config: RoomConfig;
   private readonly members = new Map<string, RoomMember>();
   private readonly messages: ChatMessage[] = [];
   private readonly chatTimes = new Map<string, number[]>();
-  private readonly settings: RoomSettings;
+  private readonly addTimes = new Map<string, number[]>();
+  private settings: RoomSettings;
+  private readonly banned = new Set<string>();
+  private readonly reports: Report[] = [];
   private readonly queue = new QueueEngine();
   private readonly votes = new Map<string, Map<string, 1 | -1>>();
   private skipVoters = new Set<string>();
@@ -92,6 +107,8 @@ export class RoomEngine {
     for (const [itemId, votes] of Object.entries(snapshot.votes ?? {})) {
       room.votes.set(itemId, new Map(Object.entries(votes)));
     }
+    if (snapshot.settings) room.settings = { ...room.settings, ...snapshot.settings };
+    for (const userId of snapshot.bannedUserIds ?? []) room.banned.add(userId);
     if (snapshot.playback?.song && snapshot.playback.source) {
       room.queue.restore([
         {
@@ -125,6 +142,8 @@ export class RoomEngine {
       messages: this.getMessages(),
       playback: this.getPlayback(),
       votes,
+      settings: { ...this.settings },
+      bannedUserIds: [...this.banned],
       savedAt: now,
     };
   }
@@ -160,6 +179,7 @@ export class RoomEngine {
     const nickname = clampName(params.nickname);
     if (!userId) return { ok: false, error: 'Missing user id' };
     if (!nickname) return { ok: false, error: 'Pick a nickname first' };
+    if (this.banned.has(userId)) return { ok: false, error: 'You are banned from this room' };
 
     const existing = this.members.get(userId);
     if (existing) {
@@ -261,6 +281,18 @@ export class RoomEngine {
     if (this.settings.whoCanAdd === 'host' && member.role !== 'host') {
       return { ok: false, error: 'Only the host can add songs right now' };
     }
+    const now = params.now ?? Date.now();
+    if (this.settings.matureFilter && isMature(params.song)) {
+      return { ok: false, error: 'The mature filter blocked that song' };
+    }
+    const recentAdds = (this.addTimes.get(params.addedBy) ?? []).filter(
+      (time) => now - time < QUEUE_ADD_RATE_LIMIT.windowMs,
+    );
+    if (recentAdds.length >= QUEUE_ADD_RATE_LIMIT.maxAdds) {
+      return { ok: false, error: 'You are adding songs too fast' };
+    }
+    recentAdds.push(now);
+    this.addTimes.set(params.addedBy, recentAdds);
     if (this.queue.length >= MAX_QUEUE_LENGTH) {
       return { ok: false, error: 'The queue is full' };
     }
@@ -281,11 +313,11 @@ export class RoomEngine {
       source: params.source,
       addedBy: params.addedBy,
       addedByNickname: member.nickname,
-      createdAt: params.now,
+      createdAt: now,
     });
 
     if (this.playback.status === 'idle') {
-      this.startNext(params.now ?? Date.now());
+      this.startNext(now);
     }
     this.markDirty();
     return { ok: true, value: item };
@@ -392,6 +424,111 @@ export class RoomEngine {
     return this.members.get(userId)?.role === 'host';
   }
 
+  isBanned(userId: string): boolean {
+    return this.banned.has(userId);
+  }
+
+  getSettings(): RoomSettings {
+    return { ...this.settings };
+  }
+
+  /** Host-only room settings. Invalid values are ignored (not fatal). */
+  updateSettings(
+    userId: string,
+    patch: Partial<RoomSettings>,
+  ): EngineResult<RoomSettings> {
+    if (!this.isHost(userId)) return { ok: false, error: 'Only the host can change settings' };
+
+    const next: RoomSettings = { ...this.settings };
+    if (patch.whoCanAdd === 'everyone' || patch.whoCanAdd === 'members' || patch.whoCanAdd === 'host') {
+      next.whoCanAdd = patch.whoCanAdd;
+    }
+    if (typeof patch.slowModeSeconds === 'number' && Number.isFinite(patch.slowModeSeconds)) {
+      next.slowModeSeconds = Math.min(120, Math.max(0, Math.round(patch.slowModeSeconds)));
+    }
+    if (typeof patch.matureFilter === 'boolean') next.matureFilter = patch.matureFilter;
+    if (typeof patch.maxSongsPerUser === 'number' && Number.isFinite(patch.maxSongsPerUser)) {
+      next.maxSongsPerUser = Math.min(10, Math.max(1, Math.round(patch.maxSongsPerUser)));
+    }
+    if (typeof patch.skipThreshold === 'number' && Number.isFinite(patch.skipThreshold)) {
+      next.skipThreshold = Math.min(0.9, Math.max(0.3, patch.skipThreshold));
+    }
+
+    this.settings = next;
+    this.markDirty();
+    return { ok: true, value: this.getSettings() };
+  }
+
+  kickMember(userId: string, byUserId: string, now = Date.now()): EngineResult<RoomMember> {
+    if (!this.isHost(byUserId)) return { ok: false, error: 'Only the host can remove people' };
+    if (userId === byUserId) return { ok: false, error: 'You cannot remove yourself' };
+    const target = this.members.get(userId);
+    if (!target) return { ok: false, error: 'That person is not in the room' };
+    if (target.role === 'host') return { ok: false, error: 'You cannot remove the host' };
+    this.removeMember(userId, now, 'removed from the room');
+    return { ok: true, value: target };
+  }
+
+  banMember(userId: string, byUserId: string, now = Date.now()): EngineResult<RoomMember> {
+    if (!this.isHost(byUserId)) return { ok: false, error: 'Only the host can ban people' };
+    if (userId === byUserId) return { ok: false, error: 'You cannot ban yourself' };
+    if (this.config.hostId === userId) return { ok: false, error: 'You cannot ban the host' };
+    const target = this.members.get(userId);
+    this.banned.add(userId);
+    this.markDirty();
+    if (!target) return { ok: true, value: { userId, nickname: 'Guest', role: 'member', joinedAt: now } };
+    this.removeMember(userId, now, 'banned from the room');
+    return { ok: true, value: target };
+  }
+
+  addReport(params: {
+    reporterId: string;
+    targetType: ReportTarget;
+    targetId: string;
+    reason: string;
+    now?: number;
+  }): EngineResult<Report> {
+    const member = this.members.get(params.reporterId);
+    if (!member) return { ok: false, error: 'Join the room before reporting' };
+    const reason = params.reason.trim().slice(0, 300);
+    if (reason.length < 3) return { ok: false, error: 'Add a short reason' };
+
+    const report: Report = {
+      id: randomUUID(),
+      roomId: this.config.id,
+      reporterId: params.reporterId,
+      reporterNickname: member.nickname,
+      targetType: params.targetType,
+      targetId: params.targetId.slice(0, 120),
+      reason,
+      createdAt: params.now ?? Date.now(),
+    };
+    this.reports.push(report);
+    if (this.reports.length > REPORT_LIMIT) {
+      this.reports.splice(0, this.reports.length - REPORT_LIMIT);
+    }
+    return { ok: true, value: report };
+  }
+
+  getReports(): Report[] {
+    return [...this.reports];
+  }
+
+  private removeMember(userId: string, now: number, verb: string): void {
+    const member = this.members.get(userId);
+    if (!member) return;
+    this.members.delete(userId);
+    this.chatTimes.delete(userId);
+    this.pushMessage({
+      userId,
+      nickname: member.nickname,
+      body: `${member.nickname} was ${verb}`,
+      createdAt: now,
+      system: true,
+    });
+    this.markDirty();
+  }
+
   getPlayback(): PlaybackState {
     return { ...this.playback };
   }
@@ -433,6 +570,7 @@ export class RoomEngine {
       queue: this.getQueue(),
       messages: this.getMessages(),
       playback: this.getPlayback(),
+      settings: this.getSettings(),
       serverNow: now,
     };
   }

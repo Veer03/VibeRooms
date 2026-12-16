@@ -63,6 +63,26 @@ describe('room persistence', () => {
     expect(restored.getQueue()[0]?.score).toBe(0);
   });
 
+  it('restores bans and host settings', async () => {
+    const store = new MemoryRoomStore();
+    const registry = new RoomRegistry(store);
+    const room = registry.create({ name: 'Moderated', hostId: 'host' });
+    const engine = registry.get(room.id)!;
+
+    engine.join({ userId: 'host', nickname: 'Host', now: 1 });
+    engine.join({ userId: 'troll', nickname: 'Troll', now: 2 });
+    engine.banMember('troll', 'host', 3);
+    engine.updateSettings('host', { matureFilter: true, slowModeSeconds: 7 });
+
+    await registry.flush();
+
+    const restarted = new RoomRegistry(store);
+    await restarted.load();
+    const restored = restarted.get(room.id)!;
+    expect(restored.isBanned('troll')).toBe(true);
+    expect(restored.getSettings()).toMatchObject({ matureFilter: true, slowModeSeconds: 7 });
+  });
+
   it('only flushes dirty rooms', async () => {
     const store = new MemoryRoomStore();
     const registry = new RoomRegistry(store);

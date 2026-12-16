@@ -30,6 +30,7 @@ For persistence, run `supabase/migrations/0001_init.sql` and `0002_room_snapshot
 - Genre-aware **suggested songs** for each room from a curated 48-song seed catalog (Punjabi, Bollywood, Hindi pop, English pop, lo-fi, hip hop).
 - Shared queue with up/down votes, per-person queue limit, host/owner removal, skip vote, host pause/resume, and emoji reactions.
 - Automatic skip of broken/non-embeddable videos and server-clock drift correction.
+- Moderation: host kick/ban, reports, mature filter, slow mode, add/reaction/report rate limits, and live room settings.
 
 Rooms, queues, votes, and recent chat persist to Supabase when it is configured (see `docs/persistence.md`); otherwise they stay in memory.
 
@@ -47,6 +48,7 @@ Rooms, queues, votes, and recent chat persist to Supabase when it is configured 
 - `docs/phase-2-testing.md` — Phase 2 playback, search, queue, and vote test steps
 - `docs/persistence.md` — Supabase room persistence setup and verification
 - `docs/phase-3-testing.md` — seed catalog + suggestions test steps
+- `docs/moderation.md` — host controls, reports, filters, and rate limits
 - `C:\Users\veerp\.opencode\plan\viberooms-plan.md` — phase-by-phase implementation plan
 
 ## Env vars

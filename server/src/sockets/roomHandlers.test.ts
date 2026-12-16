@@ -187,6 +187,46 @@ describe('room socket handlers', () => {
     await expect(removed).resolves.toHaveLength(0);
   });
 
+  it('lets the host kick and ban members', async () => {
+    const room = registry.create({ name: 'Mod Room', hostId: 'guest-a' });
+    const [a, b] = await Promise.all([connect(), connect()]);
+    await join(a, room.id, 'guest-a', 'Host');
+    await join(b, room.id, 'guest-b', 'Sam');
+
+    const kicked = waitFor<{ userId: string; reason: string }>(b, 'room:kicked');
+    const kickAck = await new Promise<{ ok: boolean }>((resolve) => {
+      a.emit('mod:kick', { roomId: room.id, userId: 'guest-b' }, resolve);
+    });
+    expect(kickAck.ok).toBe(true);
+    await expect(kicked).resolves.toMatchObject({ userId: 'guest-b', reason: 'kicked' });
+    expect(registry.get(room.id)?.getMembers()).toHaveLength(1);
+
+    await join(b, room.id, 'guest-b', 'Sam');
+    const banAck = await new Promise<{ ok: boolean }>((resolve) => {
+      a.emit('mod:ban', { roomId: room.id, userId: 'guest-b' }, resolve);
+    });
+    expect(banAck.ok).toBe(true);
+    expect(registry.get(room.id)?.isBanned('guest-b')).toBe(true);
+
+    await expect(join(b, room.id, 'guest-b', 'Sam')).resolves.toBeNull();
+  });
+
+  it('accepts a report from a member', async () => {
+    const room = registry.create({ name: 'Report Room', hostId: 'guest-a' });
+    const client = await connect();
+    await join(client, room.id, 'guest-a', 'Host');
+
+    const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      client.emit(
+        'report:create',
+        { roomId: room.id, targetType: 'message', targetId: 'msg-1', reason: 'spam' },
+        resolve,
+      );
+    });
+    expect(ack.ok).toBe(true);
+    expect(registry.get(room.id)?.getReports()).toHaveLength(1);
+  });
+
   it('broadcasts a leave and updates members on disconnect', async () => {
     const room = registry.create({ name: 'Test Room' });
     const [a, b] = await Promise.all([connect(), connect()]);

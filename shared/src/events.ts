@@ -5,6 +5,8 @@ import type {
   RoomState,
   PlaybackState,
   Reaction,
+  ReportTarget,
+  RoomSettings,
   SkipVoteState,
 } from './types.js';
 
@@ -42,7 +44,27 @@ export type ClientToServerEvents = {
   ) => void;
   'playback:broken': (payload: { roomId: string; songId: string; code: number }) => void;
   'reaction:send': (payload: { roomId: string; emoji: string }) => void;
-  'report:create': (payload: { targetType: string; targetId: string; reason: string }) => void;
+  'report:create': (
+    payload: {
+      roomId: string;
+      targetType: ReportTarget;
+      targetId: string;
+      reason: string;
+    },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  'mod:kick': (
+    payload: { roomId: string; userId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  'mod:ban': (
+    payload: { roomId: string; userId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  'room:settings': (
+    payload: { roomId: string; settings: Partial<RoomSettings> },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
   'time:ping': (payload: { t0: number }, ack?: (res: { t0: number; serverNow: number }) => void) => void;
 };
 
@@ -56,4 +78,6 @@ export type ServerToClientEvents = {
   'time:pong': (payload: { t0: number; serverNow: number }) => void;
   'playback:skipState': (payload: { roomId: string } & SkipVoteState) => void;
   'reaction': (payload: Reaction) => void;
+  'room:settingsUpdated': (payload: { roomId: string; settings: RoomSettings }) => void;
+  'room:kicked': (payload: { roomId: string; userId: string; reason: 'kicked' | 'banned' }) => void;
 };

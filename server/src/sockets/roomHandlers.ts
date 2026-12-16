@@ -3,6 +3,7 @@ import type { Socket } from 'socket.io';
 import type { QueueItem } from '@viberooms/shared';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
+import type { RoomEngine } from '../engine/RoomEngine.js';
 import { resolveSongFromLink, type ResolvedSong } from '../sources/youtube.js';
 import { resolveSongFromQuery } from '../sources/youtubeSearch.js';
 
@@ -47,6 +48,29 @@ const reactionSchema = z.object({
   emoji: z.string().trim().min(1).max(8),
 });
 
+const modSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  userId: z.string().trim().min(1).max(80),
+});
+
+const settingsSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  settings: z.object({
+    whoCanAdd: z.enum(['everyone', 'members', 'host']).optional(),
+    slowModeSeconds: z.number().optional(),
+    matureFilter: z.boolean().optional(),
+    maxSongsPerUser: z.number().optional(),
+    skipThreshold: z.number().optional(),
+  }),
+});
+
+const reportSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  targetType: z.enum(['message', 'user', 'song', 'room']),
+  targetId: z.string().trim().min(1).max(120),
+  reason: z.string().trim().min(3).max(300),
+});
+
 const brokenSchema = z.object({
   roomId: z.string().trim().min(1).max(80),
   songId: z.string().trim().min(1).max(80),
@@ -56,6 +80,8 @@ const brokenSchema = z.object({
 type RoomSocketData = {
   joinedRooms?: Set<string>;
   guestId?: string;
+  lastReactionAt?: number;
+  lastReportAt?: number;
 };
 
 export type RoomHandlerDeps = {
@@ -268,15 +294,105 @@ export function attachRoomHandlers(
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
       const guestId = data.guestId;
       if (!parsed.success || !engine || !guestId) return;
+      const now = Date.now();
+      if (now - (data.lastReactionAt ?? 0) < 1_200) return;
       const member = engine.getMembers().find((m) => m.userId === guestId);
       if (!member) return;
+      data.lastReactionAt = now;
       io.to(parsed.data.roomId).emit('reaction', {
         roomId: parsed.data.roomId,
         userId: guestId,
         nickname: member.nickname,
         emoji: parsed.data.emoji,
-        at: Date.now(),
+        at: now,
       });
+    });
+
+    socket.on('mod:kick', moderate('kick'));
+    socket.on('mod:ban', moderate('ban'));
+
+    function moderate(action: 'kick' | 'ban') {
+      return (payload: unknown, ack?: (result: { ok: boolean; error?: string }) => void) => {
+        const parsed = modSchema.safeParse(payload);
+        const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+        const guestId = data.guestId;
+        if (!parsed.success || !engine || !guestId) {
+          ack?.({ ok: false, error: 'Could not update that person' });
+          return;
+        }
+
+        const result =
+          action === 'kick'
+            ? engine.kickMember(parsed.data.userId, guestId)
+            : engine.banMember(parsed.data.userId, guestId);
+        if (!result.ok) {
+          ack?.({ ok: false, error: result.error });
+          return;
+        }
+
+        const roomId = parsed.data.roomId;
+        const targetId = parsed.data.userId;
+        const reason = action === 'kick' ? 'kicked' : 'banned';
+        io.to(roomId).emit('room:kicked', { roomId, userId: targetId, reason });
+        forceLeave(io, registry, roomId, targetId);
+        io.to(roomId).emit('room:members', engine.getMembers());
+        io.to(roomId).emit('notice', {
+          text: `${result.value.nickname} was ${reason === 'banned' ? 'banned' : 'removed'}`,
+        });
+        ack?.({ ok: true });
+      };
+    }
+
+    socket.on('room:settings', (payload, ack) => {
+      const parsed = settingsSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not update settings' });
+        return;
+      }
+      const result = engine.updateSettings(guestId, parsed.data.settings);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      io.to(parsed.data.roomId).emit('room:settingsUpdated', {
+        roomId: parsed.data.roomId,
+        settings: result.value,
+      });
+      ack?.({ ok: true });
+    });
+
+    socket.on('report:create', (payload, ack) => {
+      const parsed = reportSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not send that report' });
+        return;
+      }
+      const now = Date.now();
+      if (now - (data.lastReportAt ?? 0) < 10_000) {
+        ack?.({ ok: false, error: 'Please wait before reporting again' });
+        return;
+      }
+      const result = engine.addReport({
+        reporterId: guestId,
+        targetType: parsed.data.targetType,
+        targetId: parsed.data.targetId,
+        reason: parsed.data.reason,
+        now,
+      });
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      data.lastReportAt = now;
+      console.warn(
+        `[report] room ${parsed.data.roomId} ${parsed.data.targetType} ${parsed.data.targetId}: ${parsed.data.reason}`,
+      );
+      notifyHost(io, engine, `New report from ${result.value.reporterNickname}: ${result.value.reason}`);
+      ack?.({ ok: true });
     });
 
     socket.on('playback:broken', (payload) => {
@@ -347,6 +463,31 @@ async function resolveAndQueue(
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not add that song';
     ack?.({ ok: false, error: message });
+  }
+}
+
+/** Remove every socket belonging to a guest from a room (after kick/ban). */
+function forceLeave(io: VibeSocketServer, _registry: RoomRegistry, roomId: string, userId: string) {
+  for (const target of io.sockets.sockets.values()) {
+    const targetData = target.data as RoomSocketData;
+    if (targetData.guestId !== userId) continue;
+    if (target.rooms.has(roomId)) target.leave(roomId);
+    targetData.joinedRooms?.delete(roomId);
+  }
+}
+
+/** Send a moderation notice to the host only (or the room if it has no host). */
+function notifyHost(io: VibeSocketServer, engine: RoomEngine, text: string) {
+  const hostId = engine.getConfig().hostId;
+  if (!hostId) {
+    io.to(engine.id).emit('notice', { roomId: engine.id, text });
+    return;
+  }
+  for (const target of io.sockets.sockets.values()) {
+    const targetData = target.data as RoomSocketData;
+    if (targetData.guestId === hostId && target.rooms.has(engine.id)) {
+      target.emit('notice', { roomId: engine.id, text });
+    }
   }
 }
 
