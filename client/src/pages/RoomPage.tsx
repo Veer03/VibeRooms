@@ -20,6 +20,7 @@ import RoomHeader from '../components/RoomHeader';
 import SettingsPanel from '../components/SettingsPanel';
 import SongSearch from '../components/SongSearch';
 import Suggestions from '../components/Suggestions';
+import Toasts, { type Toast } from '../components/Toasts';
 import { getGuest } from '../lib/guest';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
@@ -29,18 +30,61 @@ export default function RoomPage() {
   const navigate = useNavigate();
   const guest = useRef(getGuest()).current;
   const [state, setState] = useState<RoomState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [fatalError, setFatalError] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [joined, setJoined] = useState(false);
+  const [connected, setConnected] = useState(() => getSocket().connected);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [skipState, setSkipState] = useState<SkipVoteState>({ votes: 0, needed: 1 });
   const [reactions, setReactions] = useState<Reaction[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [copied, setCopied] = useState(false);
+  const toastId = useRef(0);
+
+  function notify(kind: Toast['kind'], text: string) {
+    const id = ++toastId.current;
+    setToasts((prev) => [...prev.slice(-3), { id, kind, text }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    }, 4_500);
+  }
+
+  function dismissToast(id: number) {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+  }
 
   useEffect(() => {
     if (!roomId) return;
     const socket: VibeSocket = getSocket();
+    let active = true;
 
+    function joinRoom() {
+      socket.emit('room:join', { roomId, guestId: guest.id, nickname: guest.nickname }, (next) => {
+        if (!active) return;
+        if (!next) {
+          setFatalError('Could not join this room. It may have closed or the link is wrong.');
+          setJoined(false);
+          return;
+        }
+        setFatalError(null);
+        setState(next);
+        setJoined(true);
+      });
+    }
+
+    function onConnect() {
+      if (!active) return;
+      setConnected(true);
+      joinRoom();
+    }
+    function onDisconnect() {
+      if (!active) return;
+      setConnected(false);
+    }
+    function onConnectError() {
+      if (!active) return;
+      setConnected(false);
+    }
     function onState(next: RoomState) {
       setState(next);
     }
@@ -64,7 +108,8 @@ export default function RoomPage() {
       }, 4_000);
     }
     function onNotice(payload: { text: string }) {
-      if (payload.text !== 'connected') setError(payload.text);
+      if (payload.text === 'connected') return;
+      notify('info', payload.text);
     }
     function onSettingsUpdated(payload: { roomId: string; settings: RoomSettings }) {
       setState((prev) => (prev ? { ...prev, settings: payload.settings } : prev));
@@ -72,11 +117,12 @@ export default function RoomPage() {
     function onKicked(payload: { roomId: string; userId: string; reason: string }) {
       if (payload.userId !== guest.id) return;
       setJoined(false);
-      setError(
+      const message =
         payload.reason === 'banned'
           ? 'You were banned from this room.'
-          : 'You were removed from this room.',
-      );
+          : 'You were removed from this room.';
+      setFatalError(message);
+      notify('error', message);
       window.setTimeout(() => navigate('/'), 1_500);
     }
     function onChatMessage(message: RoomState['messages'][number]) {
@@ -87,6 +133,9 @@ export default function RoomPage() {
       });
     }
 
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('connect_error', onConnectError);
     socket.on('room:state', onState);
     socket.on('room:members', onMembers);
     socket.on('queue:update', onQueue);
@@ -98,32 +147,14 @@ export default function RoomPage() {
     socket.on('room:settingsUpdated', onSettingsUpdated);
     socket.on('room:kicked', onKicked);
 
-    socket.emit('room:join', { roomId, guestId: guest.id, nickname: guest.nickname }, (next) => {
-      if (!next) {
-        setError('Could not join this room. It may have closed or the link is wrong.');
-        return;
-      }
-      setState(next);
-      setJoined(true);
-    });
-
-    async function syncClock() {
-      const samples = await Promise.all(
-        Array.from({ length: 5 }, () =>
-          new Promise<number>((resolve) => {
-            socket.emit('time:ping', { t0: Date.now() }, (res) => resolve(res.serverNow - Date.now()));
-          }),
-        ),
-      );
-      setClockOffsetMs(medianOffset(samples));
-    }
-
-    void syncClock();
-    const clockTimer = window.setInterval(() => void syncClock(), 60_000);
+    if (socket.connected) joinRoom();
 
     return () => {
-      window.clearInterval(clockTimer);
+      active = false;
       socket.emit('room:leave', { roomId });
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('connect_error', onConnectError);
       socket.off('room:state', onState);
       socket.off('room:members', onMembers);
       socket.off('queue:update', onQueue);
@@ -137,6 +168,56 @@ export default function RoomPage() {
       setJoined(false);
     };
   }, [roomId, guest.id, guest.nickname]);
+
+  // Clock sync: on mount, on socket reconnect, and when the tab wakes up.
+  useEffect(() => {
+    if (!roomId) return;
+    const socket = getSocket();
+    let cancelled = false;
+
+    function pingOnce(): Promise<number> {
+      return new Promise((resolve) => {
+        let done = false;
+        const timer = window.setTimeout(() => {
+          if (done) return;
+          done = true;
+          resolve(Number.NaN);
+        }, 3_000);
+        socket.emit('time:ping', { t0: Date.now() }, (res) => {
+          if (done) return;
+          done = true;
+          window.clearTimeout(timer);
+          resolve(res.serverNow - Date.now());
+        });
+      });
+    }
+
+    async function syncClock() {
+      if (!socket.connected) return;
+      const samples = await Promise.all(Array.from({ length: 5 }, pingOnce));
+      const valid = samples.filter((sample) => Number.isFinite(sample));
+      if (cancelled || valid.length === 0) return;
+      setClockOffsetMs(medianOffset(valid));
+    }
+
+    function onWake() {
+      if (document.visibilityState === 'visible') void syncClock();
+    }
+
+    void syncClock();
+    const clockTimer = window.setInterval(() => void syncClock(), 60_000);
+    socket.on('connect', syncClock);
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('online', onWake);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(clockTimer);
+      socket.off('connect', syncClock);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('online', onWake);
+    };
+  }, [roomId]);
 
   function sendMessage(body: string) {
     getSocket().emit('chat:send', { roomId, body }, (result) => {
@@ -158,31 +239,31 @@ export default function RoomPage() {
 
   function vote(queueItemId: string, value: 1 | -1) {
     getSocket().emit('queue:vote', { roomId, queueItemId, value }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not vote');
+      if (!result.ok) notify('error', result.error ?? 'Could not vote');
     });
   }
 
   function removeSong(queueItemId: string) {
     getSocket().emit('queue:remove', { roomId, queueItemId }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not remove that song');
+      if (!result.ok) notify('error', result.error ?? 'Could not remove that song');
     });
   }
 
   function skipVote() {
     getSocket().emit('playback:skipVote', { roomId }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not vote to skip');
+      if (!result.ok) notify('error', result.error ?? 'Could not vote to skip');
     });
   }
 
   function pause() {
     getSocket().emit('playback:pause', { roomId }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not pause');
+      if (!result.ok) notify('error', result.error ?? 'Could not pause');
     });
   }
 
   function resume() {
     getSocket().emit('playback:resume', { roomId }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not resume');
+      if (!result.ok) notify('error', result.error ?? 'Could not resume');
     });
   }
 
@@ -196,19 +277,19 @@ export default function RoomPage() {
 
   function kick(userId: string) {
     getSocket().emit('mod:kick', { roomId, userId }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not remove that person');
+      if (!result.ok) notify('error', result.error ?? 'Could not remove that person');
     });
   }
 
   function ban(userId: string) {
     getSocket().emit('mod:ban', { roomId, userId }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not ban that person');
+      if (!result.ok) notify('error', result.error ?? 'Could not ban that person');
     });
   }
 
   function updateSettings(patch: Partial<RoomSettings>) {
     getSocket().emit('room:settings', { roomId, settings: patch }, (result) => {
-      if (!result.ok) setError(result.error ?? 'Could not update settings');
+      if (!result.ok) notify('error', result.error ?? 'Could not update settings');
     });
   }
 
@@ -220,19 +301,30 @@ export default function RoomPage() {
       { roomId, targetType: 'message', targetId: message.id, reason: reason.trim() },
       (result) => {
         if (!result.ok) {
-          setError(result.error ?? 'Could not send report');
+          notify('error', result.error ?? 'Could not send report');
           return;
         }
-        setInfo('Report sent to the host');
-        window.setTimeout(() => setInfo(null), 3_000);
+        notify('info', 'Report sent to the host');
       },
     );
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2_000);
+    } catch {
+      notify('error', 'Could not copy the link. Copy it from the address bar instead.');
+    }
   }
 
   if (!state) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-100">
-        <p className="text-slate-400">{error ?? 'Joining room…'}</p>
+        <p className="max-w-md px-6 text-center text-slate-400">
+          {fatalError ?? 'Joining room…'}
+        </p>
         <Link to="/" className="text-sm text-indigo-400 hover:underline">
           Back to lobby
         </Link>
@@ -244,17 +336,21 @@ export default function RoomPage() {
   const isHost = me?.role === 'host';
 
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
+    <main className="min-h-screen bg-slate-950 px-3 py-4 text-slate-100 sm:px-6 sm:py-6">
       <div className="mx-auto max-w-6xl space-y-4">
         <RoomHeader room={state.room} joined={joined} />
-        {error && (
-          <p className="rounded-lg border border-amber-900 bg-amber-950/40 px-4 py-2 text-sm text-amber-300">
-            {error}
-          </p>
+        {!connected && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg border border-amber-900 bg-amber-950/40 px-4 py-2 text-sm text-amber-300"
+          >
+            <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" aria-hidden="true" />
+            Reconnecting… playback and chat will resume automatically.
+          </div>
         )}
-        {info && (
-          <p className="rounded-lg border border-emerald-900 bg-emerald-950/40 px-4 py-2 text-sm text-emerald-300">
-            {info}
+        {fatalError && (
+          <p className="rounded-lg border border-rose-900 bg-rose-950/40 px-4 py-2 text-sm text-rose-300">
+            {fatalError}
           </p>
         )}
 
@@ -289,7 +385,7 @@ export default function RoomPage() {
           </div>
 
           <div className="space-y-4">
-            <div className="relative flex h-[420px]">
+            <div className="relative flex h-[360px] sm:h-[420px]">
               <ChatPanel
                 messages={state.messages}
                 onSend={sendMessage}
@@ -320,15 +416,17 @@ export default function RoomPage() {
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Invite</h2>
               <p className="mt-2 text-xs text-slate-500">Share this room link with friends.</p>
               <button
-                onClick={() => void navigator.clipboard?.writeText(window.location.href)}
+                onClick={() => void copyLink()}
+                aria-label={copied ? 'Room link copied' : 'Copy room link'}
                 className="mt-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-xs hover:border-slate-500"
               >
-                Copy room link
+                {copied ? 'Copied!' : 'Copy room link'}
               </button>
             </section>
           </div>
         </div>
       </div>
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
     </main>
   );
 }

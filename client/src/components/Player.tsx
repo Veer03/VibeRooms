@@ -96,6 +96,29 @@ export default function Player({ playback, clockOffsetMs, onBroken }: Props) {
     else if (playback.status === 'playing') player.playVideo();
   }, [playback.status, ready]);
 
+  // Background tabs throttle timers; snap back in sync when the tab returns.
+  useEffect(() => {
+    if (!ready) return;
+    function resync() {
+      if (document.visibilityState !== 'visible') return;
+      const player = playerRef.current;
+      const current = playbackRef.current;
+      if (!player || !current.source || current.status !== 'playing') return;
+      try {
+        player.seekTo(targetSeconds(current, offsetRef.current), true);
+        player.playVideo();
+      } catch {
+        // Player may still be initialising; the interval will catch up.
+      }
+    }
+    document.addEventListener('visibilitychange', resync);
+    window.addEventListener('online', resync);
+    return () => {
+      document.removeEventListener('visibilitychange', resync);
+      window.removeEventListener('online', resync);
+    };
+  }, [ready]);
+
   if (!videoId) {
     return (
       <div className="flex aspect-video w-full max-w-[480px] items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-950 text-sm text-slate-500">
