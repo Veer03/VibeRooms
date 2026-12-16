@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { PublicRoom } from '@viberooms/shared';
 import { apiGet, apiPost } from '../lib/api';
@@ -19,6 +19,38 @@ export default function LobbyPage() {
   const [isPublic, setIsPublic] = useState(true);
   const [joinCode, setJoinCode] = useState('');
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+  const [tag, setTag] = useState('all');
+  const [sort, setSort] = useState<'listeners' | 'newest' | 'name'>('listeners');
+
+  const tags = useMemo(() => {
+    const set = new Set<string>();
+    for (const room of rooms) {
+      if (room.genre) set.add(room.genre);
+      if (room.language) set.add(room.language);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [rooms]);
+
+  const activeTag = tag !== 'all' && tags.includes(tag) ? tag : 'all';
+
+  const visibleRooms = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = rooms.filter((room) => {
+      if (activeTag !== 'all' && room.genre !== activeTag && room.language !== activeTag) {
+        return false;
+      }
+      if (!q) return true;
+      return `${room.name} ${room.genre ?? ''} ${room.language ?? ''}`.toLowerCase().includes(q);
+    });
+    return [...filtered].sort((a, b) => {
+      if (sort === 'newest') return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      return (
+        b.listenerCount - a.listenerCount || Date.parse(b.createdAt) - Date.parse(a.createdAt)
+      );
+    });
+  }, [rooms, search, activeTag, sort]);
 
   async function loadRooms() {
     try {
@@ -182,7 +214,50 @@ export default function LobbyPage() {
 
         {error && <p className="mt-4 rounded-lg border border-rose-900 bg-rose-950/50 px-4 py-2 text-sm text-rose-300">{error}</p>}
 
-        <h2 className="mt-8 text-sm font-semibold uppercase tracking-wider text-slate-400">Public rooms</h2>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+            Public rooms
+            {rooms.length > 0 && (
+              <span className="ml-2 font-normal normal-case tracking-normal text-slate-600">
+                {visibleRooms.length} of {rooms.length}
+              </span>
+            )}
+          </h2>
+          {rooms.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search rooms or tags"
+                aria-label="Search rooms"
+                className="w-44 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 sm:w-52"
+              />
+              <select
+                value={activeTag}
+                onChange={(e) => setTag(e.target.value)}
+                aria-label="Filter rooms by tag"
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
+              >
+                <option value="all">All tags</option>
+                {tags.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as typeof sort)}
+                aria-label="Sort rooms"
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
+              >
+                <option value="listeners">Most listeners</option>
+                <option value="newest">Newest</option>
+                <option value="name">Name A–Z</option>
+              </select>
+            </div>
+          )}
+        </div>
         {loading && <p className="mt-3 text-slate-500">Loading rooms…</p>}
         {!loading && rooms.length === 0 && (
           <div className="mt-3 rounded-xl border border-dashed border-slate-800 p-8 text-center text-slate-400">
@@ -190,9 +265,23 @@ export default function LobbyPage() {
             <p className="mt-1 text-sm">Be the first to open one and invite strangers in.</p>
           </div>
         )}
+        {!loading && rooms.length > 0 && visibleRooms.length === 0 && (
+          <div className="mt-3 rounded-xl border border-dashed border-slate-800 p-8 text-center text-slate-400">
+            <p>No rooms match those filters.</p>
+            <button
+              onClick={() => {
+                setSearch('');
+                setTag('all');
+              }}
+              className="mt-2 text-sm text-indigo-400 hover:underline"
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
 
         <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {rooms.map((room) => (
+          {visibleRooms.map((room) => (
             <li key={room.id}>
               <button
                 onClick={() => enterRoom(room.id)}

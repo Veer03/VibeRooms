@@ -1,4 +1,5 @@
-import type { QueueItem } from '@viberooms/shared';
+import type { QueueItem, Song } from '@viberooms/shared';
+import { libraryKey } from '../lib/library';
 
 function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
@@ -11,11 +12,21 @@ type Props = {
   queue: QueueItem[];
   currentUserId: string;
   isHost: boolean;
+  favoriteKeys?: ReadonlySet<string>;
   onVote: (queueItemId: string, value: 1 | -1) => void;
   onRemove: (queueItemId: string) => void;
+  onToggleFavorite?: (song: Song) => void;
 };
 
-export default function QueuePanel({ queue, currentUserId, isHost, onVote, onRemove }: Props) {
+export default function QueuePanel({
+  queue,
+  currentUserId,
+  isHost,
+  favoriteKeys,
+  onVote,
+  onRemove,
+  onToggleFavorite,
+}: Props) {
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900">
       <h2 className="border-b border-slate-800 px-4 py-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
@@ -60,6 +71,21 @@ export default function QueuePanel({ queue, currentUserId, isHost, onVote, onRem
                   </button>
                 </div>
                 <span className="text-xs text-slate-600">{formatDuration(item.source.durationMs)}</span>
+                {onToggleFavorite && (
+                  <button
+                    onClick={() => onToggleFavorite(item.song)}
+                    aria-pressed={favoriteKeys?.has(libraryKey(item.song.artist, item.song.title)) ?? false}
+                    aria-label={`Toggle favorite for ${item.song.title}`}
+                    title="Save to favorites"
+                    className={`rounded px-1 text-sm leading-none ${
+                      favoriteKeys?.has(libraryKey(item.song.artist, item.song.title))
+                        ? 'text-amber-400'
+                        : 'text-slate-600 hover:text-amber-300'
+                    }`}
+                  >
+                    {favoriteKeys?.has(libraryKey(item.song.artist, item.song.title)) ? '★' : '☆'}
+                  </button>
+                )}
                 {canRemove && (
                   <button
                     onClick={() => onRemove(item.id)}

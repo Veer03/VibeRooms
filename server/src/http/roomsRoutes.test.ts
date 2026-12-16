@@ -54,6 +54,23 @@ describe('rooms REST API', () => {
     await request(app).get('/api/rooms/nope/suggestions').expect(404);
   });
 
+  it('boosts artists from the guest library when ranking suggestions', async () => {
+    const registry = new RoomRegistry();
+    const app = createApp(registry);
+    const created = await request(app).post('/api/rooms').send({ name: 'Anything Goes' }).expect(201);
+    const id = created.body.room.id as string;
+
+    const plain = await request(app).get(`/api/rooms/${id}/suggestions`).expect(200);
+    expect(plain.body.suggestions[0].artist).not.toBe('Kendrick Lamar');
+
+    const personal = await request(app)
+      .get(`/api/rooms/${id}/suggestions`)
+      .query({ artists: 'Kendrick Lamar' })
+      .expect(200);
+    expect(personal.body.suggestions[0].artist).toBe('Kendrick Lamar');
+    expect(personal.body.suggestions).toHaveLength(6);
+  });
+
   it('returns a random public room or 404 when none exist', async () => {
     const app = createApp(new RoomRegistry());
     await request(app).get('/api/rooms/random').expect(404);

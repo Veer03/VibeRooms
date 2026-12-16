@@ -14,18 +14,24 @@ type Props = {
   roomId: string;
   /** Changes when the active song/queue changes, so suggestions stay fresh. */
   activeKey: string;
+  /** Artists from the guest's local favorites/history, used as a taste signal. */
+  artists?: string[];
   onAdd: (query: string) => Promise<{ ok: boolean; error?: string }>;
   disabled?: boolean;
 };
 
-export default function Suggestions({ roomId, activeKey, onAdd, disabled }: Props) {
+export default function Suggestions({ roomId, activeKey, artists, onAdd, disabled }: Props) {
   const [items, setItems] = useState<Suggestion[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const artistKey = (artists ?? []).join(',');
 
   useEffect(() => {
     let cancelled = false;
-    apiGet<{ suggestions: Suggestion[] }>(`/api/rooms/${roomId}/suggestions`)
+    const params = new URLSearchParams();
+    if (artistKey) params.set('artists', artistKey);
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    apiGet<{ suggestions: Suggestion[] }>(`/api/rooms/${roomId}/suggestions${suffix}`)
       .then((data) => {
         if (!cancelled) setItems(data.suggestions);
       })
@@ -35,7 +41,7 @@ export default function Suggestions({ roomId, activeKey, onAdd, disabled }: Prop
     return () => {
       cancelled = true;
     };
-  }, [roomId, activeKey]);
+  }, [roomId, activeKey, artistKey]);
 
   async function add(item: Suggestion) {
     if (adding) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
 import { apiUrl } from './lib/api';
@@ -81,5 +81,46 @@ describe('App lobby', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('404')).toBeInTheDocument();
+  });
+
+  it('filters and sorts the room list', async () => {
+    const room = (overrides: Record<string, unknown>) => ({
+      slug: null,
+      genre: null,
+      language: null,
+      isPublic: true,
+      maxMembers: 50,
+      createdAt: new Date().toISOString(),
+      listenerCount: 1,
+      ...overrides,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          rooms: [
+            room({ id: 'r1', name: 'Punjabi Night', genre: 'Punjabi', listenerCount: 1 }),
+            room({ id: 'r2', name: 'Lo-fi Lounge', genre: 'Lo-fi', listenerCount: 9 }),
+          ],
+        }),
+      })),
+    );
+    render(
+      <MemoryRouter>
+        <App />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+    // Default sort puts the busiest room first.
+    const names = screen.getAllByRole('button').map((button) => button.textContent ?? '');
+    expect(names.findIndex((text) => text.includes('Lo-fi Lounge'))).toBeLessThan(
+      names.findIndex((text) => text.includes('Punjabi Night')),
+    );
+
+    fireEvent.change(screen.getByLabelText('Search rooms'), { target: { value: 'lo-fi' } });
+    await waitFor(() => expect(screen.queryByText('Punjabi Night')).not.toBeInTheDocument());
+    expect(screen.getByText('Lo-fi Lounge')).toBeInTheDocument();
   });
 });

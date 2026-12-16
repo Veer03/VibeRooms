@@ -57,11 +57,19 @@ export function createRoomsRouter(registry: RoomRegistry = roomRegistry): Router
     const playbackSong = engine.getPlayback().song;
     const active = [...(playbackSong ? [playbackSong] : []), ...engine.getQueue().map((i) => i.song)];
 
+    // Guests can send artists from their local favorites/history as a taste signal.
+    const artistsParam = typeof req.query.artists === 'string' ? req.query.artists : '';
+    const clientArtists = artistsParam
+      .split(',')
+      .map((artist) => artist.trim())
+      .filter((artist) => artist.length > 0 && artist.length <= 80)
+      .slice(0, 20);
+
     const suggestions = recommendSongs({
       genre: publicRoom.genre,
       language: publicRoom.language,
       excludeKeys: active.map((song) => songKey(song.artist, song.title)),
-      recentArtists: active.map((song) => song.artist),
+      recentArtists: [...active.map((song) => song.artist), ...clientArtists],
       limit: 6,
     });
     res.json({ suggestions });

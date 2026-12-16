@@ -12,6 +12,7 @@ import type {
 import AddSongLink from '../components/AddSongLink';
 import ChatPanel from '../components/ChatPanel';
 import MemberList from '../components/MemberList';
+import MyLibrary from '../components/MyLibrary';
 import NowPlayingCard from '../components/NowPlayingCard';
 import PlaybackControls from '../components/PlaybackControls';
 import Player from '../components/Player';
@@ -22,6 +23,13 @@ import SongSearch from '../components/SongSearch';
 import Suggestions from '../components/Suggestions';
 import Toasts, { type Toast } from '../components/Toasts';
 import { getGuest } from '../lib/guest';
+import {
+  libraryArtists,
+  libraryKey,
+  recordPlay,
+  toggleFavorite,
+  useLibrary,
+} from '../lib/library';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
 
@@ -40,6 +48,19 @@ export default function RoomPage() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [copied, setCopied] = useState(false);
   const toastId = useRef(0);
+  const library = useLibrary();
+  const favoriteKeys = new Set(library.favorites.map((song) => song.key));
+  const tasteArtists = libraryArtists(library, 12);
+  const lastRecordedSong = useRef<string | null>(null);
+
+  const playingSong = state?.playback.song ?? null;
+  useEffect(() => {
+    if (!playingSong) return;
+    const marker = playingSong.id || libraryKey(playingSong.artist, playingSong.title);
+    if (lastRecordedSong.current === marker) return;
+    lastRecordedSong.current = marker;
+    recordPlay(playingSong);
+  }, [playingSong]);
 
   function notify(kind: Toast['kind'], text: string) {
     const id = ++toastId.current;
@@ -356,7 +377,19 @@ export default function RoomPage() {
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-4">
-            <NowPlayingCard playback={state.playback} />
+            <NowPlayingCard
+              playback={state.playback}
+              isFavorite={
+                state.playback.song
+                  ? favoriteKeys.has(
+                      libraryKey(state.playback.song.artist, state.playback.song.title),
+                    )
+                  : false
+              }
+              onToggleFavorite={
+                state.playback.song ? () => toggleFavorite(state.playback.song!) : undefined
+              }
+            />
             <Player playback={state.playback} clockOffsetMs={clockOffsetMs} onBroken={reportBroken} />
             <PlaybackControls
               playback={state.playback}
@@ -370,6 +403,7 @@ export default function RoomPage() {
             <Suggestions
               roomId={roomId}
               activeKey={`${state.playback.song?.id ?? ''}:${state.queue.map((i) => i.id).join(',')}`}
+              artists={tasteArtists}
               onAdd={addQuery}
               disabled={!joined}
             />
@@ -379,8 +413,10 @@ export default function RoomPage() {
               queue={state.queue}
               currentUserId={guest.id}
               isHost={isHost}
+              favoriteKeys={favoriteKeys}
               onVote={vote}
               onRemove={removeSong}
+              onToggleFavorite={(song) => toggleFavorite(song)}
             />
           </div>
 
@@ -411,6 +447,7 @@ export default function RoomPage() {
               onKick={kick}
               onBan={ban}
             />
+            <MyLibrary onAdd={addQuery} disabled={!joined} />
             {isHost && <SettingsPanel settings={state.settings} onUpdate={updateSettings} />}
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-400">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Invite</h2>
