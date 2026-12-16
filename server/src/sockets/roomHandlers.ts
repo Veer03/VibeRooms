@@ -4,8 +4,11 @@ import type { QueueItem } from '@viberooms/shared';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
 import type { RoomEngine } from '../engine/RoomEngine.js';
-import { resolveSongFromLink, type ResolvedSong } from '../sources/youtube.js';
-import { resolveSongFromQuery } from '../sources/youtubeSearch.js';
+import type { ResolvedSong } from '../sources/youtube.js';
+import {
+  resolveSongFromLinkWithFallback,
+  resolveSongFromQueryWithFallback,
+} from '../sources/musicResolver.js';
 
 const joinSchema = z.object({
   roomId: z.string().trim().min(1).max(80),
@@ -90,8 +93,8 @@ export type RoomHandlerDeps = {
 };
 
 const defaultDeps: RoomHandlerDeps = {
-  resolveLink: resolveSongFromLink,
-  searchSong: resolveSongFromQuery,
+  resolveLink: resolveSongFromLinkWithFallback,
+  searchSong: resolveSongFromQueryWithFallback,
 };
 
 export function attachRoomHandlers(

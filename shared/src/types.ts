@@ -5,6 +5,8 @@ export type Playable = {
   sourceId: string;
   durationMs: number;
   embeddable: boolean;
+  /** Direct audio stream for non-YouTube sources (e.g. Audius). */
+  streamUrl?: string;
 };
 
 export type RoomRole = 'host' | 'mod' | 'member';

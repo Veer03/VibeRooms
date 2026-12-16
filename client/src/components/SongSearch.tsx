@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { apiGet } from '../lib/api';
 
 export type SearchResult = {
-  videoId: string;
+  source: 'youtube' | 'audius';
+  id: string;
+  url: string;
   title: string;
   artist: string;
   durationMs: number;
@@ -48,13 +50,12 @@ export default function SongSearch({ onAdd, disabled }: Props) {
 
   async function add(result: SearchResult) {
     if (adding) return;
-    setAdding(result.videoId);
+    setAdding(result.id);
     setError(null);
-    const link = `https://www.youtube.com/watch?v=${result.videoId}`;
-    const outcome = await onAdd(link);
+    const outcome = await onAdd(result.url);
     setAdding(null);
     if (outcome.ok) {
-      setResults((prev) => prev.filter((r) => r.videoId !== result.videoId));
+      setResults((prev) => prev.filter((r) => r.id !== result.id));
     } else {
       setError(outcome.error ?? 'Could not add that song');
     }
@@ -89,7 +90,7 @@ export default function SongSearch({ onAdd, disabled }: Props) {
       {results.length > 0 && (
         <ul className="mt-3 divide-y divide-slate-800/60">
           {results.map((result) => (
-            <li key={result.videoId} className="flex items-center gap-3 py-2">
+            <li key={result.id} className="flex items-center gap-3 py-2">
               {result.thumbnailUrl && (
                 <img
                   src={result.thumbnailUrl}
@@ -102,6 +103,7 @@ export default function SongSearch({ onAdd, disabled }: Props) {
                 <p className="truncate text-sm font-medium">{result.title}</p>
                 <p className="truncate text-xs text-slate-500">
                   {result.artist} · {formatDuration(result.durationMs)}
+                  {result.source === 'audius' ? ' · Audius' : ''}
                 </p>
               </div>
               <button
@@ -109,7 +111,7 @@ export default function SongSearch({ onAdd, disabled }: Props) {
                 disabled={disabled || adding !== null}
                 className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:border-indigo-500 disabled:opacity-50"
               >
-                {adding === result.videoId ? 'Adding…' : 'Add'}
+                {adding === result.id ? 'Adding…' : 'Add'}
               </button>
             </li>
           ))}
