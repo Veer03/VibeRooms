@@ -1,0 +1,350 @@
+import { z } from 'zod';
+import type { Socket } from 'socket.io';
+import type { QueueItem } from '@viberooms/shared';
+import type { VibeSocketServer } from './index.js';
+import type { RoomRegistry } from '../rooms/RoomRegistry.js';
+import { resolveSongFromLink, type ResolvedSong } from '../sources/youtube.js';
+
+const joinSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  guestId: z.string().trim().min(1).max(80),
+  nickname: z.string().trim().min(1).max(40),
+});
+
+const chatSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  body: z.string().trim().min(1).max(500),
+});
+
+const addSongSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  link: z.string().trim().min(1).max(500),
+});
+
+const voteSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  queueItemId: z.string().trim().min(1).max(80),
+  value: z.union([z.literal(1), z.literal(-1)]),
+});
+
+const removeSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  queueItemId: z.string().trim().min(1).max(80),
+});
+
+const roomActionSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+});
+
+const reactionSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  emoji: z.string().trim().min(1).max(8),
+});
+
+const brokenSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  songId: z.string().trim().min(1).max(80),
+  code: z.number().int(),
+});
+
+type RoomSocketData = {
+  joinedRooms?: Set<string>;
+  guestId?: string;
+};
+
+export type RoomHandlerDeps = {
+  resolveLink: (link: string) => Promise<ResolvedSong>;
+};
+
+const defaultDeps: RoomHandlerDeps = { resolveLink: resolveSongFromLink };
+
+export function attachRoomHandlers(
+  io: VibeSocketServer,
+  registry: RoomRegistry,
+  deps: RoomHandlerDeps = defaultDeps,
+) {
+  io.on('connection', (socket) => {
+    const data = socket.data as RoomSocketData;
+    if (!data.joinedRooms) data.joinedRooms = new Set();
+
+    socket.on('room:join', (payload, ack) => {
+      const parsed = joinSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('notice', { text: 'Could not join room: invalid request' });
+        ack?.(null);
+        return;
+      }
+
+      const engine = registry.get(parsed.data.roomId);
+      if (!engine) {
+        socket.emit('notice', { text: 'Room not found' });
+        ack?.(null);
+        return;
+      }
+
+      const result = engine.join({ userId: parsed.data.guestId, nickname: parsed.data.nickname });
+      if (!result.ok) {
+        socket.emit('notice', { text: result.error });
+        ack?.(null);
+        return;
+      }
+
+      data.guestId = parsed.data.guestId;
+      data.joinedRooms!.add(parsed.data.roomId);
+      socket.join(parsed.data.roomId);
+
+      const lastMessage = engine.getMessages().at(-1);
+      if (lastMessage?.system) {
+        socket.to(parsed.data.roomId).emit('chat:message', lastMessage);
+      }
+
+      io.to(parsed.data.roomId).emit('room:members', engine.getMembers());
+      ack?.(engine.snapshot());
+    });
+
+    socket.on('room:leave', (payload) => {
+      const roomId = typeof payload?.roomId === 'string' ? payload.roomId : '';
+      leaveRoom(io, registry, socket, roomId);
+    });
+
+    socket.on('chat:send', (payload, ack) => {
+      const parsed = chatSchema.safeParse(payload);
+      if (!parsed.success) {
+        ack?.({ ok: false, error: 'Invalid message' });
+        return;
+      }
+
+      const engine = registry.get(parsed.data.roomId);
+      if (!engine) {
+        ack?.({ ok: false, error: 'Room not found' });
+        return;
+      }
+
+      const guestId = data.guestId;
+      if (!guestId) {
+        ack?.({ ok: false, error: 'Join the room before chatting' });
+        return;
+      }
+
+      const result = engine.addMessage({ userId: guestId, body: parsed.data.body });
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+
+      io.to(parsed.data.roomId).emit('chat:message', result.value);
+      ack?.({ ok: true });
+    });
+
+    socket.on('queue:add', async (payload, ack) => {
+      const parsed = addSongSchema.safeParse(payload);
+      if (!parsed.success) {
+        ack?.({ ok: false, error: 'Paste a valid YouTube link' });
+        return;
+      }
+
+      const engine = registry.get(parsed.data.roomId);
+      const guestId = data.guestId;
+      if (!engine) {
+        ack?.({ ok: false, error: 'Room not found' });
+        return;
+      }
+      if (!guestId) {
+        ack?.({ ok: false, error: 'Join the room before adding songs' });
+        return;
+      }
+      const member = engine.getMembers().find((m) => m.userId === guestId);
+      if (!member) {
+        ack?.({ ok: false, error: 'Join the room before adding songs' });
+        return;
+      }
+
+      try {
+        const resolved = await deps.resolveLink(parsed.data.link);
+        const added = engine.addSongToQueue({
+          song: resolved.song,
+          source: resolved.source,
+          addedBy: guestId,
+          addedByNickname: member.nickname,
+        });
+        if (!added.ok) {
+          ack?.({ ok: false, error: added.error });
+          return;
+        }
+
+        broadcastQueue(io, parsed.data.roomId, engine.getQueue());
+        io.to(parsed.data.roomId).emit('playback:update', engine.getPlayback());
+        io.to(parsed.data.roomId).emit('notice', {
+          text: `${member.nickname} added ${resolved.song.title}`,
+        });
+        ack?.({ ok: true });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not add that song';
+        ack?.({ ok: false, error: message });
+      }
+    });
+
+    socket.on('queue:vote', (payload, ack) => {
+      const parsed = voteSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not vote' });
+        return;
+      }
+
+      const result = engine.vote({
+        queueItemId: parsed.data.queueItemId,
+        userId: guestId,
+        value: parsed.data.value,
+      });
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      broadcastQueue(io, parsed.data.roomId, engine.getQueue());
+      ack?.({ ok: true, score: result.value.score });
+    });
+
+    socket.on('queue:remove', (payload, ack) => {
+      const parsed = removeSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not remove that song' });
+        return;
+      }
+
+      const result = engine.removeFromQueue(parsed.data.queueItemId, guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      broadcastQueue(io, parsed.data.roomId, engine.getQueue());
+      ack?.({ ok: true });
+    });
+
+    socket.on('playback:skipVote', (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not vote to skip' });
+        return;
+      }
+
+      const result = engine.castSkipVote(guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+
+      const skipped = result.value.votes >= result.value.needed;
+      io.to(parsed.data.roomId).emit('playback:skipState', { roomId: parsed.data.roomId, ...result.value });
+      if (skipped) {
+        broadcastQueue(io, parsed.data.roomId, engine.getQueue());
+        io.to(parsed.data.roomId).emit('playback:update', engine.getPlayback());
+        io.to(parsed.data.roomId).emit('notice', { text: 'The room voted to skip this song' });
+      }
+      ack?.({ ok: true, ...result.value });
+    });
+
+    socket.on('playback:pause', (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not pause' });
+        return;
+      }
+      const result = engine.pause(guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      io.to(parsed.data.roomId).emit('playback:update', result.value);
+      ack?.({ ok: true });
+    });
+
+    socket.on('playback:resume', (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not resume' });
+        return;
+      }
+      const result = engine.resume(guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      io.to(parsed.data.roomId).emit('playback:update', result.value);
+      ack?.({ ok: true });
+    });
+
+    socket.on('reaction:send', (payload) => {
+      const parsed = reactionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) return;
+      const member = engine.getMembers().find((m) => m.userId === guestId);
+      if (!member) return;
+      io.to(parsed.data.roomId).emit('reaction', {
+        roomId: parsed.data.roomId,
+        userId: guestId,
+        nickname: member.nickname,
+        emoji: parsed.data.emoji,
+        at: Date.now(),
+      });
+    });
+
+    socket.on('playback:broken', (payload) => {
+      const parsed = brokenSchema.safeParse(payload);
+      if (!parsed.success) return;
+      const engine = registry.get(parsed.data.roomId);
+      if (!engine) return;
+
+      console.warn(`[playback] broken video ${parsed.data.songId} code ${parsed.data.code}`);
+      if (engine.reportBroken(parsed.data.songId)) {
+        broadcastQueue(io, parsed.data.roomId, engine.getQueue());
+        io.to(parsed.data.roomId).emit('playback:update', engine.getPlayback());
+        io.to(parsed.data.roomId).emit('notice', { text: 'That video could not play. Skipping…' });
+      }
+    });
+
+    socket.on('disconnect', () => {
+      for (const roomId of data.joinedRooms ?? []) {
+        leaveRoom(io, registry, socket, roomId);
+      }
+      data.joinedRooms?.clear();
+    });
+  });
+}
+
+function broadcastQueue(io: VibeSocketServer, roomId: string, queue: QueueItem[]) {
+  io.to(roomId).emit('queue:update', queue);
+}
+
+function leaveRoom(
+  io: VibeSocketServer,
+  registry: RoomRegistry,
+  socket: Socket,
+  roomId: string,
+) {
+  if (!roomId) return;
+  const data = socket.data as RoomSocketData;
+  const guestId = data.guestId;
+  const engine = registry.get(roomId);
+  if (!engine || !guestId) return;
+
+  engine.leave(guestId);
+  data.joinedRooms?.delete(roomId);
+  socket.leave(roomId);
+
+  const lastMessage = engine.getMessages().at(-1);
+  if (lastMessage?.system) {
+    io.to(roomId).emit('chat:message', lastMessage);
+  }
+  io.to(roomId).emit('room:members', engine.getMembers());
+}

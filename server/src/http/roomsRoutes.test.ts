@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../app.js';
+import { RoomRegistry } from '../rooms/RoomRegistry.js';
+
+describe('rooms REST API', () => {
+  it('creates a room and returns it in the public list', async () => {
+    const registry = new RoomRegistry();
+    const app = createApp(registry);
+
+    const created = await request(app)
+      .post('/api/rooms')
+      .send({ name: 'Bollywood Beats', genre: 'Bollywood', language: 'Hindi' })
+      .expect(201);
+    expect(created.body.room.name).toBe('Bollywood Beats');
+    expect(created.body.room.id).toBeTruthy();
+
+    const list = await request(app).get('/api/rooms').expect(200);
+    expect(list.body.rooms).toHaveLength(1);
+    expect(list.body.rooms[0].name).toBe('Bollywood Beats');
+  });
+
+  it('rejects invalid room payloads', async () => {
+    const app = createApp(new RoomRegistry());
+    await request(app).post('/api/rooms').send({ name: '   ' }).expect(400);
+    await request(app).post('/api/rooms').send({ name: 'x'.repeat(61) }).expect(400);
+  });
+
+  it('fetches a room by id and 404s unknown ids', async () => {
+    const registry = new RoomRegistry();
+    const app = createApp(registry);
+    const created = await request(app).post('/api/rooms').send({ name: 'Lo-fi' }).expect(201);
+    const id = created.body.room.id as string;
+
+    const found = await request(app).get(`/api/rooms/${id}`).expect(200);
+    expect(found.body.room.id).toBe(id);
+    await request(app).get('/api/rooms/nope').expect(404);
+  });
+
+  it('returns a random public room or 404 when none exist', async () => {
+    const app = createApp(new RoomRegistry());
+    await request(app).get('/api/rooms/random').expect(404);
+    await request(app).post('/api/rooms').send({ name: 'Hip Hop' }).expect(201);
+    const random = await request(app).get('/api/rooms/random').expect(200);
+    expect(random.body.room.name).toBe('Hip Hop');
+  });
+});

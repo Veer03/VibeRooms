@@ -1,0 +1,398 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  ChatMessage,
+  Playable,
+  PlaybackState,
+  PublicRoom,
+  QueueItem,
+  RoomMember,
+  RoomSettings,
+  RoomState,
+  Song,
+} from '@viberooms/shared';
+import { QueueEngine, MAX_QUEUE_LENGTH } from './QueueEngine.js';
+import { isFinished } from './PlaybackClock.js';
+
+export const CHAT_HISTORY_LIMIT = 50;
+export const MAX_CHAT_LENGTH = 500;
+export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5_000 };
+
+export type RoomConfig = {
+  id: string;
+  name: string;
+  slug: string | null;
+  genre: string | null;
+  language: string | null;
+  isPublic: boolean;
+  maxMembers: number;
+  createdAt: number;
+  hostId: string | null;
+  settings?: Partial<RoomSettings>;
+};
+
+export type EngineResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+const DEFAULT_SETTINGS: RoomSettings = {
+  whoCanAdd: 'everyone',
+  slowModeSeconds: 0,
+  matureFilter: false,
+  maxSongsPerUser: 3,
+  skipThreshold: 0.5,
+};
+
+function emptyPlayback(): PlaybackState {
+  return {
+    status: 'idle',
+    song: null,
+    source: null,
+    startedAtServerMs: null,
+    pausedPositionMs: null,
+    addedByNickname: null,
+  };
+}
+
+function clampName(input: string): string {
+  return input.trim().replace(/\s+/g, ' ').slice(0, 40);
+}
+
+export class RoomEngine {
+  private readonly config: RoomConfig;
+  private readonly members = new Map<string, RoomMember>();
+  private readonly messages: ChatMessage[] = [];
+  private readonly chatTimes = new Map<string, number[]>();
+  private readonly settings: RoomSettings;
+  private readonly queue = new QueueEngine();
+  private readonly votes = new Map<string, Map<string, 1 | -1>>();
+  private skipVoters = new Set<string>();
+  private playback: PlaybackState = emptyPlayback();
+
+  constructor(config: RoomConfig) {
+    this.config = config;
+    this.settings = { ...DEFAULT_SETTINGS, ...config.settings };
+  }
+
+  get id(): string {
+    return this.config.id;
+  }
+
+  join(params: { userId: string; nickname: string; now?: number }): EngineResult<RoomMember> {
+    const userId = params.userId.trim();
+    const nickname = clampName(params.nickname);
+    if (!userId) return { ok: false, error: 'Missing user id' };
+    if (!nickname) return { ok: false, error: 'Pick a nickname first' };
+
+    const existing = this.members.get(userId);
+    if (existing) {
+      existing.nickname = nickname;
+      return { ok: true, value: existing };
+    }
+
+    if (this.members.size >= this.config.maxMembers) {
+      return { ok: false, error: 'This room is full' };
+    }
+
+    const member: RoomMember = {
+      userId,
+      nickname,
+      role: this.config.hostId === userId ? 'host' : 'member',
+      joinedAt: params.now ?? Date.now(),
+    };
+    this.members.set(userId, member);
+    this.pushMessage({
+      userId,
+      nickname,
+      body: `${nickname} joined the room`,
+      createdAt: member.joinedAt,
+      system: true,
+    });
+    return { ok: true, value: member };
+  }
+
+  leave(userId: string, now = Date.now()): void {
+    const member = this.members.get(userId);
+    if (!member) return;
+    this.members.delete(userId);
+    this.chatTimes.delete(userId);
+    this.pushMessage({
+      userId,
+      nickname: member.nickname,
+      body: `${member.nickname} left the room`,
+      createdAt: now,
+      system: true,
+    });
+  }
+
+  addMessage(params: {
+    userId: string;
+    body: string;
+    replyTo?: string | null;
+    now?: number;
+  }): EngineResult<ChatMessage> {
+    const member = this.members.get(params.userId);
+    if (!member) return { ok: false, error: 'Join the room before chatting' };
+
+    const body = params.body.trim();
+    if (!body) return { ok: false, error: 'Message is empty' };
+    if (body.length > MAX_CHAT_LENGTH) {
+      return { ok: false, error: `Message must be ${MAX_CHAT_LENGTH} characters or fewer` };
+    }
+
+    const now = params.now ?? Date.now();
+    if (this.settings.slowModeSeconds > 0) {
+      const slowMs = this.settings.slowModeSeconds * 1000;
+      const last = this.chatTimes.get(params.userId)?.at(-1);
+      if (last !== undefined && now - last < slowMs) {
+        return { ok: false, error: `Slow mode: wait ${Math.ceil((slowMs - (now - last)) / 1000)}s` };
+      }
+    }
+
+    const recent = (this.chatTimes.get(params.userId) ?? []).filter(
+      (t) => now - t < CHAT_RATE_LIMIT.windowMs,
+    );
+    if (recent.length >= CHAT_RATE_LIMIT.maxMessages) {
+      return { ok: false, error: 'You are sending messages too fast' };
+    }
+    recent.push(now);
+    this.chatTimes.set(params.userId, recent);
+
+    const message = this.pushMessage({
+      userId: params.userId,
+      nickname: member.nickname,
+      body,
+      createdAt: now,
+      replyTo: params.replyTo ?? null,
+      system: false,
+    });
+    return { ok: true, value: message };
+  }
+
+  addSongToQueue(params: {
+    song: Song;
+    source: Playable;
+    addedBy: string;
+    addedByNickname: string;
+    now?: number;
+  }): EngineResult<QueueItem> {
+    const member = this.members.get(params.addedBy);
+    if (!member) return { ok: false, error: 'Join the room before adding songs' };
+    if (this.settings.whoCanAdd === 'host' && member.role !== 'host') {
+      return { ok: false, error: 'Only the host can add songs right now' };
+    }
+    if (this.queue.length >= MAX_QUEUE_LENGTH) {
+      return { ok: false, error: 'The queue is full' };
+    }
+    const mine = this.queue.list().filter((item) => item.addedBy === params.addedBy).length;
+    if (mine >= this.settings.maxSongsPerUser) {
+      return {
+        ok: false,
+        error: `You can only have ${this.settings.maxSongsPerUser} songs in the queue at once`,
+      };
+    }
+    if (params.song.blocked || !params.source.embeddable) {
+      return { ok: false, error: 'That song is not playable' };
+    }
+
+    const item = this.queue.add({
+      roomId: this.config.id,
+      song: params.song,
+      source: params.source,
+      addedBy: params.addedBy,
+      addedByNickname: member.nickname,
+      createdAt: params.now,
+    });
+
+    if (this.playback.status === 'idle') {
+      this.startNext(params.now ?? Date.now());
+    }
+    return { ok: true, value: item };
+  }
+
+  /** Called by the server ticker; advances to the next song when the current one ends. */
+  tick(now = Date.now()): boolean {
+    if (!isFinished(this.playback, now)) return false;
+    this.startNext(now);
+    return true;
+  }
+
+  /** Skip the current song (used by broken-video reports and later skip votes). */
+  skipCurrent(now = Date.now()): boolean {
+    if (this.playback.status === 'idle') return false;
+    this.startNext(now);
+    return true;
+  }
+
+  reportBroken(songId: string, now = Date.now()): boolean {
+    if (this.playback.song?.id !== songId) return false;
+    return this.skipCurrent(now);
+  }
+
+  /** Upvote/downvote a queued song. Each person has one vote per song; voting again replaces it. */
+  vote(params: { queueItemId: string; userId: string; value: 1 | -1 }): EngineResult<QueueItem> {
+    if (!this.members.has(params.userId)) {
+      return { ok: false, error: 'Join the room before voting' };
+    }
+    const item = this.queue.find(params.queueItemId);
+    if (!item) return { ok: false, error: 'That song is no longer in the queue' };
+
+    const votes = this.votes.get(item.id) ?? new Map<string, 1 | -1>();
+    const previous = votes.get(params.userId);
+    if (previous === params.value) {
+      votes.delete(params.userId);
+    } else {
+      votes.set(params.userId, params.value);
+    }
+    this.votes.set(item.id, votes);
+    item.score = [...votes.values()].reduce((sum, value) => sum + value, 0);
+    return { ok: true, value: item };
+  }
+
+  /** Remove a queued song. Allowed for the person who added it or a host. */
+  removeFromQueue(queueItemId: string, userId: string): EngineResult<QueueItem> {
+    const member = this.members.get(userId);
+    if (!member) return { ok: false, error: 'Join the room first' };
+    const item = this.queue.find(queueItemId);
+    if (!item) return { ok: false, error: 'That song is no longer in the queue' };
+    if (item.addedBy !== userId && member.role !== 'host') {
+      return { ok: false, error: 'You can only remove your own songs' };
+    }
+    this.queue.remove(queueItemId);
+    this.votes.delete(queueItemId);
+    return { ok: true, value: item };
+  }
+
+  /** Register a skip vote; skips the song once enough listeners agree. */
+  castSkipVote(userId: string, now = Date.now()): EngineResult<{ votes: number; needed: number }> {
+    if (!this.members.has(userId)) return { ok: false, error: 'Join the room first' };
+    if (this.playback.status === 'idle') return { ok: false, error: 'Nothing is playing' };
+
+    this.skipVoters.add(userId);
+    const needed = this.skipNeeded();
+    if (this.skipVoters.size >= needed) {
+      this.startNext(now);
+      return { ok: true, value: { votes: needed, needed } };
+    }
+    return { ok: true, value: { votes: this.skipVoters.size, needed } };
+  }
+
+  skipState(): { votes: number; needed: number } {
+    return { votes: this.skipVoters.size, needed: this.skipNeeded() };
+  }
+
+  pause(userId: string, now = Date.now()): EngineResult<PlaybackState> {
+    if (!this.isHost(userId)) return { ok: false, error: 'Only the host can pause' };
+    if (this.playback.status !== 'playing') return { ok: false, error: 'Nothing is playing' };
+    const position = Math.max(0, now - (this.playback.startedAtServerMs ?? now));
+    this.playback = { ...this.playback, status: 'paused', pausedPositionMs: position };
+    return { ok: true, value: this.getPlayback() };
+  }
+
+  resume(userId: string, now = Date.now()): EngineResult<PlaybackState> {
+    if (!this.isHost(userId)) return { ok: false, error: 'Only the host can resume' };
+    if (this.playback.status !== 'paused') return { ok: false, error: 'Playback is not paused' };
+    const position = this.playback.pausedPositionMs ?? 0;
+    this.playback = {
+      ...this.playback,
+      status: 'playing',
+      startedAtServerMs: now - position,
+      pausedPositionMs: null,
+    };
+    return { ok: true, value: this.getPlayback() };
+  }
+
+  isHost(userId: string): boolean {
+    return this.members.get(userId)?.role === 'host';
+  }
+
+  getPlayback(): PlaybackState {
+    return { ...this.playback };
+  }
+
+  getQueue(): QueueItem[] {
+    return this.queue.list();
+  }
+
+  getMembers(): RoomMember[] {
+    return [...this.members.values()].sort((a, b) => a.joinedAt - b.joinedAt);
+  }
+
+  getMessages(): ChatMessage[] {
+    return [...this.messages];
+  }
+
+  getConfig(): RoomConfig {
+    return this.config;
+  }
+
+  toPublicRoom(): PublicRoom {
+    return {
+      id: this.config.id,
+      name: this.config.name,
+      slug: this.config.slug,
+      genre: this.config.genre,
+      language: this.config.language,
+      isPublic: this.config.isPublic,
+      maxMembers: this.config.maxMembers,
+      createdAt: new Date(this.config.createdAt).toISOString(),
+      listenerCount: this.members.size,
+    };
+  }
+
+  snapshot(now = Date.now()): RoomState {
+    return {
+      room: this.toPublicRoom(),
+      members: this.getMembers(),
+      queue: this.getQueue(),
+      messages: this.getMessages(),
+      playback: this.getPlayback(),
+      serverNow: now,
+    };
+  }
+
+  private skipNeeded(): number {
+    const listeners = Math.max(1, this.members.size);
+    return Math.floor(listeners * this.settings.skipThreshold) + 1;
+  }
+
+  private startNext(now: number): boolean {
+    this.skipVoters = new Set<string>();
+    const next = this.queue.next();
+    if (!next) {
+      this.playback = emptyPlayback();
+      return false;
+    }
+    this.playback = {
+      status: 'playing',
+      song: next.song,
+      source: next.source,
+      startedAtServerMs: now,
+      pausedPositionMs: null,
+      addedByNickname: next.addedByNickname,
+    };
+    return true;
+  }
+
+  private pushMessage(input: {
+    userId: string;
+    nickname: string;
+    body: string;
+    createdAt: number;
+    replyTo?: string | null;
+    system?: boolean;
+  }): ChatMessage {
+    const message: ChatMessage = {
+      id: randomUUID(),
+      roomId: this.config.id,
+      userId: input.userId,
+      nickname: input.nickname,
+      body: input.body,
+      replyTo: input.replyTo ?? null,
+      createdAt: input.createdAt,
+      system: input.system ?? false,
+    };
+    this.messages.push(message);
+    if (this.messages.length > CHAT_HISTORY_LIMIT) {
+      this.messages.splice(0, this.messages.length - CHAT_HISTORY_LIMIT);
+    }
+    return message;
+  }
+}

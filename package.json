@@ -1,0 +1,22 @@
+{
+  "name": "viberooms",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @viberooms/shared",
+    "dev": "npm run build:shared && concurrently -n server,client -c blue,green \"npm run dev -w @viberooms/server\" \"npm run dev -w @viberooms/client\"",
+    "dev:server": "npm run build:shared && npm run dev -w @viberooms/server",
+    "dev:client": "npm run build:shared && npm run dev -w @viberooms/client",
+    "build": "npm run build:shared && npm run build -w @viberooms/server && npm run build -w @viberooms/client",
+    "test": "npm run build:shared && npm run test -w @viberooms/server && npm run test -w @viberooms/client",
+    "typecheck": "npm run build:shared && npm run typecheck -w @viberooms/server && npm run typecheck -w @viberooms/client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
