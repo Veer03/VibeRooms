@@ -91,7 +91,7 @@ export class RoomRegistry {
           if (!this.persistenceWarned) {
             this.persistenceWarned = true;
             console.error(
-              '[persistence] could not save rooms. Did you run supabase/migrations/0002_room_snapshots.sql?',
+              '[persistence] could not save rooms. Did you run supabase/migrations/0002_room_snapshots.sql and 0003_room_snapshots_grants.sql?',
               error,
             );
           }

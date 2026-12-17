@@ -5,10 +5,11 @@ Rooms, their queue, votes, recent chat, and the current song are saved to Supaba
 ## One-time setup
 1. Open your Supabase project → **SQL Editor**.
 2. Run `supabase/migrations/0002_room_snapshots.sql`.
-3. (If not already applied) run `supabase/migrations/0001_init.sql`; ignore `policy ... already exists` errors if you previously ran it.
-4. Run `supabase/verify.sql`; every row should show `PASS`.
-5. Make sure `server/.env` has `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (the service key stays server-side).
-6. Restart the server. You should see:
+3. Run `supabase/migrations/0003_room_snapshots_grants.sql` (grants `service_role` access to `room_snapshots`).
+4. (If not already applied) run `supabase/migrations/0001_init.sql`; ignore `policy ... already exists` errors if you previously ran it.
+5. Run `supabase/verify.sql`; every row should show `PASS`.
+6. Make sure `server/.env` has `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (the service key stays server-side).
+7. Restart the server. You should see:
    ```
    [server] restored 0 room(s) from Supabase
    [server] supabase configured: yes
@@ -16,7 +17,7 @@ Rooms, their queue, votes, recent chat, and the current song are saved to Supaba
 
 If Supabase is not configured, the app keeps working in memory and skips persistence. If the table is missing, the server logs `[persistence] failed to save room …` but keeps running.
 
-If the server logs `permission denied for table room_snapshots`, it is connecting with the anon/publishable key instead of the service role key. `SUPABASE_SERVICE_KEY` must hold the **service_role** secret key from Project Settings → API (make sure the anon and service keys weren't swapped). `SUPABASE_ANON_KEY` is not used by the server in v1.
+If the server logs `permission denied for table room_snapshots`, `service_role` is missing Postgres table grants. Postgres checks table privileges before RLS, so the service role needs them even though it bypasses RLS. Run `supabase/migrations/0003_room_snapshots_grants.sql` in the Supabase SQL editor (or `grant select, insert, update, delete on table public.room_snapshots to service_role;`) and restart the server. This is not a key mismatch: both `sb_secret_…` (service) and `sb_publishable_…` (anon) keys work with `@supabase/supabase-js` 2.x. Just make sure `SUPABASE_SERVICE_KEY` holds the secret key; `SUPABASE_ANON_KEY` is not used by the server in v1.
 
 ## How it works
 - Each room is stored as one JSON snapshot in `room_snapshots` (`id` = room id, `state` = snapshot).

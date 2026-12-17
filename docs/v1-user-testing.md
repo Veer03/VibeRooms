@@ -40,7 +40,7 @@ Expected:
 2. In `server/.env`:
    - `YOUTUBE_API_KEY` — required for live YouTube search and link resolution.
    - Optional: `AUDIUS_APP_NAME` (defaults to `VibeRooms`) for the official `api.audius.co` fallback.
-   - Optional persistence: `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`, and run `supabase/migrations/0001_init.sql` and `0002_room_snapshots.sql` in the Supabase SQL editor. Then run `supabase/verify.sql` and confirm every row is `PASS` (schema, RLS, policies, snapshot columns/index). See `docs/persistence.md`.
+   - Optional persistence: `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`, and run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`) in the Supabase SQL editor. Then run `supabase/verify.sql` and confirm every row is `PASS` (schema, RLS, policies, grants, snapshot columns/index). See `docs/persistence.md`.
 3. Start both apps:
    ```bash
    npm run dev
@@ -304,7 +304,7 @@ Open **Room settings** in A:
 
 ## 8. Persistence across restart (optional Supabase)
 
-Complete this only if `supabase/migrations/0002_room_snapshots.sql` is applied and `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` are in `server/.env`. Without Supabase, everything stays in memory and resets on restart (expected).
+Complete this only if the Supabase migrations (`0002_room_snapshots.sql` and `0003_room_snapshots_grants.sql`) are applied and `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` are in `server/.env`. Without Supabase, everything stays in memory and resets on restart (expected).
 
 1. Start server, confirm log: `[server] supabase configured: yes` and `[server] restored 0 room(s) from Supabase` (or prior rooms).
 2. Create a public room in A, join in B, send chat messages, add 2 songs, set a distinctive setting (e.g. slow mode `7` or mature filter on), promote B to mod, have B send a message and have C? report it, ban a guest (use a separate C profile), then **wait ~15 seconds** (snapshot interval) or stop the server cleanly with Ctrl+C to flush.
@@ -341,5 +341,5 @@ Complete this only if `supabase/migrations/0002_room_snapshots.sql` is applied a
 - **Mature filter is keyword-based**, not a classifier.
 - **No radio/auto-DJ**: when the queue is empty the room goes idle; suggestions are added manually.
 - **Mod roles/permissions are per-session**: members and roles reset on restart; host identity, bans, reports, settings, queue, chat, and playback snapshot persist via Supabase.
-- **Persistence requires the migration**: without `0002_room_snapshots.sql` (or Supabase keys), rooms reset on server restart.
+- **Persistence requires the migrations**: without `0002_room_snapshots.sql` + `0003_room_snapshots_grants.sql` (or Supabase keys), rooms reset on server restart.
 - **Local library is per-browser**: favorites/history/taste suggestions are not synced across devices or rooms via accounts (deferred with accounts).

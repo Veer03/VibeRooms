@@ -21,7 +21,7 @@ cp .env.example client/.env   # Windows: copy .env.example client\.env
 npm run dev
 ```
 
-For persistence, run `supabase/migrations/0001_init.sql` and `0002_room_snapshots.sql` in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`). Details: `docs/persistence.md`.
+For persistence, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`). Details: `docs/persistence.md`.
 
 - Client: http://localhost:5173
 - Server health: http://localhost:4000/health

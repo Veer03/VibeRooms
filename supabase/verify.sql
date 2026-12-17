@@ -5,9 +5,10 @@
 --   2. Paste this entire file and click Run.
 --   3. Every row should show status = 'PASS'.
 --
--- This checks the database schema/RLS/policies created by:
+-- This checks the database schema/RLS/policies/grants created by:
 --   supabase/migrations/0001_init.sql
 --   supabase/migrations/0002_room_snapshots.sql
+--   supabase/migrations/0003_room_snapshots_grants.sql
 --
 -- It cannot check your API keys. For keys/connectivity, start the server and
 -- look for: [server] supabase configured: yes
@@ -143,6 +144,25 @@ snapshot_policies_check as (
   where schemaname = 'public'
     and tablename = 'room_snapshots'
 ),
+grants_check as (
+  select
+    'service_role can read/write room_snapshots'::text as check_name,
+    (
+      has_table_privilege('service_role', 'public.room_snapshots', 'SELECT') and
+      has_table_privilege('service_role', 'public.room_snapshots', 'INSERT') and
+      has_table_privilege('service_role', 'public.room_snapshots', 'UPDATE') and
+      has_table_privilege('service_role', 'public.room_snapshots', 'DELETE')
+    ) as passed,
+    case
+      when (
+        has_table_privilege('service_role', 'public.room_snapshots', 'SELECT') and
+        has_table_privilege('service_role', 'public.room_snapshots', 'INSERT') and
+        has_table_privilege('service_role', 'public.room_snapshots', 'UPDATE') and
+        has_table_privilege('service_role', 'public.room_snapshots', 'DELETE')
+      ) then 'SELECT/INSERT/UPDATE/DELETE granted to service_role'
+      else 'missing grants - run supabase/migrations/0003_room_snapshots_grants.sql'
+    end as details
+),
 index_check as (
   select
     'room_snapshots updated_at index exists'::text as check_name,
@@ -173,6 +193,7 @@ from (
   union all select * from policies_check
   union all select * from columns_check
   union all select * from snapshot_policies_check
+  union all select * from grants_check
   union all select * from index_check
   union all select * from extension_check
 ) checks
