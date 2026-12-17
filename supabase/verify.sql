@@ -1,0 +1,179 @@
+-- VibeRooms Supabase verification (read-only)
+--
+-- How to use:
+--   1. Open Supabase Dashboard -> SQL Editor -> New query.
+--   2. Paste this entire file and click Run.
+--   3. Every row should show status = 'PASS'.
+--
+-- This checks the database schema/RLS/policies created by:
+--   supabase/migrations/0001_init.sql
+--   supabase/migrations/0002_room_snapshots.sql
+--
+-- It cannot check your API keys. For keys/connectivity, start the server and
+-- look for: [server] supabase configured: yes
+--           [server] restored N room(s) from Supabase
+
+with expected_tables(table_name) as (
+  values
+    ('artist_tags'),
+    ('favorites'),
+    ('follows'),
+    ('messages'),
+    ('plays'),
+    ('profiles'),
+    ('queue_items'),
+    ('quota_log'),
+    ('reports'),
+    ('room_members'),
+    ('room_snapshots'),
+    ('rooms'),
+    ('search_cache'),
+    ('song_sources'),
+    ('songs'),
+    ('user_taste'),
+    ('votes')
+),
+expected_policies(table_name, policy_name) as (
+  values
+    ('profiles', 'profiles are readable by everyone'),
+    ('profiles', 'users insert own profile'),
+    ('profiles', 'users update own profile'),
+    ('rooms', 'public rooms are readable by everyone'),
+    ('songs', 'songs are readable by everyone'),
+    ('song_sources', 'song_sources are readable by everyone'),
+    ('messages', 'messages are readable by everyone'),
+    ('favorites', 'favorites readable by owner'),
+    ('favorites', 'favorites managed by owner'),
+    ('user_taste', 'user_taste readable by owner'),
+    ('user_taste', 'user_taste managed by owner')
+),
+expected_columns(column_name, data_type) as (
+  values
+    ('id', 'text'),
+    ('state', 'jsonb'),
+    ('updated_at', 'timestamp with time zone')
+),
+tables_check as (
+  select
+    'All 17 expected tables exist'::text as check_name,
+    (count(*) filter (where t.table_name is not null) = 17) as passed,
+    (
+      (count(*) filter (where t.table_name is not null))::text || '/17 present' ||
+      coalesce(
+        '; missing: ' || string_agg(e.table_name, ', ' order by e.table_name)
+          filter (where t.table_name is null),
+        ''
+      )
+    ) as details
+  from expected_tables e
+  left join information_schema.tables t
+    on t.table_schema = 'public'
+   and t.table_name = e.table_name
+   and t.table_type = 'BASE TABLE'
+),
+rls_check as (
+  select
+    'Row Level Security enabled on every expected table'::text as check_name,
+    bool_and(coalesce(c.relrowsecurity, false)) as passed,
+    (
+      (count(*) filter (where c.relrowsecurity))::text || '/17 with RLS enabled' ||
+      coalesce(
+        '; missing or disabled: ' ||
+          string_agg(e.table_name, ', ' order by e.table_name)
+            filter (where not coalesce(c.relrowsecurity, false)),
+        ''
+      )
+    ) as details
+  from expected_tables e
+  left join pg_namespace n
+    on n.nspname = 'public'
+  left join pg_class c
+    on c.relnamespace = n.oid
+   and c.relname = e.table_name
+   and c.relkind in ('r', 'p')
+),
+policies_check as (
+  select
+    'All 11 migration policies exist'::text as check_name,
+    (count(*) filter (where p.policyname is not null) = 11) as passed,
+    (
+      (count(*) filter (where p.policyname is not null))::text || '/11 present' ||
+      coalesce(
+        '; missing: ' ||
+          string_agg(ep.table_name || '.' || ep.policy_name, ', ' order by ep.table_name, ep.policy_name)
+            filter (where p.policyname is null),
+        ''
+      )
+    ) as details
+  from expected_policies ep
+  left join pg_policies p
+    on p.schemaname = 'public'
+   and p.tablename = ep.table_name
+   and p.policyname = ep.policy_name
+),
+columns_check as (
+  select
+    'room_snapshots has expected columns/types'::text as check_name,
+    (count(*) filter (where c.column_name is not null) = 3) as passed,
+    (
+      (count(*) filter (where c.column_name is not null))::text || '/3 present' ||
+      coalesce(
+        '; missing or wrong type: ' ||
+          string_agg(ec.column_name || ' ' || ec.data_type, ', ' order by ec.column_name)
+            filter (where c.column_name is null),
+        ''
+      )
+    ) as details
+  from expected_columns ec
+  left join information_schema.columns c
+    on c.table_schema = 'public'
+   and c.table_name = 'room_snapshots'
+   and c.column_name = ec.column_name
+   and c.data_type = ec.data_type
+),
+snapshot_policies_check as (
+  select
+    'room_snapshots has no client policies (service_role only)'::text as check_name,
+    (count(*) = 0) as passed,
+    (
+      count(*)::text || ' policies found' ||
+      coalesce(': ' || string_agg(policyname, ', ' order by policyname), '')
+    ) as details
+  from pg_policies
+  where schemaname = 'public'
+    and tablename = 'room_snapshots'
+),
+index_check as (
+  select
+    'room_snapshots updated_at index exists'::text as check_name,
+    (count(*) = 1) as passed,
+    (count(*)::text || '/1 index present') as details
+  from pg_indexes
+  where schemaname = 'public'
+    and tablename = 'room_snapshots'
+    and indexname = 'room_snapshots_updated_at_idx'
+),
+extension_check as (
+  select
+    'pgcrypto extension installed'::text as check_name,
+    exists (select 1 from pg_extension where extname = 'pgcrypto') as passed,
+    case
+      when exists (select 1 from pg_extension where extname = 'pgcrypto')
+        then 'installed'
+      else 'missing - run supabase/migrations/0001_init.sql'
+    end as details
+)
+select
+  check_name,
+  case when passed then 'PASS' else 'FAIL' end as status,
+  details
+from (
+  select * from tables_check
+  union all select * from rls_check
+  union all select * from policies_check
+  union all select * from columns_check
+  union all select * from snapshot_policies_check
+  union all select * from index_check
+  union all select * from extension_check
+) checks
+order by passed asc, check_name;

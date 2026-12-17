@@ -14,9 +14,12 @@
     "dev:client": "npm run build:shared && npm run dev -w @viberooms/client",
     "build": "npm run build:shared && npm run build -w @viberooms/server && npm run build -w @viberooms/client",
     "test": "npm run build:shared && npm run test -w @viberooms/server && npm run test -w @viberooms/client",
-    "typecheck": "npm run build:shared && npm run typecheck -w @viberooms/server && npm run typecheck -w @viberooms/client"
+    "test:e2e": "npm run build:shared && playwright test",
+    "typecheck": "npm run build:shared && npm run typecheck -w @viberooms/server && npm run typecheck -w @viberooms/client && npm run typecheck:e2e",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "concurrently": "^9.1.2"
   }
 }

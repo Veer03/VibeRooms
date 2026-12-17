@@ -195,11 +195,23 @@ export class RoomEngine {
     const existing = this.members.get(userId);
     if (existing) {
       existing.nickname = nickname;
+      if (!this.config.hostId) {
+        this.config.hostId = userId;
+        existing.role = 'host';
+        this.markDirty();
+      }
       return { ok: true, value: existing };
     }
 
     if (this.members.size >= this.config.maxMembers) {
       return { ok: false, error: 'This room is full' };
+    }
+
+    // A room created without an explicit host (legacy or API-created rooms)
+    // belongs to the first person who joins it.
+    if (!this.config.hostId) {
+      this.config.hostId = userId;
+      this.markDirty();
     }
 
     const member: RoomMember = {

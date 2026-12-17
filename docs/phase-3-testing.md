@@ -14,10 +14,12 @@ npm test
 npm run build
 ```
 
-Expected: **server 86 tests, client 11 tests**. New coverage:
+Expected: **server 112 tests, client 17 tests**, plus 4 Playwright e2e tests. Phase 3 coverage:
 - Recommendation ranking, tag normalization, exclusion, per-artist dedupe, limits.
-- `GET /api/rooms/:id/suggestions` returns genre-matched suggestions and 404s unknown rooms.
+- `GET /api/rooms/:id/suggestions` returns genre-matched suggestions and 404s unknown rooms, with the optional `artists` taste boost.
 - `queue:addQuery` resolves and starts playback.
+
+Newer additions (local library, Audius fallback, moderation, reconnect) are covered by the full manual script in `docs/v1-user-testing.md`.
 
 ## Manual
 1. `npm run dev`, create a room with genre **Punjabi** and language **Punjabi**.

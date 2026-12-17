@@ -37,6 +37,16 @@ describe('RoomEngine', () => {
     expect(room.join({ userId: 'u1', nickname: '   ' }).ok).toBe(false);
   });
 
+  it('makes the first joiner the host when a room has no host yet', () => {
+    const room = makeRoom({ hostId: null });
+    const first = room.join({ userId: 'creator', nickname: 'Veer', now: 1 });
+    const second = room.join({ userId: 'guest', nickname: 'Aman', now: 2 });
+    expect(first.ok && first.value.role).toBe('host');
+    expect(second.ok && second.value.role).toBe('member');
+    expect(room.getConfig().hostId).toBe('creator');
+    expect(room.toSnapshot().config.hostId).toBe('creator');
+  });
+
   it('lets only members chat and trims messages', () => {
     const room = makeRoom();
     expect(room.addMessage({ userId: 'u1', body: 'hi' }).ok).toBe(false);

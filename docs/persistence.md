@@ -5,8 +5,10 @@ Rooms, their queue, votes, recent chat, and the current song are saved to Supaba
 ## One-time setup
 1. Open your Supabase project → **SQL Editor**.
 2. Run `supabase/migrations/0002_room_snapshots.sql`.
-3. Make sure `server/.env` has `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (the service key stays server-side).
-4. Restart the server. You should see:
+3. (If not already applied) run `supabase/migrations/0001_init.sql`; ignore `policy ... already exists` errors if you previously ran it.
+4. Run `supabase/verify.sql`; every row should show `PASS`.
+5. Make sure `server/.env` has `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (the service key stays server-side).
+6. Restart the server. You should see:
    ```
    [server] restored 0 room(s) from Supabase
    [server] supabase configured: yes
@@ -14,8 +16,11 @@ Rooms, their queue, votes, recent chat, and the current song are saved to Supaba
 
 If Supabase is not configured, the app keeps working in memory and skips persistence. If the table is missing, the server logs `[persistence] failed to save room …` but keeps running.
 
+If the server logs `permission denied for table room_snapshots`, it is connecting with the anon/publishable key instead of the service role key. `SUPABASE_SERVICE_KEY` must hold the **service_role** secret key from Project Settings → API (make sure the anon and service keys weren't swapped). `SUPABASE_ANON_KEY` is not used by the server in v1.
+
 ## How it works
 - Each room is stored as one JSON snapshot in `room_snapshots` (`id` = room id, `state` = snapshot).
+- Settings, bans, and reports (plus queue, votes, chat, and current song) are part of the saved room snapshot.
 - Snapshots are written when a room is created and every **15 seconds** for rooms that changed, plus one final flush on `SIGINT`/`SIGTERM` (Ctrl+C).
 - Writes per room are serialized, and every change has a revision so a save cannot clear a newer unsaved change.
 - RLS is enabled with **no policies**: only the service role (the server) can read or write.

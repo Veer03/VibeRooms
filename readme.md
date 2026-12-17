@@ -1,12 +1,15 @@
 # VibeRooms
 
-Free live music rooms: match with people who share your taste, listen together in sync through YouTube's official embedded player, chat, add songs, and vote on what plays next.
+Free live music rooms: create or join public rooms, listen together in sync through YouTube's official embedded player (with Audius audio as a fallback), chat, add songs, vote on what plays next, and keep your own local library.
+
+v1 is **guest-first**: no accounts or login. Rooms, queues, votes, chat, settings, reports, and bans live on the server and persist to Supabase when configured; favorites and history stay in each browser.
 
 ## Stack
 - `client/` — React + Vite + TypeScript + Tailwind CSS v4
 - `server/` — Node + Express + Socket.io + TypeScript
 - `shared/` — shared types and socket event contracts
-- `supabase/` — SQL migrations (Postgres + Auth + RLS)
+- `supabase/` — SQL migrations (Postgres + RLS; Auth is deferred)
+- `e2e/` — offline deterministic Playwright harness + browser tests
 
 ## Setup
 Requires Node 20+ (tested on Node 24).
@@ -18,38 +21,61 @@ cp .env.example client/.env   # Windows: copy .env.example client\.env
 npm run dev
 ```
 
-For persistence, run `supabase/migrations/0001_init.sql` and `0002_room_snapshots.sql` in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. Details: `docs/persistence.md`.
+For persistence, run `supabase/migrations/0001_init.sql` and `0002_room_snapshots.sql` in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`). Details: `docs/persistence.md`.
 
 - Client: http://localhost:5173
 - Server health: http://localhost:4000/health
 
-## What works today
-- Create or join public rooms (random, by link, or by id), with guest nicknames.
-- Live chat, member list, join/leave system lines, slow mode and rate limits.
-- Paste a YouTube link or search songs (official YouTube Data API), then play in sync via the official IFrame player.
-- Genre-aware **suggested songs** for each room from a curated 48-song seed catalog (Punjabi, Bollywood, Hindi pop, English pop, lo-fi, hip hop).
-- Shared queue with up/down votes, per-person queue limit, host/owner removal, skip vote, host pause/resume, and emoji reactions.
-- Automatic skip of broken/non-embeddable videos and server-clock drift correction.
-- Moderation: host kick/ban, reports, mature filter, slow mode, add/reaction/report rate limits, and live room settings.
+For browser tests, install Chromium once:
 
-Rooms, queues, votes, and recent chat persist to Supabase when it is configured (see `docs/persistence.md`); otherwise they stay in memory.
+```bash
+npx playwright install chromium
+```
+
+## What works today
+- **Lobby & rooms**: create public or private rooms with genre/language tags; join by random, room link, or raw id; search/filter/sort public rooms; guest nicknames saved locally; copy room link.
+- **Live room**: member list with host/mod badges, join/leave system lines, chat history (last 50, rate limited, optional slow mode), emoji reactions, reconnect banner with automatic rejoin, and toasts for notices/errors.
+- **Sync playback**: YouTube IFrame Player (official, visible, no overlays) with server-clock sync, late-join seek, drift correction, focus/online resync, autoplay fallback **Tap to play**, and auto-skip for broken/non-embeddable errors (`2, 5, 100, 101, 150, 153`).
+- **Search & add songs**: official YouTube Data API v3 search (6h cache, 100/day budget guard) with links (watch, youtu.be, music, shorts, live, embed); official `api.audius.co` fallback for search/links with an HTML5 audio player; add-by-paste-link.
+- **Suggestions**: genre/language-aware suggestions from a curated 48-song seed catalog (Punjabi, Bollywood, Hindi Pop, English Pop, Lo-fi, Hip Hop), excluding active/queued songs and boosting artists from your local library.
+- **Queue & votes**: add/remove (own songs or host/mod), upvote/downvote with toggle/replace, per-person queue limit (default 3, configurable 1–10), score-ordered next song, skip vote with live threshold math, host/mod pause/resume, automatic advance when a song ends.
+- **Local library**: star favorites, automatic play history (last 50), add from library, clear history; stored per browser and powering taste-aware suggestions.
+- **Moderation**: host/mod roles, kick, ban/unban with banned list and blocked rejoin, report inbox with dismiss, chat message deletion, host transfer, live room settings (who can add, songs per person, skip threshold, slow mode, mature keyword filter), and add/chat/reaction/report rate limits.
+- **Persistence**: room snapshots (config, queue, votes, current song, chat, settings, bans, reports) saved to Supabase on change every ~15s and on shutdown, restored on restart; falls back to memory when unconfigured.
+
+## Tests & checks
+```bash
+npm run typecheck    # shared + server + client + e2e typecheck
+npm test             # server 112 tests + client 17 tests
+npm run build        # production build
+npm run test:e2e     # 4 offline Playwright tests (ports 4100/5174)
+```
+
+E2E runs against `e2e/harness.ts`: real `RoomRegistry`, `RoomEngine`, Socket.io handlers, REST routes, and ticker, with a fake music catalog, local WAV audio, and mocked `/api/search`. It never calls YouTube, Audius, or Supabase.
+
+## Manual testing
+- `docs/v1-user-testing.md` — full v1 manual user-test script (every feature in one pass)
+- `docs/moderation.md` — moderation details and focused manual steps
+- `docs/persistence.md` — Supabase setup and restart verification
 
 ## Scripts
 - `npm run dev` — run server + client together
-- `npm run typecheck` — typecheck all workspaces
-- `npm test` — run server + client tests
+- `npm run typecheck` — typecheck shared, server, client, and e2e
+- `npm test` — run server + client unit/integration tests
+- `npm run test:e2e` — run Playwright browser tests (offline harness)
 - `npm run build` — build all workspaces
 
 ## Docs
 - `viberooms-blueprint.md` — full product/tech blueprint
-- `docs/decisions.md` — locked decisions
+- `docs/decisions.md` — locked decisions and v1 scope
+- `docs/v1-user-testing.md` — full v1 manual user-test script
+- `docs/moderation.md` — host controls, reports, filters, and rate limits
+- `docs/persistence.md` — Supabase room persistence setup and verification
 - `docs/phase-0-testing.md` — Phase 0 test steps
 - `docs/phase-1-testing.md` — Phase 1 rooms + chat test steps
 - `docs/phase-2-testing.md` — Phase 2 playback, search, queue, and vote test steps
-- `docs/persistence.md` — Supabase room persistence setup and verification
 - `docs/phase-3-testing.md` — seed catalog + suggestions test steps
-- `docs/moderation.md` — host controls, reports, filters, and rate limits
-- `C:\Users\veerp\.opencode\plan\viberooms-plan.md` — phase-by-phase implementation plan
+- `C:\Users\veerp\.opencode\plan\viberooms-plan.md` — phase-by-phase implementation plan and progress
 
 ## Env vars
 See `.env.example`. Never commit `.env` files. `SUPABASE_SERVICE_KEY` must stay server-side only.

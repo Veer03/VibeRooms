@@ -9,7 +9,7 @@ npm test
 npm run build
 ```
 
-Current expected: **server 76 tests, client 11 tests**.
+Current expected (all suites): **server 112 tests, client 17 tests**. Playwright E2E adds **4 browser tests** (`npm run test:e2e`). See `docs/v1-user-testing.md` for the complete manual pass.
 
 Covered:
 - Playback clock: position math, pause/resume, duration + gap completion, idle/paused never "finish".
@@ -41,5 +41,5 @@ Covered:
 - YouTube search uses the official Data API (`search.list`, 100 calls/day). Results are cached for 6 hours per query; the quota counter resets at Pacific midnight. Add direct links if search is exhausted.
 - Playback is synchronized via a server clock plus periodic drift correction. It is not sample-accurate and does not play with the phone locked or in the background (YouTube embed limitation).
 - Only public, embeddable videos are allowed. Broken embed errors (2, 5, 100, 101, 150, 153) skip automatically.
-- The room creator is the host. Host powers currently cover pause/resume and removing any song.
+- The room creator is the host. Later batches added moderator roles, host transfer, chat deletion, reports, ban/unban, room settings, and rate limits — see `docs/moderation.md`.
 - Persistence is snapshot-based every ~15 seconds (plus Ctrl+C). Without the migration or Supabase keys, rooms reset on restart.

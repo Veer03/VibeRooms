@@ -32,6 +32,5 @@ Expected: all suites pass (see `docs/phase-2-testing.md` for current counts). Ph
 8. Join-by-code accepts a full room URL or raw room id.
 
 ## Known Phase 1 limits (expected)
-- Rooms are lost on server restart (no Supabase yet).
-- No moderation/host powers yet (Phase 7; consider pulling basic kick/ban earlier before public sharing).
-- No music/queue yet (Phase 2/3).
+- Rooms are lost on server restart unless Supabase persistence is configured (`docs/persistence.md`).
+- Moderation/host powers now exist (see `docs/moderation.md`); music/queue exists (see `docs/phase-2-testing.md`). The complete current manual pass is `docs/v1-user-testing.md`.

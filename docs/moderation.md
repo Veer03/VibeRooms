@@ -30,7 +30,7 @@ npm test
 npm run build
 ```
 
-Expected: **server 111 tests, client 17 tests**. Coverage includes:
+Expected: **server 112 tests, client 17 tests**. Coverage includes:
 - Settings: host-only, clamping, mature-filter blocking, snapshot exposure.
 - Kick: can rejoin. Ban: cannot rejoin, host cannot be banned. Unban allows rejoin.
 - Reports: validation, mod-only inbox, dismiss, persistence, socket flow.
@@ -40,6 +40,7 @@ Expected: **server 111 tests, client 17 tests**. Coverage includes:
 - Sockets: host kicks/bans/promotes, `room:kicked`, `chat:delete`, `mod:changed`, report ack.
 
 ## Manual (two browsers)
+For the complete v1 end-to-end pass (lobby, playback, library, moderation, persistence), use `docs/v1-user-testing.md`. Focused moderation steps:
 1. Create a room in A (A becomes host). Join in B.
 2. In A, open **Room settings**:
    - Set **Songs per person** to 1; B can add only one song.

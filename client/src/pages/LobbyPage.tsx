@@ -86,6 +86,7 @@ export default function LobbyPage() {
         genre: genre.trim() || null,
         language: language.trim() || null,
         isPublic,
+        hostId: getGuest().id,
       });
       enterRoom(data.room.id);
     } catch (e) {

@@ -58,6 +58,7 @@ export default function RoomPage() {
   const favoriteKeys = new Set(library.favorites.map((song) => song.key));
   const tasteArtists = libraryArtists(library, 12);
   const lastRecordedSong = useRef<string | null>(null);
+  const lastNotice = useRef<string | null>(null);
 
   const playingSong = state?.playback.song ?? null;
   useEffect(() => {
@@ -86,10 +87,14 @@ export default function RoomPage() {
     let active = true;
 
     function joinRoom() {
+      lastNotice.current = null;
       socket.emit('room:join', { roomId, guestId: guest.id, nickname: guest.nickname }, (next) => {
         if (!active) return;
         if (!next) {
-          setFatalError('Could not join this room. It may have closed or the link is wrong.');
+          setFatalError(
+            lastNotice.current ??
+              'Could not join this room. It may have closed or the link is wrong.',
+          );
           setJoined(false);
           return;
         }
@@ -147,6 +152,7 @@ export default function RoomPage() {
     }
     function onNotice(payload: { text: string }) {
       if (payload.text === 'connected') return;
+      lastNotice.current = payload.text;
       notify('info', payload.text);
     }
     function onSettingsUpdated(payload: { roomId: string; settings: RoomSettings }) {
