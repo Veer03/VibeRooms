@@ -80,6 +80,22 @@ const brokenSchema = z.object({
   code: z.number().int(),
 });
 
+const chatDeleteSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  messageId: z.string().trim().min(1).max(80),
+});
+
+const roleSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  userId: z.string().trim().min(1).max(80),
+  role: z.enum(['mod', 'member']),
+});
+
+const reportDismissSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  reportId: z.string().trim().min(1).max(80),
+});
+
 type RoomSocketData = {
   joinedRooms?: Set<string>;
   guestId?: string;
@@ -314,6 +330,119 @@ export function attachRoomHandlers(
     socket.on('mod:kick', moderate('kick'));
     socket.on('mod:ban', moderate('ban'));
 
+    socket.on('mod:unban', (payload, ack) => {
+      const parsed = modSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not unban that person' });
+        return;
+      }
+      const result = engine.unbanMember(parsed.data.userId, guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      io.to(parsed.data.roomId).emit('mod:changed', { roomId: parsed.data.roomId });
+      io.to(parsed.data.roomId).emit('notice', {
+        text: `${result.value.nickname} was unbanned`,
+      });
+      ack?.({ ok: true });
+    });
+
+    socket.on('mod:role', (payload, ack) => {
+      const parsed = roleSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not change that role' });
+        return;
+      }
+      const result = engine.setMemberRole(parsed.data.userId, guestId, parsed.data.role);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      const roomId = parsed.data.roomId;
+      io.to(roomId).emit('room:members', engine.getMembers());
+      io.to(roomId).emit('mod:changed', { roomId });
+      io.to(roomId).emit('notice', {
+        text:
+          parsed.data.role === 'mod'
+            ? `${result.value.nickname} is now a moderator`
+            : `${result.value.nickname} is no longer a moderator`,
+      });
+      ack?.({ ok: true });
+    });
+
+    socket.on('mod:transferHost', (payload, ack) => {
+      const parsed = modSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not transfer host' });
+        return;
+      }
+      const result = engine.transferHost(parsed.data.userId, guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      const roomId = parsed.data.roomId;
+      io.to(roomId).emit('room:members', engine.getMembers());
+      io.to(roomId).emit('mod:changed', { roomId });
+      io.to(roomId).emit('notice', { text: `${result.value.nickname} is now the host` });
+      ack?.({ ok: true });
+    });
+
+    socket.on('mod:inbox', (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId || !engine.isMod(guestId)) {
+        ack?.({ ok: false, error: 'Only hosts and mods can view reports' });
+        return;
+      }
+      ack?.({ ok: true, reports: engine.getReports(), bans: engine.getBans() });
+    });
+
+    socket.on('chat:delete', (payload, ack) => {
+      const parsed = chatDeleteSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not delete that message' });
+        return;
+      }
+      const result = engine.deleteMessage(parsed.data.messageId, guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      io.to(parsed.data.roomId).emit('chat:delete', {
+        roomId: parsed.data.roomId,
+        messageId: parsed.data.messageId,
+      });
+      ack?.({ ok: true });
+    });
+
+    socket.on('report:dismiss', (payload, ack) => {
+      const parsed = reportDismissSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = data.guestId;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not dismiss that report' });
+        return;
+      }
+      const result = engine.dismissReport(parsed.data.reportId, guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      io.to(parsed.data.roomId).emit('mod:changed', { roomId: parsed.data.roomId });
+      ack?.({ ok: true });
+    });
+
     function moderate(action: 'kick' | 'ban') {
       return (payload: unknown, ack?: (result: { ok: boolean; error?: string }) => void) => {
         const parsed = modSchema.safeParse(payload);
@@ -339,6 +468,7 @@ export function attachRoomHandlers(
         io.to(roomId).emit('room:kicked', { roomId, userId: targetId, reason });
         forceLeave(io, registry, roomId, targetId);
         io.to(roomId).emit('room:members', engine.getMembers());
+        io.to(roomId).emit('mod:changed', { roomId });
         io.to(roomId).emit('notice', {
           text: `${result.value.nickname} was ${reason === 'banned' ? 'banned' : 'removed'}`,
         });
@@ -394,7 +524,8 @@ export function attachRoomHandlers(
       console.warn(
         `[report] room ${parsed.data.roomId} ${parsed.data.targetType} ${parsed.data.targetId}: ${parsed.data.reason}`,
       );
-      notifyHost(io, engine, `New report from ${result.value.reporterNickname}: ${result.value.reason}`);
+      notifyMods(io, engine, `New report from ${result.value.reporterNickname}: ${result.value.reason}`);
+      io.to(parsed.data.roomId).emit('mod:changed', { roomId: parsed.data.roomId });
       ack?.({ ok: true });
     });
 
@@ -479,19 +610,26 @@ function forceLeave(io: VibeSocketServer, _registry: RoomRegistry, roomId: strin
   }
 }
 
-/** Send a moderation notice to the host only (or the room if it has no host). */
-function notifyHost(io: VibeSocketServer, engine: RoomEngine, text: string) {
+/** Send a moderation notice to hosts/mods only (or the room if it has nobody in charge). */
+function notifyMods(io: VibeSocketServer, engine: RoomEngine, text: string) {
   const hostId = engine.getConfig().hostId;
   if (!hostId) {
     io.to(engine.id).emit('notice', { roomId: engine.id, text });
     return;
   }
+  let delivered = false;
   for (const target of io.sockets.sockets.values()) {
     const targetData = target.data as RoomSocketData;
-    if (targetData.guestId === hostId && target.rooms.has(engine.id)) {
+    if (
+      targetData.guestId &&
+      engine.isMod(targetData.guestId) &&
+      target.rooms.has(engine.id)
+    ) {
+      delivered = true;
       target.emit('notice', { roomId: engine.id, text });
     }
   }
+  if (!delivered) io.to(engine.id).emit('notice', { roomId: engine.id, text });
 }
 
 function broadcastQueue(io: VibeSocketServer, roomId: string, queue: QueueItem[]) {

@@ -110,6 +110,12 @@ export type SkipVoteState = {
   needed: number;
 };
 
+export type BannedUser = {
+  userId: string;
+  nickname: string;
+  bannedAt: number;
+};
+
 export type Reaction = {
   roomId: string;
   userId: string;

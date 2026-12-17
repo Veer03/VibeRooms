@@ -227,6 +227,57 @@ describe('room socket handlers', () => {
     expect(registry.get(room.id)?.getReports()).toHaveLength(1);
   });
 
+  it('promotes mods, exposes the moderation inbox, and deletes messages', async () => {
+    const room = registry.create({ name: 'Mod Room', hostId: 'guest-a' });
+    const [a, b] = await Promise.all([connect(), connect()]);
+    await join(a, room.id, 'guest-a', 'Host');
+    await join(b, room.id, 'guest-b', 'Sam');
+
+    const promote = await new Promise<{ ok: boolean }>((resolve) => {
+      a.emit('mod:role', { roomId: room.id, userId: 'guest-b', role: 'mod' }, resolve);
+    });
+    expect(promote.ok).toBe(true);
+    expect(registry.get(room.id)?.isMod('guest-b')).toBe(true);
+
+    const messageForB = waitFor<{ id: string; body: string }>(b, 'chat:message');
+    a.emit('chat:send', { roomId: room.id, body: 'delete me' });
+    const message = await messageForB;
+
+    const reportAck = await new Promise<{ ok: boolean }>((resolve) => {
+      b.emit(
+        'report:create',
+        { roomId: room.id, targetType: 'message', targetId: message.id, reason: 'spam here' },
+        resolve,
+      );
+    });
+    expect(reportAck.ok).toBe(true);
+
+    const inbox = await new Promise<{ ok: boolean; reports?: { id: string }[]; bans?: unknown[] }>(
+      (resolve) => b.emit('mod:inbox', { roomId: room.id }, resolve),
+    );
+    expect(inbox.ok).toBe(true);
+    expect(inbox.reports).toHaveLength(1);
+    expect(inbox.bans).toEqual([]);
+
+    const deleted = waitFor<{ messageId: string }>(a, 'chat:delete');
+    const deleteAck = await new Promise<{ ok: boolean }>((resolve) => {
+      b.emit('chat:delete', { roomId: room.id, messageId: message.id }, resolve);
+    });
+    expect(deleteAck.ok).toBe(true);
+    await expect(deleted).resolves.toMatchObject({ messageId: message.id });
+    expect(registry.get(room.id)?.getMessages().some((m) => m.id === message.id)).toBe(false);
+
+    const dismissAck = await new Promise<{ ok: boolean }>((resolve) => {
+      b.emit(
+        'report:dismiss',
+        { roomId: room.id, reportId: inbox.reports![0]!.id },
+        resolve,
+      );
+    });
+    expect(dismissAck.ok).toBe(true);
+    expect(registry.get(room.id)?.getReports()).toHaveLength(0);
+  });
+
   it('broadcasts a leave and updates members on disconnect', async () => {
     const room = registry.create({ name: 'Test Room' });
     const [a, b] = await Promise.all([connect(), connect()]);

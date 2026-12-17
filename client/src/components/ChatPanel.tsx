@@ -5,11 +5,12 @@ type Props = {
   messages: ChatMessage[];
   onSend: (body: string) => void;
   onReport?: (message: ChatMessage) => void;
+  onDelete?: (messageId: string) => void;
   disabled?: boolean;
   error?: string | null;
 };
 
-export default function ChatPanel({ messages, onSend, onReport, disabled, error }: Props) {
+export default function ChatPanel({ messages, onSend, onReport, onDelete, disabled, error }: Props) {
   const [body, setBody] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -49,6 +50,16 @@ export default function ChatPanel({ messages, onSend, onReport, disabled, error 
                   className="ml-1 text-xs text-slate-600 opacity-0 transition hover:text-amber-400 group-hover:opacity-100"
                 >
                   ⚑
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  onClick={() => onDelete(message.id)}
+                  title="Delete this message"
+                  aria-label="Delete this message"
+                  className="ml-1 text-xs text-slate-600 opacity-0 transition hover:text-rose-400 group-hover:opacity-100"
+                >
+                  🗑
                 </button>
               )}
             </p>

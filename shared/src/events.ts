@@ -1,10 +1,12 @@
 import type {
+  BannedUser,
   ChatMessage,
   QueueItem,
   RoomMember,
   RoomState,
   PlaybackState,
   Reaction,
+  Report,
   ReportTarget,
   RoomSettings,
   SkipVoteState,
@@ -61,6 +63,30 @@ export type ClientToServerEvents = {
     payload: { roomId: string; userId: string },
     ack?: (result: { ok: boolean; error?: string }) => void,
   ) => void;
+  'mod:unban': (
+    payload: { roomId: string; userId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  'mod:role': (
+    payload: { roomId: string; userId: string; role: 'mod' | 'member' },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  'mod:transferHost': (
+    payload: { roomId: string; userId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  'mod:inbox': (
+    payload: { roomId: string },
+    ack?: (result: { ok: boolean; error?: string; reports?: Report[]; bans?: BannedUser[] }) => void,
+  ) => void;
+  'chat:delete': (
+    payload: { roomId: string; messageId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  'report:dismiss': (
+    payload: { roomId: string; reportId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
   'room:settings': (
     payload: { roomId: string; settings: Partial<RoomSettings> },
     ack?: (result: { ok: boolean; error?: string }) => void,
@@ -80,4 +106,7 @@ export type ServerToClientEvents = {
   'reaction': (payload: Reaction) => void;
   'room:settingsUpdated': (payload: { roomId: string; settings: RoomSettings }) => void;
   'room:kicked': (payload: { roomId: string; userId: string; reason: 'kicked' | 'banned' }) => void;
+  'chat:delete': (payload: { roomId: string; messageId: string }) => void;
+  /** A moderation-related change happened; mods should refresh their inbox. */
+  'mod:changed': (payload: { roomId: string }) => void;
 };

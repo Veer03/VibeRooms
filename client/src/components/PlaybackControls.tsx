@@ -5,7 +5,7 @@ const REACTIONS = ['🔥', '❤️', '😂', '🎉', '👏'];
 type Props = {
   playback: PlaybackState;
   skipState: SkipVoteState;
-  isHost: boolean;
+  canControlPlayback: boolean;
   onSkipVote: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -15,7 +15,7 @@ type Props = {
 export default function PlaybackControls({
   playback,
   skipState,
-  isHost,
+  canControlPlayback,
   onSkipVote,
   onPause,
   onResume,
@@ -33,7 +33,7 @@ export default function PlaybackControls({
         Skip {idle ? '' : `(${skipState.votes}/${skipState.needed})`}
       </button>
 
-      {isHost && (
+      {canControlPlayback && (
         <>
           {playback.status === 'playing' ? (
             <button

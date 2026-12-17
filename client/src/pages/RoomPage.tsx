@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
+  BannedUser,
   ChatMessage,
   PlaybackState,
   QueueItem,
   Reaction,
+  Report,
   RoomSettings,
   RoomState,
   SkipVoteState,
 } from '@viberooms/shared';
 import AddSongLink from '../components/AddSongLink';
+import BanList from '../components/BanList';
 import ChatPanel from '../components/ChatPanel';
 import MemberList from '../components/MemberList';
 import MyLibrary from '../components/MyLibrary';
@@ -17,6 +20,7 @@ import NowPlayingCard from '../components/NowPlayingCard';
 import PlaybackControls from '../components/PlaybackControls';
 import Player from '../components/Player';
 import QueuePanel from '../components/QueuePanel';
+import ReportInbox from '../components/ReportInbox';
 import RoomHeader from '../components/RoomHeader';
 import SettingsPanel from '../components/SettingsPanel';
 import SongSearch from '../components/SongSearch';
@@ -47,6 +51,8 @@ export default function RoomPage() {
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [copied, setCopied] = useState(false);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [bans, setBans] = useState<BannedUser[]>([]);
   const toastId = useRef(0);
   const library = useLibrary();
   const favoriteKeys = new Set(library.favorites.map((song) => song.key));
@@ -90,6 +96,17 @@ export default function RoomPage() {
         setFatalError(null);
         setState(next);
         setJoined(true);
+        const me = next.members.find((member) => member.userId === guest.id);
+        if (me?.role === 'host' || me?.role === 'mod') refreshInbox();
+      });
+    }
+
+    function refreshInbox() {
+      if (!active) return;
+      socket.emit('mod:inbox', { roomId }, (result) => {
+        if (!active || !result.ok) return;
+        setReports(result.reports ?? []);
+        setBans(result.bans ?? []);
       });
     }
 
@@ -153,6 +170,14 @@ export default function RoomPage() {
         return { ...prev, messages: [...prev.messages, message] };
       });
     }
+    function onChatDelete(payload: { messageId: string }) {
+      setState((prev) =>
+        prev ? { ...prev, messages: prev.messages.filter((m) => m.id !== payload.messageId) } : prev,
+      );
+    }
+    function onModChanged() {
+      refreshInbox();
+    }
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
@@ -167,6 +192,8 @@ export default function RoomPage() {
     socket.on('notice', onNotice);
     socket.on('room:settingsUpdated', onSettingsUpdated);
     socket.on('room:kicked', onKicked);
+    socket.on('chat:delete', onChatDelete);
+    socket.on('mod:changed', onModChanged);
 
     if (socket.connected) joinRoom();
 
@@ -186,6 +213,8 @@ export default function RoomPage() {
       socket.off('notice', onNotice);
       socket.off('room:settingsUpdated', onSettingsUpdated);
       socket.off('room:kicked', onKicked);
+      socket.off('chat:delete', onChatDelete);
+      socket.off('mod:changed', onModChanged);
       setJoined(false);
     };
   }, [roomId, guest.id, guest.nickname]);
@@ -308,6 +337,37 @@ export default function RoomPage() {
     });
   }
 
+  function setRole(userId: string, role: 'mod' | 'member') {
+    getSocket().emit('mod:role', { roomId, userId, role }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not change that role');
+    });
+  }
+
+  function transferHost(userId: string) {
+    if (!window.confirm('Make this person the host? You will become a moderator.')) return;
+    getSocket().emit('mod:transferHost', { roomId, userId }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not transfer host');
+    });
+  }
+
+  function unban(userId: string) {
+    getSocket().emit('mod:unban', { roomId, userId }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not unban that person');
+    });
+  }
+
+  function deleteMessage(messageId: string) {
+    getSocket().emit('chat:delete', { roomId, messageId }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not delete that message');
+    });
+  }
+
+  function dismissReport(reportId: string) {
+    getSocket().emit('report:dismiss', { roomId, reportId }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not dismiss that report');
+    });
+  }
+
   function updateSettings(patch: Partial<RoomSettings>) {
     getSocket().emit('room:settings', { roomId, settings: patch }, (result) => {
       if (!result.ok) notify('error', result.error ?? 'Could not update settings');
@@ -355,6 +415,7 @@ export default function RoomPage() {
 
   const me = state.members.find((member) => member.userId === guest.id);
   const isHost = me?.role === 'host';
+  const isMod = isHost || me?.role === 'mod';
 
   return (
     <main className="min-h-screen bg-slate-950 px-3 py-4 text-slate-100 sm:px-6 sm:py-6">
@@ -394,7 +455,7 @@ export default function RoomPage() {
             <PlaybackControls
               playback={state.playback}
               skipState={skipState}
-              isHost={isHost}
+              canControlPlayback={isMod}
               onSkipVote={skipVote}
               onPause={pause}
               onResume={resume}
@@ -412,7 +473,7 @@ export default function RoomPage() {
             <QueuePanel
               queue={state.queue}
               currentUserId={guest.id}
-              isHost={isHost}
+              isHost={isMod}
               favoriteKeys={favoriteKeys}
               onVote={vote}
               onRemove={removeSong}
@@ -426,6 +487,7 @@ export default function RoomPage() {
                 messages={state.messages}
                 onSend={sendMessage}
                 onReport={reportMessage}
+                onDelete={isMod ? deleteMessage : undefined}
                 disabled={!joined}
                 error={chatError}
               />
@@ -443,10 +505,14 @@ export default function RoomPage() {
             <MemberList
               members={state.members}
               currentUserId={guest.id}
-              isHost={isHost}
+              viewerRole={me?.role}
               onKick={kick}
               onBan={ban}
+              onSetRole={setRole}
+              onTransferHost={transferHost}
             />
+            {isMod && <ReportInbox reports={reports} onDismiss={dismissReport} />}
+            {isHost && <BanList bans={bans} onUnban={unban} />}
             <MyLibrary onAdd={addQuery} disabled={!joined} />
             {isHost && <SettingsPanel settings={state.settings} onUpdate={updateSettings} />}
             <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-400">

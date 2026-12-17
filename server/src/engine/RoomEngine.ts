@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  BannedUser,
   ChatMessage,
   Playable,
   PlaybackState,
@@ -47,6 +48,8 @@ export type RoomSnapshot = {
   votes: Record<string, Record<string, 1 | -1>>;
   settings?: RoomSettings;
   bannedUserIds?: string[];
+  bannedUsers?: BannedUser[];
+  reports?: Report[];
   savedAt: number;
 };
 
@@ -85,7 +88,7 @@ export class RoomEngine {
   private readonly chatTimes = new Map<string, number[]>();
   private readonly addTimes = new Map<string, number[]>();
   private settings: RoomSettings;
-  private readonly banned = new Set<string>();
+  private readonly banned = new Map<string, BannedUser>();
   private readonly reports: Report[] = [];
   private readonly queue = new QueueEngine();
   private readonly votes = new Map<string, Map<string, 1 | -1>>();
@@ -108,7 +111,13 @@ export class RoomEngine {
       room.votes.set(itemId, new Map(Object.entries(votes)));
     }
     if (snapshot.settings) room.settings = { ...room.settings, ...snapshot.settings };
-    for (const userId of snapshot.bannedUserIds ?? []) room.banned.add(userId);
+    for (const ban of snapshot.bannedUsers ?? []) room.banned.set(ban.userId, ban);
+    for (const userId of snapshot.bannedUserIds ?? []) {
+      if (!room.banned.has(userId)) {
+        room.banned.set(userId, { userId, nickname: 'Guest', bannedAt: 0 });
+      }
+    }
+    room.reports.push(...(snapshot.reports ?? []).slice(-REPORT_LIMIT));
     if (snapshot.playback?.song && snapshot.playback.source) {
       room.queue.restore([
         {
@@ -143,7 +152,9 @@ export class RoomEngine {
       playback: this.getPlayback(),
       votes,
       settings: { ...this.settings },
-      bannedUserIds: [...this.banned],
+      bannedUserIds: [...this.banned.keys()],
+      bannedUsers: this.getBans(),
+      reports: this.getReports(),
       savedAt: now,
     };
   }
@@ -369,7 +380,7 @@ export class RoomEngine {
     if (!member) return { ok: false, error: 'Join the room first' };
     const item = this.queue.find(queueItemId);
     if (!item) return { ok: false, error: 'That song is no longer in the queue' };
-    if (item.addedBy !== userId && member.role !== 'host') {
+    if (item.addedBy !== userId && member.role === 'member') {
       return { ok: false, error: 'You can only remove your own songs' };
     }
     this.queue.remove(queueItemId);
@@ -398,7 +409,7 @@ export class RoomEngine {
   }
 
   pause(userId: string, now = Date.now()): EngineResult<PlaybackState> {
-    if (!this.isHost(userId)) return { ok: false, error: 'Only the host can pause' };
+    if (!this.isMod(userId)) return { ok: false, error: 'Only hosts and mods can pause' };
     if (this.playback.status !== 'playing') return { ok: false, error: 'Nothing is playing' };
     const position = Math.max(0, now - (this.playback.startedAtServerMs ?? now));
     this.playback = { ...this.playback, status: 'paused', pausedPositionMs: position };
@@ -407,7 +418,7 @@ export class RoomEngine {
   }
 
   resume(userId: string, now = Date.now()): EngineResult<PlaybackState> {
-    if (!this.isHost(userId)) return { ok: false, error: 'Only the host can resume' };
+    if (!this.isMod(userId)) return { ok: false, error: 'Only hosts and mods can resume' };
     if (this.playback.status !== 'paused') return { ok: false, error: 'Playback is not paused' };
     const position = this.playback.pausedPositionMs ?? 0;
     this.playback = {
@@ -422,6 +433,11 @@ export class RoomEngine {
 
   isHost(userId: string): boolean {
     return this.members.get(userId)?.role === 'host';
+  }
+
+  isMod(userId: string): boolean {
+    const role = this.members.get(userId)?.role;
+    return role === 'host' || role === 'mod';
   }
 
   isBanned(userId: string): boolean {
@@ -460,11 +476,16 @@ export class RoomEngine {
   }
 
   kickMember(userId: string, byUserId: string, now = Date.now()): EngineResult<RoomMember> {
-    if (!this.isHost(byUserId)) return { ok: false, error: 'Only the host can remove people' };
+    if (!this.isMod(byUserId)) {
+      return { ok: false, error: 'Only hosts and mods can remove people' };
+    }
     if (userId === byUserId) return { ok: false, error: 'You cannot remove yourself' };
     const target = this.members.get(userId);
     if (!target) return { ok: false, error: 'That person is not in the room' };
     if (target.role === 'host') return { ok: false, error: 'You cannot remove the host' };
+    if (target.role === 'mod' && !this.isHost(byUserId)) {
+      return { ok: false, error: 'Only the host can remove a mod' };
+    }
     this.removeMember(userId, now, 'removed from the room');
     return { ok: true, value: target };
   }
@@ -474,11 +495,73 @@ export class RoomEngine {
     if (userId === byUserId) return { ok: false, error: 'You cannot ban yourself' };
     if (this.config.hostId === userId) return { ok: false, error: 'You cannot ban the host' };
     const target = this.members.get(userId);
-    this.banned.add(userId);
+    this.banned.set(userId, {
+      userId,
+      nickname: target?.nickname ?? 'Guest',
+      bannedAt: now,
+    });
     this.markDirty();
     if (!target) return { ok: true, value: { userId, nickname: 'Guest', role: 'member', joinedAt: now } };
     this.removeMember(userId, now, 'banned from the room');
     return { ok: true, value: target };
+  }
+
+  unbanMember(userId: string, byUserId: string): EngineResult<BannedUser> {
+    if (!this.isHost(byUserId)) return { ok: false, error: 'Only the host can unban people' };
+    const ban = this.banned.get(userId);
+    if (!ban) return { ok: false, error: 'That person is not banned' };
+    this.banned.delete(userId);
+    this.markDirty();
+    return { ok: true, value: ban };
+  }
+
+  getBans(): BannedUser[] {
+    return [...this.banned.values()].sort((a, b) => b.bannedAt - a.bannedAt);
+  }
+
+  /** Host-only role change between member and mod. Use transferHost for the top role. */
+  setMemberRole(
+    userId: string,
+    byUserId: string,
+    role: 'mod' | 'member',
+  ): EngineResult<RoomMember> {
+    if (!this.isHost(byUserId)) return { ok: false, error: 'Only the host can change roles' };
+    if (userId === byUserId) return { ok: false, error: 'You cannot change your own role' };
+    const target = this.members.get(userId);
+    if (!target) return { ok: false, error: 'That person is not in the room' };
+    if (target.role === 'host') return { ok: false, error: 'Use host transfer for the host' };
+    target.role = role;
+    this.markDirty();
+    return { ok: true, value: target };
+  }
+
+  /** Host-only transfer; the previous host becomes a mod. */
+  transferHost(userId: string, byUserId: string): EngineResult<RoomMember> {
+    if (!this.isHost(byUserId)) return { ok: false, error: 'Only the host can transfer host' };
+    if (userId === byUserId) return { ok: false, error: 'You are already the host' };
+    const target = this.members.get(userId);
+    if (!target) return { ok: false, error: 'That person is not in the room' };
+
+    const previous = this.members.get(byUserId);
+    this.config.hostId = userId;
+    target.role = 'host';
+    if (previous && previous.userId !== userId) previous.role = 'mod';
+    this.markDirty();
+    return { ok: true, value: target };
+  }
+
+  deleteMessage(messageId: string, byUserId: string): EngineResult<ChatMessage> {
+    if (!this.isMod(byUserId)) {
+      return { ok: false, error: 'Only hosts and mods can delete messages' };
+    }
+    const index = this.messages.findIndex((message) => message.id === messageId);
+    if (index === -1) return { ok: false, error: 'That message was already deleted' };
+    if (this.messages[index]?.system) {
+      return { ok: false, error: 'System messages cannot be deleted' };
+    }
+    const [removed] = this.messages.splice(index, 1);
+    this.markDirty();
+    return { ok: true, value: removed! };
   }
 
   addReport(params: {
@@ -507,7 +590,19 @@ export class RoomEngine {
     if (this.reports.length > REPORT_LIMIT) {
       this.reports.splice(0, this.reports.length - REPORT_LIMIT);
     }
+    this.markDirty();
     return { ok: true, value: report };
+  }
+
+  dismissReport(reportId: string, byUserId: string): EngineResult<Report> {
+    if (!this.isMod(byUserId)) {
+      return { ok: false, error: 'Only hosts and mods can handle reports' };
+    }
+    const index = this.reports.findIndex((report) => report.id === reportId);
+    if (index === -1) return { ok: false, error: 'That report no longer exists' };
+    const [removed] = this.reports.splice(index, 1);
+    this.markDirty();
+    return { ok: true, value: removed! };
   }
 
   getReports(): Report[] {

@@ -103,6 +103,105 @@ describe('kick and ban', () => {
   });
 });
 
+describe('moderators and host transfer', () => {
+  it('lets the host promote a mod who can kick, pause, and delete messages', () => {
+    const room = makeRoom();
+    room.join({ userId: 'u2', nickname: 'Bela', now: 2 });
+    expect(room.setMemberRole('u1', 'u1', 'mod').ok).toBe(false);
+    expect(room.setMemberRole('u1', 'host', 'mod').ok).toBe(true);
+    expect(room.isMod('u1')).toBe(true);
+
+    expect(room.kickMember('u2', 'u1').ok).toBe(true);
+    expect(room.banMember('u2', 'u1').ok).toBe(false);
+
+    const message = room.addMessage({ userId: 'u1', body: 'hello', now: 10 });
+    expect(message.ok).toBe(true);
+    if (message.ok) expect(room.deleteMessage(message.value.id, 'u1').ok).toBe(true);
+
+    const system = room.getMessages().find((entry) => entry.system);
+    if (system) expect(room.deleteMessage(system.id, 'u1').ok).toBe(false);
+
+    expect(
+      room.addSongToQueue({
+        song: song('s1'),
+        source,
+        addedBy: 'host',
+        addedByNickname: 'Host',
+        now: 20,
+      }).ok,
+    ).toBe(true);
+    expect(room.pause('u1', 30).ok).toBe(true);
+  });
+
+  it('only lets the host manage roles and bans', () => {
+    const room = makeRoom();
+    room.join({ userId: 'u2', nickname: 'Bela', now: 2 });
+    room.setMemberRole('u1', 'host', 'mod');
+
+    expect(room.setMemberRole('u2', 'u1', 'mod').ok).toBe(false);
+    expect(room.unbanMember('u1', 'u1').ok).toBe(false);
+    expect(room.updateSettings('u1', { slowModeSeconds: 5 }).ok).toBe(false);
+    expect(room.transferHost('u2', 'u1').ok).toBe(false);
+  });
+
+  it('transfers host and demotes the previous host to mod', () => {
+    const room = makeRoom();
+    expect(room.transferHost('u1', 'u1').ok).toBe(false);
+    expect(room.transferHost('u1', 'host').ok).toBe(true);
+
+    const roles = Object.fromEntries(room.getMembers().map((m) => [m.userId, m.role]));
+    expect(roles).toMatchObject({ host: 'mod', u1: 'host' });
+    expect(room.updateSettings('u1', { slowModeSeconds: 5 }).ok).toBe(true);
+    expect(room.toSnapshot().config.hostId).toBe('u1');
+  });
+
+  it('unbans through the host and lets the person rejoin', () => {
+    const room = makeRoom();
+    expect(room.banMember('u1', 'host').ok).toBe(true);
+    expect(room.getBans()[0]).toMatchObject({ userId: 'u1', nickname: 'Aman' });
+    expect(room.unbanMember('u1', 'host').ok).toBe(true);
+    expect(room.isBanned('u1')).toBe(false);
+    expect(room.join({ userId: 'u1', nickname: 'Aman', now: 9 }).ok).toBe(true);
+  });
+
+  it('persists bans and reports across a snapshot round-trip', () => {
+    const room = makeRoom();
+    room.join({ userId: 'u2', nickname: 'Bela', now: 2 });
+    room.banMember('u2', 'host', 3);
+    room.addReport({
+      reporterId: 'u1',
+      targetType: 'message',
+      targetId: 'm1',
+      reason: 'rude and spammy',
+      now: 4,
+    });
+
+    const restored = RoomEngine.fromSnapshot(room.toSnapshot(5), 6);
+    expect(restored.getBans()).toEqual([{ userId: 'u2', nickname: 'Bela', bannedAt: 3 }]);
+    expect(restored.getReports()).toHaveLength(1);
+    expect(restored.getReports()[0]?.reason).toBe('rude and spammy');
+  });
+});
+
+describe('report inbox', () => {
+  it('lets mods dismiss reports but not regular members', () => {
+    const room = makeRoom();
+    const report = room.addReport({
+      reporterId: 'u1',
+      targetType: 'message',
+      targetId: 'm1',
+      reason: 'spam and insults',
+    });
+    expect(report.ok).toBe(true);
+    if (!report.ok) return;
+
+    expect(room.dismissReport(report.value.id, 'u1').ok).toBe(false);
+    room.setMemberRole('u1', 'host', 'mod');
+    expect(room.dismissReport(report.value.id, 'u1').ok).toBe(true);
+    expect(room.getReports()).toHaveLength(0);
+  });
+});
+
 describe('reports and add rate limiting', () => {
   it('accepts reports from members and rejects short reasons', () => {
     expect(
