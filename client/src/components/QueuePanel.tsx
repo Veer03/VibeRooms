@@ -1,5 +1,6 @@
 import type { QueueItem, Song } from '@viberooms/shared';
 import { libraryKey } from '../lib/library';
+import { sourceLabel } from '../lib/sources';
 
 function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
@@ -44,7 +45,7 @@ export default function QueuePanel({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{item.song.title}</p>
                   <p className="truncate text-xs text-slate-500">
-                    {item.song.artist} · {item.addedByNickname}
+                    {item.song.artist} · {sourceLabel(item.source.source)} · {item.addedByNickname}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">

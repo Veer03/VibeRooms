@@ -10,6 +10,10 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+  /** Empty rooms are deleted from memory + Supabase after this many minutes. */
+  ROOM_EMPTY_TTL_MINUTES: z.coerce.number().int().positive().default(120),
+  /** Newly created empty rooms stay visible in the lobby for this many minutes. */
+  ROOM_LOBBY_EMPTY_GRACE_MINUTES: z.coerce.number().nonnegative().default(5),
 
   YOUTUBE_API_KEY: optionalString,
   LASTFM_API_KEY: optionalString,

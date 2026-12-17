@@ -9,6 +9,7 @@
 --   supabase/migrations/0001_init.sql
 --   supabase/migrations/0002_room_snapshots.sql
 --   supabase/migrations/0003_room_snapshots_grants.sql
+--   supabase/migrations/0004_search_grants.sql
 --
 -- It cannot check your API keys. For keys/connectivity, start the server and
 -- look for: [server] supabase configured: yes
@@ -163,6 +164,33 @@ grants_check as (
       else 'missing grants - run supabase/migrations/0003_room_snapshots_grants.sql'
     end as details
 ),
+search_grants_check as (
+  select
+    'service_role can read/write search_cache + quota_log'::text as check_name,
+    (
+      has_table_privilege('service_role', 'public.search_cache', 'SELECT') and
+      has_table_privilege('service_role', 'public.search_cache', 'INSERT') and
+      has_table_privilege('service_role', 'public.search_cache', 'UPDATE') and
+      has_table_privilege('service_role', 'public.search_cache', 'DELETE') and
+      has_table_privilege('service_role', 'public.quota_log', 'SELECT') and
+      has_table_privilege('service_role', 'public.quota_log', 'INSERT') and
+      has_table_privilege('service_role', 'public.quota_log', 'UPDATE') and
+      has_table_privilege('service_role', 'public.quota_log', 'DELETE')
+    ) as passed,
+    case
+      when (
+        has_table_privilege('service_role', 'public.search_cache', 'SELECT') and
+        has_table_privilege('service_role', 'public.search_cache', 'INSERT') and
+        has_table_privilege('service_role', 'public.search_cache', 'UPDATE') and
+        has_table_privilege('service_role', 'public.search_cache', 'DELETE') and
+        has_table_privilege('service_role', 'public.quota_log', 'SELECT') and
+        has_table_privilege('service_role', 'public.quota_log', 'INSERT') and
+        has_table_privilege('service_role', 'public.quota_log', 'UPDATE') and
+        has_table_privilege('service_role', 'public.quota_log', 'DELETE')
+      ) then 'SELECT/INSERT/UPDATE/DELETE granted to service_role on search_cache + quota_log'
+      else 'missing grants - run supabase/migrations/0004_search_grants.sql'
+    end as details
+),
 index_check as (
   select
     'room_snapshots updated_at index exists'::text as check_name,
@@ -194,6 +222,7 @@ from (
   union all select * from columns_check
   union all select * from snapshot_policies_check
   union all select * from grants_check
+  union all select * from search_grants_check
   union all select * from index_check
   union all select * from extension_check
 ) checks

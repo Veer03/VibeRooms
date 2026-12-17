@@ -303,6 +303,38 @@ test('queue, search, votes, skip vote, favorites, history, and library work end 
   await host.context.close();
 });
 
+test('search source tabs, quota note, and the animated audio stage work', async ({ browser }) => {
+  const host = await openGuest(browser, 'Aman Host');
+  await createRoom(host.page, { name: `Tabs Room ${Date.now().toString(36)}` });
+
+  const search = searchSection(host.page);
+  await expect(search.getByRole('button', { name: 'All', exact: true })).toBeVisible();
+  await expect(search.getByRole('button', { name: 'YouTube', exact: true })).toBeVisible();
+  await expect(search.getByRole('button', { name: 'Audius', exact: true })).toBeVisible();
+  await expect(search.getByRole('button', { name: 'Jamendo', exact: true })).toBeVisible();
+  await expect(search.getByText(/YouTube searches left today:/)).toBeVisible();
+
+  await search.getByRole('button', { name: 'Audius', exact: true }).click();
+  await host.page.getByPlaceholder('Punjabi, Arijit Singh, lo-fi…').fill('Quiet');
+  await search.getByRole('button', { name: 'Search', exact: true }).click();
+  const audiusRow = search.locator('li').filter({ hasText: 'Quiet Rain' });
+  await expect(audiusRow).toContainText('Audius');
+
+  await search.getByRole('button', { name: 'Jamendo', exact: true }).click();
+  await host.page.getByPlaceholder('Punjabi, Arijit Singh, lo-fi…').fill('Neon');
+  await search.getByRole('button', { name: 'Search', exact: true }).click();
+  const jamendoRow = search.locator('li').filter({ hasText: 'Neon Nights' });
+  await expect(jamendoRow).toContainText('Jamendo');
+
+  await jamendoRow.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(
+    host.page.getByRole('heading', { level: 2, name: 'Neon Nights', exact: true }),
+  ).toBeVisible();
+  await expect(host.page.getByText('Jamendo audio')).toBeVisible();
+
+  await host.context.close();
+});
+
 test('host settings, mods, reports, message deletion, kick, ban/unban, and host transfer', async ({
   browser,
 }) => {

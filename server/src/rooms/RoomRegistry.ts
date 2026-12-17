@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { RoomEngine } from '../engine/RoomEngine.js';
 import type { PublicRoom } from '@viberooms/shared';
+import { config } from '../config.js';
 import { createRoomStore, NoopRoomStore, type RoomStore } from '../db/roomStore.js';
 
 export type CreateRoomInput = {
@@ -113,17 +114,66 @@ export class RoomRegistry {
     return [...this.rooms.values()];
   }
 
-  listPublic(): PublicRoom[] {
+  /**
+   * Public rooms for lobby discovery. Rooms with active listeners are always
+   * listed; empty rooms stay visible for a short fresh-room grace period so a
+   * creator returning to the lobby can still find the room they just made.
+   */
+  listPublic(now = Date.now()): PublicRoom[] {
+    const freshGraceMs = config.ROOM_LOBBY_EMPTY_GRACE_MINUTES * 60_000;
     return [...this.rooms.values()]
-      .filter((room) => room.toPublicRoom().isPublic)
+      .filter((room) => {
+        const publicRoom = room.toPublicRoom();
+        if (!publicRoom.isPublic) return false;
+        if (publicRoom.listenerCount > 0) return true;
+        const emptySince = room.getEmptySince();
+        if (emptySince === null) return true;
+        return now - emptySince < freshGraceMs;
+      })
       .map((room) => room.toPublicRoom())
       .sort((a, b) => b.listenerCount - a.listenerCount);
   }
 
-  randomPublic(): PublicRoom | null {
-    const rooms = this.listPublic();
+  randomPublic(now = Date.now()): PublicRoom | null {
+    const rooms = this.listPublic(now);
     if (rooms.length === 0) return null;
     return rooms[Math.floor(Math.random() * rooms.length)] ?? null;
+  }
+
+  /** Remove a room from memory and its persisted snapshot. */
+  async remove(roomId: string): Promise<boolean> {
+    const existing = this.rooms.get(roomId);
+    if (!existing) return false;
+    // Wait for any in-flight save so it cannot resurrect the snapshot.
+    await (this.writes.get(roomId) ?? Promise.resolve());
+    const current = this.rooms.get(roomId);
+    if (!current || !current.isEmpty()) return false;
+    this.rooms.delete(roomId);
+    this.writes.delete(roomId);
+    try {
+      await this.store.remove(roomId);
+    } catch (error) {
+      console.error(`[persistence] could not delete empty room ${roomId}`, error);
+    }
+    return true;
+  }
+
+  /**
+   * Delete rooms that have been empty for longer than the configured TTL.
+   * Returns the ids that were removed.
+   */
+  async pruneEmpty(
+    now = Date.now(),
+    ttlMs = config.ROOM_EMPTY_TTL_MINUTES * 60_000,
+  ): Promise<string[]> {
+    const removed: string[] = [];
+    for (const room of [...this.rooms.values()]) {
+      if (!room.isEmpty()) continue;
+      const emptySince = room.getEmptySince();
+      if (emptySince === null || now - emptySince < ttlMs) continue;
+      if (await this.remove(room.id)) removed.push(room.id);
+    }
+    return removed;
   }
 
   count(): number {

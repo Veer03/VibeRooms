@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   extractVideoId,
   fetchVideoDetails,
@@ -6,6 +6,7 @@ import {
   resolveSongFromLink,
   splitArtistTitle,
 } from './youtube.js';
+import { clearSearchCache } from './youtubeSearch.js';
 
 describe('extractVideoId', () => {
   it.each([
@@ -72,6 +73,7 @@ describe('splitArtistTitle', () => {
 });
 
 describe('fetchVideoDetails', () => {
+  beforeEach(() => clearSearchCache());
   afterEach(() => vi.unstubAllGlobals());
 
   it('maps a public embeddable video', async () => {
@@ -155,5 +157,31 @@ describe('fetchVideoDetails', () => {
     );
 
     await expect(resolveSongFromLink('https://youtu.be/dQw4w9WgXcQ')).rejects.toThrow(/embedded player/i);
+  });
+
+  it('caches video details so link lookups do not repeat API calls', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        items: [
+          {
+            id: 'dQw4w9WgXcQ',
+            snippet: {
+              title: 'Rick Astley - Never Gonna Give You Up',
+              channelTitle: 'Rick Astley',
+              thumbnails: { high: { url: 'https://img/high.jpg' } },
+            },
+            contentDetails: { duration: 'PT3M33S' },
+            status: { embeddable: true, privacyStatus: 'public' },
+          },
+        ],
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const first = await fetchVideoDetails('dQw4w9WgXcQ', 'test-key');
+    const second = await fetchVideoDetails('dQw4w9WgXcQ', 'test-key');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    expect(second.thumbnailUrl).toBe('https://img/high.jpg');
   });
 });

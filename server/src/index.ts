@@ -4,9 +4,10 @@ import { config } from './config.js';
 import { createApp } from './app.js';
 import { attachSocketHandlers, type VibeSocketServer } from './sockets/index.js';
 import { isSupabaseConfigured } from './db/supabase.js';
-import { startRoomTicker } from './rooms/roomTicker.js';
+import { startRoomCleanup, startRoomTicker } from './rooms/roomTicker.js';
 import { startRoomPersistence } from './rooms/roomPersistence.js';
 import { roomRegistry } from './rooms/RoomRegistry.js';
+import { pruneSearchCache } from './sources/searchStore.js';
 
 const app = createApp();
 const httpServer = http.createServer(app);
@@ -21,6 +22,7 @@ const io: VibeSocketServer = new Server(httpServer, {
 function bootstrap() {
   attachSocketHandlers(io);
   startRoomTicker(io, roomRegistry);
+  startRoomCleanup(roomRegistry);
   const stopPersistence = startRoomPersistence(roomRegistry);
 
   httpServer.listen(config.PORT, () => {
@@ -34,6 +36,12 @@ function bootstrap() {
       .load()
       .then((restored) => console.log(`[server] restored ${restored} room(s) from Supabase`))
       .catch((error: unknown) => console.error('[server] could not load rooms from Supabase', error));
+    // Best-effort cleanup of stale cache rows; failures are logged once and ignored.
+    void pruneSearchCache()
+      .then((removed) => {
+        if (removed > 0) console.log(`[server] pruned ${removed} stale search cache row(s)`);
+      })
+      .catch(() => undefined);
   }
 
   let shuttingDown = false;

@@ -20,8 +20,14 @@ export const CHAT_HISTORY_LIMIT = 50;
 export const MAX_CHAT_LENGTH = 500;
 export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5_000 };
 export const QUEUE_ADD_RATE_LIMIT = { maxAdds: 8, windowMs: 60_000 };
+/** How long the room waits for a departed host to return before handing off. */
+export const HOST_HANDOFF_GRACE_MS = 60_000;
 const MATURE_WORDS = ['porn', 'xxx', 'nude', 'nsfw', 'sex tape', 'fuck'];
 const REPORT_LIMIT = 200;
+
+export type HostHandoffResult =
+  | { action: 'promoted'; member: RoomMember }
+  | { action: 'cleared' };
 
 export type RoomConfig = {
   id: string;
@@ -96,15 +102,23 @@ export class RoomEngine {
   private playback: PlaybackState = emptyPlayback();
   private revision = 1;
   private savedRevision = 0;
+  /** Timestamp when the room last became empty (null while listeners are present). */
+  private emptySince: number | null;
+  /** When set, the absent host loses the role if they have not rejoined by this time. */
+  private hostGraceUntil: number | null = null;
 
-  constructor(config: RoomConfig) {
+  constructor(config: RoomConfig, now = config.createdAt) {
     this.config = config;
     this.settings = { ...DEFAULT_SETTINGS, ...config.settings };
+    this.emptySince = now;
   }
 
   /** Rebuild a room from a persisted snapshot. Playback restarts from the current song. */
   static fromSnapshot(snapshot: RoomSnapshot, now = Date.now()): RoomEngine {
-    const room = new RoomEngine(snapshot.config);
+    const room = new RoomEngine(snapshot.config, now);
+    // Restored rooms start with no listeners. A persisted host gets the usual
+    // grace period to reconnect; if nobody reclaims it, the next listener leads.
+    room.hostGraceUntil = snapshot.config.hostId ? now + HOST_HANDOFF_GRACE_MS : null;
     room.messages.push(...snapshot.messages.slice(-CHAT_HISTORY_LIMIT));
     room.queue.restore(snapshot.queue ?? []);
     for (const [itemId, votes] of Object.entries(snapshot.votes ?? {})) {
@@ -195,10 +209,14 @@ export class RoomEngine {
     const existing = this.members.get(userId);
     if (existing) {
       existing.nickname = nickname;
+      this.emptySince = null;
       if (!this.config.hostId) {
         this.config.hostId = userId;
         existing.role = 'host';
+        this.hostGraceUntil = null;
         this.markDirty();
+      } else if (this.config.hostId === userId) {
+        this.hostGraceUntil = null;
       }
       return { ok: true, value: existing };
     }
@@ -211,6 +229,7 @@ export class RoomEngine {
     // belongs to the first person who joins it.
     if (!this.config.hostId) {
       this.config.hostId = userId;
+      this.hostGraceUntil = null;
       this.markDirty();
     }
 
@@ -221,6 +240,9 @@ export class RoomEngine {
       joinedAt: params.now ?? Date.now(),
     };
     this.members.set(userId, member);
+    this.emptySince = null;
+    // The host came back during the handoff grace period: keep them in charge.
+    if (this.config.hostId === userId) this.hostGraceUntil = null;
     this.pushMessage({
       userId,
       nickname,
@@ -239,6 +261,12 @@ export class RoomEngine {
     if (!member) return;
     this.members.delete(userId);
     this.chatTimes.delete(userId);
+    if (this.members.size === 0) this.emptySince = now;
+    if (this.config.hostId === userId) {
+      // Give the host a short grace period to reconnect (e.g. refresh or a
+      // network blip) before promoting someone else.
+      this.hostGraceUntil = now + HOST_HANDOFF_GRACE_MS;
+    }
     this.pushMessage({
       userId,
       nickname: member.nickname,
@@ -246,6 +274,45 @@ export class RoomEngine {
       createdAt: now,
       system: true,
     });
+  }
+
+  /**
+   * Resolve a pending host handoff once the grace period has elapsed.
+   * Promotes the oldest remaining mod, otherwise the oldest member. If the
+   * room is empty the host role is cleared so the next joiner becomes host.
+   */
+  resolveHostHandoff(now = Date.now()): HostHandoffResult | null {
+    if (this.hostGraceUntil === null || now < this.hostGraceUntil) return null;
+    this.hostGraceUntil = null;
+    if (this.config.hostId && this.members.has(this.config.hostId)) return null;
+
+    if (this.members.size === 0) {
+      if (!this.config.hostId) return null;
+      this.config.hostId = null;
+      this.markDirty();
+      return { action: 'cleared' };
+    }
+
+    const candidates = [...this.members.values()].sort((a, b) => a.joinedAt - b.joinedAt);
+    const next = candidates.find((member) => member.role === 'mod') ?? candidates[0];
+    if (!next) return null;
+    this.config.hostId = next.userId;
+    next.role = 'host';
+    this.markDirty();
+    return { action: 'promoted', member: next };
+  }
+
+  getHostGraceUntil(): number | null {
+    return this.hostGraceUntil;
+  }
+
+  /** Timestamp when the room last became empty, or null if someone is present. */
+  getEmptySince(): number | null {
+    return this.emptySince;
+  }
+
+  isEmpty(): boolean {
+    return this.members.size === 0;
   }
 
   addMessage(params: {
@@ -557,6 +624,7 @@ export class RoomEngine {
     const previous = this.members.get(byUserId);
     this.config.hostId = userId;
     target.role = 'host';
+    this.hostGraceUntil = null;
     if (previous && previous.userId !== userId) previous.role = 'mod';
     this.markDirty();
     return { ok: true, value: target };
@@ -626,6 +694,7 @@ export class RoomEngine {
     if (!member) return;
     this.members.delete(userId);
     this.chatTimes.delete(userId);
+    if (this.members.size === 0) this.emptySince = now;
     this.pushMessage({
       userId,
       nickname: member.nickname,

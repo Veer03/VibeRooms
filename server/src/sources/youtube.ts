@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Playable, Song } from '@viberooms/shared';
 import { config } from '../config.js';
+import { cacheGet, cacheSet } from './searchStore.js';
+import { QuotaExceededError, reserveYouTubeLookup } from './searchBudget.js';
+
+const VIDEO_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const YT_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -91,6 +95,7 @@ export type YouTubeVideoDetails = {
   artist: string;
   durationMs: number;
   embeddable: boolean;
+  thumbnailUrl: string | null;
 };
 
 export async function fetchVideoDetails(
@@ -102,6 +107,19 @@ export async function fetchVideoDetails(
       'YouTube is not configured. Add YOUTUBE_API_KEY to server/.env.',
       'not_configured',
     );
+  }
+
+  const cacheKey = `yt:video:${videoId}`;
+  const cached = await cacheGet<YouTubeVideoDetails>(cacheKey, VIDEO_CACHE_TTL_MS);
+  if (cached) return cached;
+
+  try {
+    await reserveYouTubeLookup();
+  } catch (error) {
+    if (error instanceof QuotaExceededError) {
+      throw new YouTubeError(error.message, 'api_error');
+    }
+    throw error;
   }
 
   const url = new URL('https://www.googleapis.com/youtube/v3/videos');
@@ -124,8 +142,11 @@ export async function fetchVideoDetails(
 
   const embeddable = item.status?.embeddable === true && item.status?.privacyStatus === 'public';
   const { artist, title } = splitArtistTitle(item.snippet?.title ?? '', item.snippet?.channelTitle ?? '');
-
-  return { videoId, title, artist, durationMs, embeddable };
+  const thumbnailUrl =
+    item.snippet?.thumbnails?.high?.url ?? item.snippet?.thumbnails?.medium?.url ?? null;
+  const details: YouTubeVideoDetails = { videoId, title, artist, durationMs, embeddable, thumbnailUrl };
+  await cacheSet(cacheKey, details);
+  return details;
 }
 
 export async function resolveSongFromLink(input: string): Promise<ResolvedSong> {
@@ -154,6 +175,7 @@ export async function resolveSongFromLink(input: string): Promise<ResolvedSong> 
       sourceId: details.videoId,
       durationMs: details.durationMs,
       embeddable: true,
+      thumbnailUrl: details.thumbnailUrl,
     },
   };
 }

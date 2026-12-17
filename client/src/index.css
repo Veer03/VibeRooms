@@ -1,1 +1,73 @@
 @import "tailwindcss";
+
+@keyframes vr-drift {
+  0%,
+  100% {
+    transform: translate3d(-8%, -6%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(10%, 8%, 0) scale(1.15);
+  }
+}
+
+@keyframes vr-drift-slow {
+  0%,
+  100% {
+    transform: translate3d(8%, -4%, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(-10%, 10%, 0) scale(1.2);
+  }
+}
+
+@keyframes vr-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+@keyframes vr-eq {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.vr-aurora {
+  animation: vr-drift 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vr-aurora-2 {
+  animation: vr-drift-slow 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.vr-art {
+  animation: vr-float 6s ease-in-out infinite;
+}
+
+.vr-eq-bar {
+  transform-origin: bottom;
+  animation: vr-eq 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-aurora,
+  .vr-aurora-2,
+  .vr-art,
+  .vr-eq-bar {
+    animation: none !important;
+  }
+
+  .vr-eq-bar {
+    transform: scaleY(0.7);
+  }
+}

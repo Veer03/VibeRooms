@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ResolvedSong } from './youtube.js';
 import { config } from '../config.js';
+import { cacheGet, cacheSet, clearSearchStoreForTests } from './searchStore.js';
 
 /**
  * Audius fallback source. We only use the official public API gateway
@@ -44,12 +45,9 @@ type AudiusTrack = {
   artwork?: { '150x150'?: string; '480x480'?: string };
 };
 
-type CacheEntry = { at: number; results: AudiusSearchResult[] };
-const searchCache = new Map<string, CacheEntry>();
-
 /** Clear cached searches (used by tests). */
 export function clearAudiusCache(): void {
-  searchCache.clear();
+  clearSearchStoreForTests();
 }
 
 export function audiusStreamUrl(trackId: string, appName = AUDIUS_APP_NAME): string {
@@ -114,9 +112,9 @@ export async function searchAudiusSongs(
   const query = rawQuery.trim().replace(/\s+/g, ' ').slice(0, 120);
   if (!query) throw new AudiusError('Type something to search for', 'invalid_url');
 
-  const cacheKey = query.toLowerCase();
-  const cached = searchCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < SEARCH_TTL_MS) return cached.results;
+  const cacheKey = `audius:search:${query.toLowerCase()}`;
+  const cached = await cacheGet<AudiusSearchResult[]>(cacheKey, SEARCH_TTL_MS);
+  if (cached) return cached;
 
   const body = await audiusGet<{ data?: AudiusTrack[] }>('/tracks/search', {
     query,
@@ -133,7 +131,7 @@ export async function searchAudiusSongs(
     results.push(result);
   }
 
-  searchCache.set(cacheKey, { at: Date.now(), results });
+  await cacheSet(cacheKey, results);
   return results;
 }
 
@@ -156,6 +154,7 @@ function toResolved(track: AudiusTrack): ResolvedSong {
       durationMs: result.durationMs,
       embeddable: true,
       streamUrl: audiusStreamUrl(result.id),
+      thumbnailUrl: result.thumbnailUrl,
     },
   };
 }
@@ -185,6 +184,7 @@ export async function resolveSongFromAudius(
       durationMs: first.durationMs,
       embeddable: true,
       streamUrl: audiusStreamUrl(first.id, appName),
+      thumbnailUrl: first.thumbnailUrl,
     },
   };
 }

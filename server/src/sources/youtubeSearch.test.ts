@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearSearchCache, searchQuota, searchYouTubeSongs } from './youtubeSearch.js';
+import {
+  SEARCH_CALLS_PER_DAY,
+  clearSearchCache,
+  searchQuota,
+  searchYouTubeSongs,
+} from './youtubeSearch.js';
+import { SEARCH_COST_UNITS } from './searchBudget.js';
 
 function mockFetch() {
   return vi.fn(async (input: RequestInfo | URL) => {
@@ -63,12 +69,13 @@ describe('searchYouTubeSongs', () => {
     ]);
   });
 
-  it('caches repeated searches', async () => {
+  it('caches repeated searches without spending more quota', async () => {
     const fetchMock = mockFetch();
     vi.stubGlobal('fetch', fetchMock);
     await searchYouTubeSongs('lo-fi', 'test-key');
     await searchYouTubeSongs('LO-FI', 'test-key');
     expect(fetchMock).toHaveBeenCalledTimes(2); // search + videos once
+    expect(searchQuota().used).toBe(1);
   });
 
   it('requires a query and an API key', async () => {
@@ -76,9 +83,12 @@ describe('searchYouTubeSongs', () => {
     await expect(searchYouTubeSongs('song', '')).rejects.toThrow(/not configured/i);
   });
 
-  it('tracks the daily quota', async () => {
+  it('tracks weighted units against the daily search cap', async () => {
     vi.stubGlobal('fetch', mockFetch());
     await searchYouTubeSongs('one', 'test-key');
-    expect(searchQuota().used).toBe(1);
+    const quota = searchQuota();
+    expect(quota.used).toBe(1);
+    expect(quota.limit).toBe(SEARCH_CALLS_PER_DAY);
+    expect(quota.unitsUsed).toBe(SEARCH_COST_UNITS);
   });
 });

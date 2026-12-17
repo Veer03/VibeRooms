@@ -1,6 +1,6 @@
 # VibeRooms
 
-Free live music rooms: create or join public rooms, listen together in sync through YouTube's official embedded player (with Audius audio as a fallback), chat, add songs, vote on what plays next, and keep your own local library.
+Free live music rooms: create or join public rooms, listen together in sync through YouTube's official embedded player (with Audius and optional Jamendo audio as fallbacks), chat, add songs, vote on what plays next, and keep your own local library.
 
 v1 is **guest-first**: no accounts or login. Rooms, queues, votes, chat, settings, reports, and bans live on the server and persist to Supabase when configured; favorites and history stay in each browser.
 
@@ -21,7 +21,9 @@ cp .env.example client/.env   # Windows: copy .env.example client\.env
 npm run dev
 ```
 
-For persistence, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`). Details: `docs/persistence.md`.
+For persistence and persistent search cache/quota, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`). Details: `docs/persistence.md`.
+
+Optional: add a free `JAMENDO_CLIENT_ID` in `server/.env` to enable the Jamendo search tab/fallback. Without it, Jamendo stays hidden and YouTube → Audius fallback still works.
 
 - Client: http://localhost:5173
 - Server health: http://localhost:4000/health
@@ -33,30 +35,31 @@ npx playwright install chromium
 ```
 
 ## What works today
-- **Lobby & rooms**: create public or private rooms with genre/language tags; join by random, room link, or raw id; search/filter/sort public rooms; guest nicknames saved locally; copy room link.
-- **Live room**: member list with host/mod badges, join/leave system lines, chat history (last 50, rate limited, optional slow mode), emoji reactions, reconnect banner with automatic rejoin, and toasts for notices/errors.
-- **Sync playback**: YouTube IFrame Player (official, visible, no overlays) with server-clock sync, late-join seek, drift correction, focus/online resync, autoplay fallback **Tap to play**, and auto-skip for broken/non-embeddable errors (`2, 5, 100, 101, 150, 153`).
-- **Search & add songs**: official YouTube Data API v3 search (6h cache, 100/day budget guard) with links (watch, youtu.be, music, shorts, live, embed); official `api.audius.co` fallback for search/links with an HTML5 audio player; add-by-paste-link.
+- **Lobby & rooms**: create public or private rooms with genre/language tags; join by random, room link, or raw id; search/filter/sort public rooms; guest nicknames saved locally; copy room link. Empty public rooms stay visible briefly (`ROOM_LOBBY_EMPTY_GRACE_MINUTES=5`) and are auto-deleted after 2 hours empty (`ROOM_EMPTY_TTL_MINUTES=120`).
+- **Live room**: member list with host/mod badges, join/leave system lines, chat history (last 50, rate limited, optional slow mode), emoji reactions, reconnect banner with automatic rejoin, and toasts for notices/errors. If the host leaves, they get a 60s grace period to return; otherwise the oldest mod/member is promoted (or the next joiner if the room emptied).
+- **Sync playback**: YouTube IFrame Player (official, visible, `controls:1`, never covered) with server-clock sync, late-join seek, drift checks every 2s (seek past 1.0s), focus/online resync, listener local-pause snapback toast, autoplay fallback **Tap to play**, and auto-skip for broken/non-embeddable errors (`2, 5, 100, 101, 150, 153`). YouTube views: **Music** (compact visible iframe + animated backdrop), **Video** (full-width), **Theater** (fullscreen overlay, Exit/Escape).
+- **Audio music mode**: Audius and Jamendo tracks play through an animated audio-first stage (aurora backdrop, artwork, equalizer bars, title/artist/source) with a hidden HTML5 `<audio>` element; respects `prefers-reduced-motion`.
+- **Search & add songs**: official YouTube Data API v3 search with source tabs (All / YouTube / Audius / Jamendo), persistent 6h `search_cache`, weighted quota tracking in `quota_log` (`search.list`=100 + `videos.list`=1 units, 10,000/day, 1,000 reserved → 89 searches/day), per-IP search rate limit (20/min), and link resolution for YouTube (watch, youtu.be, music, shorts, live, embed), Audius, and Jamendo. YouTube → Audius → Jamendo fallback; add-by-paste-link.
 - **Suggestions**: genre/language-aware suggestions from a curated 48-song seed catalog (Punjabi, Bollywood, Hindi Pop, English Pop, Lo-fi, Hip Hop), excluding active/queued songs and boosting artists from your local library.
 - **Queue & votes**: add/remove (own songs or host/mod), upvote/downvote with toggle/replace, per-person queue limit (default 3, configurable 1–10), score-ordered next song, skip vote with live threshold math, host/mod pause/resume, automatic advance when a song ends.
 - **Local library**: star favorites, automatic play history (last 50), add from library, clear history; stored per browser and powering taste-aware suggestions.
 - **Moderation**: host/mod roles, kick, ban/unban with banned list and blocked rejoin, report inbox with dismiss, chat message deletion, host transfer, live room settings (who can add, songs per person, skip threshold, slow mode, mature keyword filter), and add/chat/reaction/report rate limits.
-- **Persistence**: room snapshots (config, queue, votes, current song, chat, settings, bans, reports) saved to Supabase on change every ~15s and on shutdown, restored on restart; falls back to memory when unconfigured.
+- **Persistence**: room snapshots (config, queue, votes, current song, chat, settings, bans, reports) saved to Supabase on change every ~15s and on shutdown, restored on restart; empty rooms cleaned up after 2h; falls back to memory when unconfigured. Search cache/quota persist via migration `0004_search_grants.sql` with memory fallback.
 
 ## Tests & checks
 ```bash
 npm run typecheck    # shared + server + client + e2e typecheck
-npm test             # server 112 tests + client 17 tests
+npm test             # server 139 tests + client 17 tests
 npm run build        # production build
-npm run test:e2e     # 4 offline Playwright tests (ports 4100/5174)
+npm run test:e2e     # 5 offline Playwright tests (ports 4100/5174)
 ```
 
-E2E runs against `e2e/harness.ts`: real `RoomRegistry`, `RoomEngine`, Socket.io handlers, REST routes, and ticker, with a fake music catalog, local WAV audio, and mocked `/api/search`. It never calls YouTube, Audius, or Supabase.
+E2E runs against `e2e/harness.ts`: real `RoomRegistry`, `RoomEngine`, Socket.io handlers, REST routes, and ticker, with a fake music catalog, local WAV audio, and mocked `/api/search` (+ `/api/search/providers`). It never calls YouTube, Audius, Jamendo, or Supabase.
 
 ## Manual testing
 - `docs/v1-user-testing.md` — full v1 manual user-test script (every feature in one pass)
 - `docs/moderation.md` — moderation details and focused manual steps
-- `docs/persistence.md` — Supabase setup and restart verification
+- `docs/persistence.md` — Supabase setup, migrations 0001–0004, and restart verification
 
 ## Scripts
 - `npm run dev` — run server + client together

@@ -3,7 +3,7 @@ import type { Socket } from 'socket.io';
 import type { QueueItem } from '@viberooms/shared';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
-import type { RoomEngine } from '../engine/RoomEngine.js';
+import { HOST_HANDOFF_GRACE_MS, type RoomEngine } from '../engine/RoomEngine.js';
 import type { ResolvedSong } from '../sources/youtube.js';
 import {
   resolveSongFromLinkWithFallback,
@@ -648,6 +648,7 @@ function leaveRoom(
   const engine = registry.get(roomId);
   if (!engine || !guestId) return;
 
+  const wasHost = engine.getConfig().hostId === guestId;
   engine.leave(guestId);
   data.joinedRooms?.delete(roomId);
   socket.leave(roomId);
@@ -657,4 +658,11 @@ function leaveRoom(
     io.to(roomId).emit('chat:message', lastMessage);
   }
   io.to(roomId).emit('room:members', engine.getMembers());
+  if (wasHost && !engine.isEmpty()) {
+    const seconds = Math.round(HOST_HANDOFF_GRACE_MS / 1000);
+    io.to(roomId).emit('notice', {
+      roomId,
+      text: `Host left. A new host will be picked in ${seconds}s unless they return.`,
+    });
+  }
 }

@@ -12,20 +12,21 @@ This document walks through **every shipped feature** in one pass. Work on branc
 npm install
 npx playwright install chromium   # one-time, only needed for e2e
 npm run typecheck                # server + client + e2e typecheck
-npm test                         # server 112 tests + client 17 tests
+npm test                         # server 139 tests + client 17 tests
 npm run build                    # production build
-npm run test:e2e                 # 4 offline Playwright tests
+npm run test:e2e                 # 5 offline Playwright tests
 ```
 
 Expected:
 - Typecheck passes across `shared`, `server`, `client`, and `e2e`.
-- `npm test`: **112 server tests, 17 client tests**.
-- `npm run build`: client builds (~276 kB JS / ~87 kB gzip).
-- `npm run test:e2e`: **4 passed**. The e2e suite uses a deterministic offline harness (`e2e/harness.ts`) on ports `4100` (server) and `5174` (client) with a fake music catalog, local WAV audio, and a mocked `/api/search`; it never calls YouTube, Audius, or Supabase. Tests cover:
+- `npm test`: **139 server tests, 17 client tests**.
+- `npm run build`: client builds (~283 kB JS / ~89 kB gzip).
+- `npm run test:e2e`: **5 passed**. The e2e suite uses a deterministic offline harness (`e2e/harness.ts`) on ports `4100` (server) and `5174` (client) with a fake music catalog, local WAV audio, and a mocked `/api/search` (+ `/api/search/providers`); it never calls YouTube, Audius, Jamendo, or Supabase. Tests cover:
   1. Lobby create/search/filter/sort, private rooms, random join, and creator host.
   2. Two guests chatting live, refresh keeping history, reactions, and reconnect/rejoin.
   3. Suggestions, search, pasted links, votes, removal, skip vote, favorites, history, library, and reload persistence.
-  4. Host settings, slow mode, mature filter, mods, mod pause/resume, reports, message deletion, kick, ban/unban, and host transfer.
+  4. Search source tabs (All/YouTube/Audius/Jamendo), quota note, and the animated audio stage.
+  5. Host settings, slow mode, mature filter, mods, mod pause/resume, reports, message deletion, kick, ban/unban, and host transfer.
 
 ---
 
@@ -40,7 +41,9 @@ Expected:
 2. In `server/.env`:
    - `YOUTUBE_API_KEY` — required for live YouTube search and link resolution.
    - Optional: `AUDIUS_APP_NAME` (defaults to `VibeRooms`) for the official `api.audius.co` fallback.
-   - Optional persistence: `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`, and run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`) in the Supabase SQL editor. Then run `supabase/verify.sql` and confirm every row is `PASS` (schema, RLS, policies, grants, snapshot columns/index). See `docs/persistence.md`.
+   - Optional: `JAMENDO_CLIENT_ID` — free Jamendo API client id; when set, the Jamendo search tab and fallback are enabled. When blank, Jamendo is hidden/disabled.
+   - Optional room lifecycle: `ROOM_EMPTY_TTL_MINUTES` (default `120`) and `ROOM_LOBBY_EMPTY_GRACE_MINUTES` (default `5`).
+   - Optional persistence: `SUPABASE_URL` + `SUPABASE_SERVICE_KEY`, and run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`) in the Supabase SQL editor. Then run `supabase/verify.sql` and confirm every row is `PASS` (schema, RLS, policies, grants for `room_snapshots`, `search_cache`, `quota_log`, snapshot columns/index). See `docs/persistence.md`.
 3. Start both apps:
    ```bash
    npm run dev
@@ -93,6 +96,7 @@ Do not test multi-user behavior with two tabs in the same profile: they share on
    - Search `no-such-room` → `No rooms match those filters.` appears; click **Clear filters**.
 4. Use **Filter rooms by tag**: choose `Punjabi` (or the exact genre you used) → the card stays. Choose a tag that does not match → the card disappears.
 5. Use **Sort rooms**: switch between **Most listeners**, **Newest**, and **Name A–Z**; the list reorders accordingly.
+6. **Empty-room lifecycle**: an empty public room stays listed for 5 minutes after it becomes empty (`ROOM_LOBBY_EMPTY_GRACE_MINUTES`) and is then hidden from the lobby; it can still be opened by direct link. After 2 hours empty (`ROOM_EMPTY_TTL_MINUTES`) the 60s cleanup job deletes it from memory and Supabase. (To test quickly, set both env values low and restart the server.)
 
 ### 2.4 Private room
 1. In **A**, click **Create a room** again.
@@ -163,25 +167,31 @@ Add two or three songs so the queue is exercised too.
 1. In **A**, paste `https://www.youtube.com/watch?v=dQw4w9WgXcQ` (or another public, embeddable YouTube URL) into **Add a song by link** and click **Add**.
    - Also verify youtu.be, YouTube Music (`music.youtube.com`), Shorts, live, and embed URL shapes are accepted (parser unit tests cover all shapes).
 2. Expected:
-   - The first song starts playing immediately: **Now playing** shows the title/artist, the embedded YouTube IFrame player is visible (≥ 200×200, normal YouTube controls, not covered by overlays), and the player plays in A.
-   - B and C receive `playback:update`; they are synced by server time (`startedAtServerMs`) with drift correction every 5s and on focus/tab return.
+   - The first song starts playing immediately: **Now playing** shows the title/artist and source, the embedded YouTube IFrame player is visible (≥ 200×200, normal YouTube controls, never covered), and the player plays in A.
+   - The default **Music** view shows the YouTube iframe in a compact visible frame beside the animated backdrop/title/equalizer. Use **View: Music / Video / Theater** below the player: **Video** shows a clean full-width iframe; **Theater** opens a fullscreen overlay with an **Exit theater** button (Escape also exits). The iframe must stay visible and un-covered in every view; changing views must not restart or hide playback.
+   - B and C receive `playback:update`; they are synced by server time (`startedAtServerMs`) with drift checks every 2s (seek past 1.0s drift) and on focus/tab return.
    - If the browser blocks unmuted autoplay, a **Tap to play** button appears below/beside the player (never over it). Click it.
 3. Refresh B (or open the room in C after playback has started): C should seek to the current position within ~1–2 seconds, not restart the song.
-4. Add a second valid public YouTube song: it appears in **Up next (1)** with title, artist, adder nickname, duration, vote score `0`, and duration.
+4. Add a second valid public YouTube song: it appears in **Up next (1)** with title, artist, source, adder nickname, duration, and vote score `0`.
 5. Paste a non-URL / nonsense string → shows an error, not queued.
 6. Paste a private/removed/non-embeddable YouTube URL → rejected before queueing (YouTube API returns not embeddable/not found).
 7. **Broken embed auto-skip**: playback errors `2, 5, 100, 101, 150, 153` are reported by the player and the room skips to the next queue item automatically. If you don't have a known removed/embed-disabled video ID handy, note this is covered by unit tests (`playback.test.ts`) and the embed error handler in `Player.tsx`.
 
-### 4.2 Search songs (YouTube Data API + Audius fallback)
+### 4.2 Search songs (YouTube Data API + Audius + optional Jamendo)
 1. In **A**, enter a query in **Search songs** (e.g. `arijit singh`) and click **Search**.
 2. Expected:
-   - Results list title, artist, duration; thumbnails appear when available.
-   - Results are public and embeddable only. Search is cached for 6 hours per query; the daily search budget is 100 calls/day (`quota_log`/in-memory guard).
-3. Click **Add** on a result → it moves into the queue (or starts playing if idle) and disappears from the result list with a check-free success (the row is removed). Any error appears inline in red.
+   - Source tabs show **All**, **YouTube**, **Audius**, and **Jamendo** (Jamendo only when `JAMENDO_CLIENT_ID` is configured). The active tab is highlighted and searches only that source.
+   - Results list title, artist, duration, and source (`YouTube` / `Audius` / `Jamendo`); thumbnails appear when available.
+   - The top-right note shows `YouTube searches left today: <n>/89`. Weighted budget: `search.list`=100 + `videos.list`=1 units, 10,000 units/day, 1,000 units reserved for link lookups → 89 searches/day, reset midnight Pacific, persisted in `quota_log` when Supabase is configured.
+   - Results are public and embeddable only. Searches are cached 6h per query in `search_cache` (persistent with migration `0004`; repeated searches spend no quota). Video details are cached 6h.
+   - Search requests are rate-limited per IP: 20 per minute (21st shows `Too many searches. Wait a minute and try again.`).
+3. Click **Add** on a result → it moves into the queue (or starts playing if idle) and disappears from the result list. Any error appears inline in red.
 4. Search for gibberish → `No playable results. Try another search or a direct link.`
-5. **Audius fallback**: if YouTube is unavailable/unconfigured/quota-exhausted or returns no playable match, `/api/search` falls back to official `api.audius.co`; results marked `· Audius` appear. Adding one plays through the **Audius audio** HTML5 player. To test deliberately, temporarily blank `YOUTUBE_API_KEY` in `server/.env`, restart the server, search for a track that exists on Audius (or paste an `https://audius.co/...` track/link), then restore the key.
-6. Paste an Audius track/play link in **Add a song by link** → resolves via Audius and plays with the `Audius audio` player.
-7. Invalid/expired link → inline error in the add-by-link box.
+5. **Audius fallback**: if YouTube is unavailable/unconfigured/quota-exhausted or returns no playable match, `/api/search` falls back to official `api.audius.co`; results marked `· Audius` appear. Adding one plays through the animated **Audius audio** stage. To test deliberately, switch to the **Audius** tab, or temporarily blank `YOUTUBE_API_KEY` in `server/.env`, restart the server, search for a track that exists on Audius (or paste an `https://audius.co/...` track/link), then restore the key.
+6. **Jamendo (optional)**: with `JAMENDO_CLIENT_ID` set, the **Jamendo** tab searches official `api.jamendo.com/v3.0`; adding one plays via HTML5 audio with the animated **Jamendo audio** stage. If YouTube and Audius both fail/return empty, the All tab falls back to Jamendo; pasting a `https://www.jamendo.com/track/<id>` link also resolves. Without a client id the Jamendo tab is hidden and links return a clear configuration error.
+7. **Animated audio stage**: while Audius/Jamendo audio plays, the stage shows an animated aurora backdrop, artwork (if available), floating art, equalizer bars, title, artist, and source label; bars freeze when paused. With OS reduced-motion enabled, animations are disabled. The HTML5 `<audio>` element stays hidden and playback stays synced.
+8. Paste an Audius or Jamendo track/play link in **Add a song by link** → resolves via the official API and plays on the matching animated stage.
+9. Invalid/expired link → inline error in the add-by-link box.
 
 ### 4.3 Suggested songs
 1. In a room tagged **Punjabi** / **Punjabi** (e.g. A's room), **Suggested for this room** shows ~6 seed-catalog suggestions matching the tags (or curated fallback for untagged rooms), one per artist.
@@ -194,8 +204,9 @@ Add two or three songs so the queue is exercised too.
 1. With A or a mod/host in the room, click **Pause** → **Now playing** changes to `Paused` in A, B, and C; players pause.
 2. Click **Resume** → all resume from the paused position; header returns to `Now playing`.
 3. B (regular listener) has no **Pause/Resume** buttons.
-4. Clicking a reaction works as in §3.4.
-5. Backgrounding a tab and returning should re-sync the player (focus/visibility handler).
+4. **Listener local pause guard**: while the room is playing a YouTube song, B clicks the embedded player's own pause button. The player immediately snaps back to the room position with a toast: regular listener sees `Only hosts/mods can pause the room`; a mod sees `Use the room Pause button to pause for everyone`. (For Audius/Jamendo the audio element is hidden, so listeners use the room controls only.)
+5. Clicking a reaction works as in §3.4.
+6. Backgrounding a tab and returning should re-sync the player (focus/visibility handler); drift checks run every 2s with a 1.0s threshold.
 
 ---
 
@@ -299,12 +310,23 @@ Open **Room settings** in A:
 - **Queue adds**: 8 / minute per person → after 8 rapid adds, the next fails with `You are adding songs too fast` (also bounded by per-person queue limit 3).
 - **Reactions**: 1 / 1.2 seconds per socket.
 - **Reports**: 1 / 10 seconds per socket.
+- **Search**: 20 requests / minute per IP → 21st shows `Too many searches. Wait a minute and try again.`
+
+### 7.7 Host leaves: 60s handoff grace
+1. With A (host) and B (regular member, or a mod) in a room, make B a mod to test mod-first promotion, or leave B as a member to test member fallback.
+2. Close A's tab (or navigate away). Expected on B:
+   - Listener list drops A; a notice says `Host left. A new host will be picked in 60s unless they return.`
+   - A is **not** immediately replaced. Reopen the room as A within 60s → A keeps the host role and the handoff is cancelled.
+3. Close A again and wait ~60s. Expected on B:
+   - Oldest remaining mod (else oldest member) becomes `host`; listeners update and a notice shows `<nickname> is now the host`.
+   - The new host sees Room settings, Banned, and host controls.
+4. Empty-room handoff: if the host leaves an empty room, the role is cleared after the grace window so the next person who joins (or the restored room after restart, if nobody reconnects within 60s) becomes host.
 
 ---
 
 ## 8. Persistence across restart (optional Supabase)
 
-Complete this only if the Supabase migrations (`0002_room_snapshots.sql` and `0003_room_snapshots_grants.sql`) are applied and `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` are in `server/.env`. Without Supabase, everything stays in memory and resets on restart (expected).
+Complete this only if the Supabase migrations (`0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, and `0004_search_grants.sql`) are applied and `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` are in `server/.env`. Without Supabase, everything stays in memory and resets on restart (expected).
 
 1. Start server, confirm log: `[server] supabase configured: yes` and `[server] restored 0 room(s) from Supabase` (or prior rooms).
 2. Create a public room in A, join in B, send chat messages, add 2 songs, set a distinctive setting (e.g. slow mode `7` or mature filter on), promote B to mod, have B send a message and have C? report it, ban a guest (use a separate C profile), then **wait ~15 seconds** (snapshot interval) or stop the server cleanly with Ctrl+C to flush.
@@ -313,10 +335,12 @@ Complete this only if the Supabase migrations (`0002_room_snapshots.sql` and `00
    - Chat history (last 50) and system lines are restored.
    - Queue items and votes are restored; the current song is re-queued and **starts from the beginning** (expected; old wall-clock position would be stale).
    - Settings (slow mode/mature filter/etc.), bans, and reports are restored.
-   - Listeners list is empty until people rejoin; host identity (`hostId`) is preserved, so A regains host and host panels after rejoining.
+   - Listeners list is empty until people rejoin. Host identity (`hostId`) is preserved with a 60s reconnect grace: if A rejoins within ~60s of restart, A regains host and host panels; otherwise the oldest mod/member who is present is promoted (or, if still empty, `hostId` is cleared so the next joiner becomes host).
    - Banned C still cannot join until unbanned.
 5. Stop and restart again → data still there.
-6. If the table is missing, the server logs `[persistence] failed to save room …` but keeps working. Rooms without Supabase reset on restart (expected).
+6. **Search cache/quota persistence** (needs `0004_search_grants.sql`): perform a YouTube search, restart the server within 6 hours, repeat the same search → results come from `search_cache` (no extra YouTube call); `quota_log` should show `youtube_searches`/`youtube_units` for today (`day` = UTC-8 date label). If `0004` is missing, server logs a `[search-cache]`/`[search-budget]` warning once and falls back to memory.
+7. **Empty-room cleanup**: leave a room empty; after `ROOM_EMPTY_TTL_MINUTES` (default 120) the 60s cleanup tick deletes it from memory and `room_snapshots`; check the server log `[cleanup] removed N expired empty room(s)`.
+8. If `room_snapshots` or `search_cache`/`quota_log` grants are missing, the server logs a warning/error but keeps working. Rooms without Supabase reset on restart (expected).
 
 ---
 
@@ -324,10 +348,12 @@ Complete this only if the Supabase migrations (`0002_room_snapshots.sql` and `00
 
 1. Narrow the browser window to a phone width (~375px) on the lobby and room page:
    - Lobby header, search/filter/sort controls, room cards, create form, join form wrap without horizontal scrolling.
-   - Room grid stacks into one column; player stays visible and is not covered; chat/member panels remain usable.
-2. Toast notices and error text are legible and dismissible.
-3. 404 page: open `/nonsense` → `404` with **Back to lobby** link works.
-4. Health endpoint returns JSON; stopping the server shows lobby error/empty state gracefully.
+   - Room grid stacks into one column; player stays visible (YouTube iframe ≥ 200×200, not covered in Music/Video/Theater views); audio visualizer scales down cleanly; chat/member panels remain usable.
+   - Search tabs wrap and stay tappable; quota note stays readable.
+2. Theme/audio polish: animated audio stage shows aurora/equalizer; paused state freezes equalizer; `prefers-reduced-motion` disables animations; Theater overlay has Exit + Escape and leaves iframe visible and controls usable.
+3. Toast notices and error text are legible and dismissible.
+4. 404 page: open `/nonsense` → `404` with **Back to lobby** link works.
+5. Health endpoint returns JSON; stopping the server shows lobby error/empty state gracefully.
 
 ---
 
@@ -336,10 +362,13 @@ Complete this only if the Supabase migrations (`0002_room_snapshots.sql` and `00
 - **Guest-only**: no sign-in/accounts; guest id and nickname are localStorage-based, so clearing site data or using another browser makes a new guest. A ban can be bypassed by clearing storage (accounts would make bans durable).
 - **No deployment**: runs locally only (Vercel/Render/Supabase production deploy is deferred).
 - **No background/locked-phone playback promise**: YouTube's IFrame player must remain visible; mobile browsers pause when backgrounded/locked.
-- **Sync is approximate**: server clock + 5s drift correction (>1.5s → seek) + focus/online resync; not sample-accurate. Ads/intros/outros on music videos can affect timing; broken/non-embeddable videos auto-skip.
-- **YouTube quota**: official Data API v3 `search.list` budget is 100 searches/day; searches cache 6h. Direct links and Audius fallback still work when quota/API is unavailable.
+- **Sync is approximate**: server clock + 2s drift checks (>1.0s → seek) + focus/online resync; not sample-accurate. Ads/intros/outros on music videos can affect timing; broken/non-embeddable videos auto-skip. Listener pauses on the YouTube embed snap back immediately.
+- **YouTube quota**: official Data API v3 weighted budget: `search.list`=100 + `videos.list`=1 units, 10,000 units/day, 1,000 units reserved for direct-link metadata → 89 searches/day; searches cache 6h (`search_cache`), video details cache 6h. Direct links and Audius/Jamendo fallback still work when quota/API is unavailable.
+- **Search rate limit**: 20 search requests per minute per IP; extra requests get HTTP 429.
+- **Jamendo is optional**: hidden/disabled unless `JAMENDO_CLIENT_ID` is set; attribution/credit page is still part of deferred legal pages.
+- **Empty rooms & host handoff**: empty public rooms hide from the lobby after 5 min and are auto-deleted after 2 hours; host departure has a 60s grace before promoting oldest mod/member (or clearing host in an empty room).
 - **Mature filter is keyword-based**, not a classifier.
 - **No radio/auto-DJ**: when the queue is empty the room goes idle; suggestions are added manually.
 - **Mod roles/permissions are per-session**: members and roles reset on restart; host identity, bans, reports, settings, queue, chat, and playback snapshot persist via Supabase.
-- **Persistence requires the migrations**: without `0002_room_snapshots.sql` + `0003_room_snapshots_grants.sql` (or Supabase keys), rooms reset on server restart.
+- **Persistence requires the migrations**: without `0002_room_snapshots.sql` + `0003_room_snapshots_grants.sql` (+ `0004_search_grants.sql` for persistent search cache/quota) or Supabase keys, data falls back to memory and resets on restart.
 - **Local library is per-browser**: favorites/history/taste suggestions are not synced across devices or rooms via accounts (deferred with accounts).

@@ -6,6 +6,16 @@ import {
   YouTubeError,
   type ResolvedSong,
 } from './youtube.js';
+import { cacheGet, cacheSet, clearSearchStoreForTests } from './searchStore.js';
+import {
+  QuotaExceededError,
+  SEARCH_CALLS_PER_DAY,
+  reserveYouTubeSearch,
+  resetSearchBudgetForTests,
+  searchQuota,
+} from './searchBudget.js';
+
+export { SEARCH_CALLS_PER_DAY, searchQuota };
 
 /** A lightweight search hit the client can queue by video id. */
 export type SearchResult = {
@@ -16,45 +26,13 @@ export type SearchResult = {
   thumbnailUrl: string | null;
 };
 
-type CacheEntry = { at: number; results: SearchResult[] };
-
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const MAX_RESULTS = 10;
-/** YouTube gives 100 search.list calls per day by default. */
-export const SEARCH_CALLS_PER_DAY = 100;
 
-const cache = new Map<string, CacheEntry>();
-
-let quotaDay = '';
-let searchCalls = 0;
-
-function todayPt(): string {
-  // Quota resets at midnight Pacific; approximate with the UTC-8 date label.
-  return new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-function registerSearchCall(): void {
-  const day = todayPt();
-  if (day !== quotaDay) {
-    quotaDay = day;
-    searchCalls = 0;
-  }
-  if (searchCalls >= SEARCH_CALLS_PER_DAY) {
-    throw new YouTubeError('Daily YouTube search limit reached. Try a direct link instead.', 'api_error');
-  }
-  searchCalls += 1;
-}
-
-export function searchQuota(): { used: number; limit: number; day: string } {
-  const day = todayPt();
-  return { used: day === quotaDay ? searchCalls : 0, limit: SEARCH_CALLS_PER_DAY, day };
-}
-
-/** Clear cached results (used by tests). */
+/** Clear cached results + quota counters (used by tests). */
 export function clearSearchCache(): void {
-  cache.clear();
-  quotaDay = '';
-  searchCalls = 0;
+  clearSearchStoreForTests();
+  resetSearchBudgetForTests();
 }
 
 type SearchApiItem = {
@@ -85,13 +63,18 @@ export async function searchYouTubeSongs(
     );
   }
 
-  const cacheKey = query.toLowerCase();
-  const cached = cache.get(cacheKey);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-    return cached.results;
-  }
+  const cacheKey = `yt:search:${query.toLowerCase()}`;
+  const cached = await cacheGet<SearchResult[]>(cacheKey, CACHE_TTL_MS);
+  if (cached) return cached;
 
-  registerSearchCall();
+  try {
+    await reserveYouTubeSearch();
+  } catch (error) {
+    if (error instanceof QuotaExceededError) {
+      throw new YouTubeError(error.message, 'api_error');
+    }
+    throw error;
+  }
 
   const searchUrl = new URL('https://www.googleapis.com/youtube/v3/search');
   searchUrl.searchParams.set('part', 'snippet');
@@ -103,11 +86,22 @@ export async function searchYouTubeSongs(
   searchUrl.searchParams.set('key', apiKey);
 
   const searchRes = await fetch(searchUrl, { headers: { Accept: 'application/json' } });
-  if (!searchRes.ok) throw new YouTubeError(`YouTube search failed (${searchRes.status})`, 'api_error');
+  if (!searchRes.ok) {
+    if (searchRes.status === 403) {
+      throw new YouTubeError(
+        'YouTube search quota is exhausted or the API key is restricted. Try Audius/Jamendo or a direct link.',
+        'api_error',
+      );
+    }
+    throw new YouTubeError(`YouTube search failed (${searchRes.status})`, 'api_error');
+  }
 
   const searchBody = (await searchRes.json()) as { items?: SearchApiItem[] };
   const items = (searchBody.items ?? []).filter((item) => item.id?.videoId);
-  if (items.length === 0) return [];
+  if (items.length === 0) {
+    await cacheSet(cacheKey, []);
+    return [];
+  }
 
   const ids = items.map((item) => item.id!.videoId!).join(',');
   const videosUrl = new URL('https://www.googleapis.com/youtube/v3/videos');
@@ -141,7 +135,7 @@ export async function searchYouTubeSongs(
     });
   }
 
-  cache.set(cacheKey, { at: Date.now(), results });
+  await cacheSet(cacheKey, results);
   return results;
 }
 
@@ -170,6 +164,7 @@ export async function resolveSongFromQuery(
       sourceId: first.videoId,
       durationMs: first.durationMs,
       embeddable: true,
+      thumbnailUrl: first.thumbnailUrl,
     },
   };
 }

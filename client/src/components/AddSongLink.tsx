@@ -32,7 +32,7 @@ export default function AddSongLink({ onAdd, disabled }: Props) {
           value={link}
           onChange={(e) => setLink(e.target.value)}
           disabled={disabled || busy}
-          placeholder="https://youtu.be/… or https://audius.co/…"
+          placeholder="https://youtu.be/…, audius.co/…, or jamendo.com/…"
           className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:opacity-50"
         />
         <button
@@ -44,7 +44,8 @@ export default function AddSongLink({ onAdd, disabled }: Props) {
       </div>
       {error && <p className="mt-2 text-xs text-rose-400">{error}</p>}
       <p className="mt-2 text-xs text-slate-500">
-        Paste a public YouTube or Audius link. YouTube is preferred; Audius is used as a fallback.
+        Paste a public YouTube, Audius, or Jamendo link. YouTube is preferred; Audius and Jamendo
+        are used as fallbacks.
       </p>
     </form>
   );

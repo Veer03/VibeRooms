@@ -1,6 +1,8 @@
 import type { PlaybackState } from '@viberooms/shared';
 
-export const DEFAULT_DRIFT_THRESHOLD_SECONDS = 1.5;
+export const DEFAULT_DRIFT_THRESHOLD_SECONDS = 1.0;
+/** How often each player checks its drift against the room clock. */
+export const DRIFT_CHECK_INTERVAL_MS = 2_000;
 
 /** Median of server-clock minus client-clock samples, in milliseconds. */
 export function medianOffset(samples: number[]): number {

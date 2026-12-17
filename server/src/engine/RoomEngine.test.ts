@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_HISTORY_LIMIT, RoomEngine } from './RoomEngine.js';
+import { CHAT_HISTORY_LIMIT, HOST_HANDOFF_GRACE_MS, RoomEngine } from './RoomEngine.js';
 
 function makeRoom(overrides: Partial<ConstructorParameters<typeof RoomEngine>[0]> = {}) {
   return new RoomEngine({
@@ -119,5 +119,63 @@ describe('RoomEngine', () => {
     expect(state.room.name).toBe('Lo-fi Lounge');
     expect(state.playback.status).toBe('idle');
     expect(state.serverNow).toBe(5);
+  });
+
+  it('cancels host handoff when the host returns during the grace period', () => {
+    const room = makeRoom({ maxMembers: 10 });
+    room.join({ userId: 'host-1', nickname: 'Host', now: 1 });
+    room.join({ userId: 'u2', nickname: 'Aman', now: 2 });
+    room.leave('host-1', 100);
+    expect(room.getHostGraceUntil()).toBe(100 + HOST_HANDOFF_GRACE_MS);
+    expect(room.resolveHostHandoff(100 + HOST_HANDOFF_GRACE_MS - 1)).toBeNull();
+
+    room.join({ userId: 'host-1', nickname: 'Host', now: 150 });
+    expect(room.getHostGraceUntil()).toBeNull();
+    expect(room.resolveHostHandoff(100 + HOST_HANDOFF_GRACE_MS * 2)).toBeNull();
+    expect(room.isHost('host-1')).toBe(true);
+    expect(room.getConfig().hostId).toBe('host-1');
+  });
+
+  it('promotes the oldest remaining mod after the host grace period', () => {
+    const room = makeRoom({ maxMembers: 10 });
+    room.join({ userId: 'host-1', nickname: 'Host', now: 1 });
+    room.join({ userId: 'mod-a', nickname: 'Mod A', now: 2 });
+    room.join({ userId: 'member-a', nickname: 'Member A', now: 3 });
+    room.join({ userId: 'mod-b', nickname: 'Mod B', now: 4 });
+    room.setMemberRole('mod-a', 'host-1', 'mod');
+    room.setMemberRole('mod-b', 'host-1', 'mod');
+
+    room.leave('host-1', 100);
+    expect(room.resolveHostHandoff(100 + HOST_HANDOFF_GRACE_MS - 1)).toBeNull();
+    const handoff = room.resolveHostHandoff(100 + HOST_HANDOFF_GRACE_MS);
+    expect(handoff).toMatchObject({ action: 'promoted', member: { userId: 'mod-a', role: 'host' } });
+    expect(room.isHost('mod-a')).toBe(true);
+    expect(room.getConfig().hostId).toBe('mod-a');
+    expect(room.isMod('mod-b')).toBe(true);
+  });
+
+  it('falls back to the oldest member when there is no mod', () => {
+    const room = makeRoom({ maxMembers: 10 });
+    room.join({ userId: 'host-1', nickname: 'Host', now: 1 });
+    room.join({ userId: 'member-a', nickname: 'Member A', now: 2 });
+    room.join({ userId: 'member-b', nickname: 'Member B', now: 3 });
+
+    room.leave('host-1', 100);
+    const handoff = room.resolveHostHandoff(100 + HOST_HANDOFF_GRACE_MS);
+    expect(handoff).toMatchObject({ action: 'promoted', member: { userId: 'member-a', role: 'host' } });
+    expect(room.isHost('member-a')).toBe(true);
+  });
+
+  it('clears the host in an empty room so the next joiner becomes host', () => {
+    const room = makeRoom({ hostId: 'host-1', maxMembers: 10 });
+    room.join({ userId: 'host-1', nickname: 'Host', now: 1 });
+    room.leave('host-1', 100);
+    expect(room.isEmpty()).toBe(true);
+    expect(room.resolveHostHandoff(100 + HOST_HANDOFF_GRACE_MS)).toEqual({ action: 'cleared' });
+    expect(room.getConfig().hostId).toBeNull();
+
+    const next = room.join({ userId: 'newcomer', nickname: 'New', now: 500 });
+    expect(next.ok && next.value.role).toBe('host');
+    expect(room.getConfig().hostId).toBe('newcomer');
   });
 });

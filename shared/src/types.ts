@@ -5,8 +5,10 @@ export type Playable = {
   sourceId: string;
   durationMs: number;
   embeddable: boolean;
-  /** Direct audio stream for non-YouTube sources (e.g. Audius). */
+  /** Direct audio stream for non-YouTube sources (e.g. Audius, Jamendo). */
   streamUrl?: string;
+  /** Artwork/preview image for music-mode visuals (optional). */
+  thumbnailUrl?: string | null;
 };
 
 export type RoomRole = 'host' | 'mod' | 'member';

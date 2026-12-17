@@ -6,10 +6,17 @@ import {
 } from './youtube.js';
 import { resolveSongFromQuery as resolveYouTubeQuery } from './youtubeSearch.js';
 import { isAudiusLink, resolveAudiusFromLink, resolveSongFromAudius } from './audius.js';
+import {
+  isJamendoLink,
+  jamendoEnabled,
+  resolveJamendoFromLink,
+  resolveSongFromJamendo,
+} from './jamendo.js';
 
 /**
  * Resolve a free-text query. YouTube is preferred; if it is unconfigured, over
- * quota, or has no playable match, Audius is tried next.
+ * quota, or has no playable match, Audius and then Jamendo (when configured)
+ * are tried next.
  */
 export async function resolveSongFromQueryWithFallback(query: string): Promise<ResolvedSong> {
   try {
@@ -18,6 +25,13 @@ export async function resolveSongFromQueryWithFallback(query: string): Promise<R
     try {
       return await resolveSongFromAudius(query);
     } catch {
+      if (jamendoEnabled()) {
+        try {
+          return await resolveSongFromJamendo(query);
+        } catch {
+          // Fall through and report the original YouTube error.
+        }
+      }
       throw youtubeError;
     }
   }
@@ -31,5 +45,8 @@ export async function resolveSongFromLinkWithFallback(link: string): Promise<Res
   if (isAudiusLink(link)) {
     return resolveAudiusFromLink(link);
   }
-  throw new YouTubeError('That does not look like a YouTube or Audius link.', 'invalid_url');
+  if (isJamendoLink(link)) {
+    return resolveJamendoFromLink(link);
+  }
+  throw new YouTubeError('That does not look like a YouTube, Audius, or Jamendo link.', 'invalid_url');
 }

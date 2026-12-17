@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaybackState } from '@viberooms/shared';
-import { medianOffset, shouldResync, targetSeconds } from './sync';
+import {
+  DEFAULT_DRIFT_THRESHOLD_SECONDS,
+  DRIFT_CHECK_INTERVAL_MS,
+  medianOffset,
+  shouldResync,
+  targetSeconds,
+} from './sync';
 
 const playback: PlaybackState = {
   status: 'playing',
@@ -28,7 +34,11 @@ describe('clock sync', () => {
   });
 
   it('only resyncs past the threshold', () => {
+    expect(DEFAULT_DRIFT_THRESHOLD_SECONDS).toBe(1.0);
+    expect(DRIFT_CHECK_INTERVAL_MS).toBe(2_000);
     expect(shouldResync(5, playback, 0, 15_000)).toBe(false);
+    expect(shouldResync(4.2, playback, 0, 15_000)).toBe(false);
+    expect(shouldResync(3.9, playback, 0, 15_000)).toBe(true);
     expect(shouldResync(2.5, playback, 0, 15_000)).toBe(true);
     // 5s of drift is within a 10s threshold (no resync) but past a 3s threshold (resync).
     expect(shouldResync(10, playback, 0, 15_000, 10)).toBe(false);

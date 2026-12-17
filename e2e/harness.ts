@@ -59,7 +59,7 @@ function audioBuffer(seconds = 5, sampleRate = 8_000): Buffer {
 
 const WAV = audioBuffer();
 
-function toResolved(track: E2ETrack): ResolvedSong {
+function toResolved(track: E2ETrack, source: 'audius' | 'jamendo' = 'audius'): ResolvedSong {
   return {
     song: {
       id: track.id,
@@ -71,7 +71,7 @@ function toResolved(track: E2ETrack): ResolvedSong {
       blocked: false,
     },
     source: {
-      source: 'audius',
+      source,
       sourceId: track.id,
       durationMs: track.durationMs,
       embeddable: true,
@@ -82,8 +82,12 @@ function toResolved(track: E2ETrack): ResolvedSong {
 
 function resolveLink(link: string): Promise<ResolvedSong> {
   let id: string | null = null;
+  // YouTube links resolve to the local audio source in E2E so tests stay offline.
+  let source: 'audius' | 'jamendo' = 'audius';
   try {
     const url = new URL(link.trim().startsWith('http') ? link.trim() : `https://${link.trim()}`);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'jamendo.com' || host.endsWith('.jamendo.com')) source = 'jamendo';
     id = url.searchParams.get('v') ?? url.pathname.split('/').filter(Boolean).at(-1) ?? null;
   } catch {
     id = link.trim();
@@ -92,7 +96,7 @@ function resolveLink(link: string): Promise<ResolvedSong> {
   if (!track) {
     return Promise.reject(new Error('E2E: that link is not in the fake catalog.'));
   }
-  return Promise.resolve(toResolved(track));
+  return Promise.resolve(toResolved(track, source));
 }
 
 function resolveQuery(rawQuery: string): Promise<ResolvedSong> {
@@ -132,12 +136,26 @@ app.get('/health', (_req, res) => {
 const registry = new RoomRegistry(new NoopRoomStore());
 app.use('/api/rooms', createRoomsRouter(registry));
 
+const E2E_PROVIDERS = { youtube: true, audius: true, jamendo: true };
+const E2E_QUOTA = { used: 0, limit: 89, day: 'e2e' };
+const E2E_SOURCES = new Set(['all', 'youtube', 'audius', 'jamendo']);
+
+app.get('/api/search/providers', (_req, res) => {
+  res.json({ providers: E2E_PROVIDERS, quota: E2E_QUOTA });
+});
+
 app.get('/api/search', (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
   if (!q) {
     res.status(400).json({ error: 'Missing search query' });
     return;
   }
+  const sourceParam = typeof req.query.source === 'string' && req.query.source ? req.query.source : 'all';
+  if (!E2E_SOURCES.has(sourceParam)) {
+    res.status(400).json({ error: 'Unknown search source' });
+    return;
+  }
+  const source = sourceParam === 'all' ? 'youtube' : sourceParam;
   const matches = TRACKS.filter(
     (track) =>
       track.title.toLowerCase().includes(q) ||
@@ -146,15 +164,23 @@ app.get('/api/search', (req, res) => {
   ).slice(0, 5);
   res.json({
     results: matches.map((track) => ({
-      source: 'youtube',
+      source,
       id: track.id,
-      url: `https://www.youtube.com/watch?v=${track.id}`,
+      url:
+        source === 'audius'
+          ? `https://audius.co/e2e/${track.id}`
+          : source === 'jamendo'
+            ? `https://www.jamendo.com/track/${track.id}`
+            : `https://www.youtube.com/watch?v=${track.id}`,
       title: track.title,
       artist: track.artist,
       durationMs: track.durationMs,
       thumbnailUrl: null,
     })),
-    fallback: true,
+    fallback: source !== 'youtube',
+    source,
+    providers: E2E_PROVIDERS,
+    quota: E2E_QUOTA,
   });
 });
 

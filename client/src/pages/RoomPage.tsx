@@ -457,7 +457,19 @@ export default function RoomPage() {
                 state.playback.song ? () => toggleFavorite(state.playback.song!) : undefined
               }
             />
-            <Player playback={state.playback} clockOffsetMs={clockOffsetMs} onBroken={reportBroken} />
+            <Player
+              playback={state.playback}
+              clockOffsetMs={clockOffsetMs}
+              onBroken={reportBroken}
+              onLocalControlBlocked={() =>
+                notify(
+                  'info',
+                  isMod
+                    ? 'Use the room Pause button to pause for everyone'
+                    : 'Only hosts/mods can pause the room',
+                )
+              }
+            />
             <PlaybackControls
               playback={state.playback}
               skipState={skipState}

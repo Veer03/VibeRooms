@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RoomRegistry } from './RoomRegistry.js';
+import { MemoryRoomStore } from '../db/roomStore.js';
+
+const MINUTE = 60_000;
 
 describe('RoomRegistry', () => {
   it('creates rooms with slugs and lists public rooms', () => {
@@ -8,6 +11,7 @@ describe('RoomRegistry', () => {
     expect(room.name).toBe('Punjabi Night');
     expect(room.slug).toMatch(/^punjabi-night-[a-f0-9]{6}$/);
     expect(room.isPublic).toBe(true);
+    // Fresh empty rooms stay discoverable for a short grace period.
     expect(registry.listPublic()).toHaveLength(1);
     expect(registry.count()).toBe(1);
   });
@@ -17,6 +21,53 @@ describe('RoomRegistry', () => {
     registry.create({ name: 'Private', isPublic: false });
     expect(registry.listPublic()).toHaveLength(0);
     expect(registry.randomPublic()).toBeNull();
+  });
+
+  it('hides empty public rooms after the fresh-room grace period', () => {
+    const registry = new RoomRegistry();
+    const created = registry.create({ name: 'Empty Room' }, 0);
+    expect(registry.listPublic(0).map((room) => room.id)).toEqual([created.id]);
+    // Still empty after the lobby grace window -> hidden from discovery.
+    expect(registry.listPublic(10 * MINUTE)).toHaveLength(0);
+    expect(registry.randomPublic(10 * MINUTE)).toBeNull();
+    // It still exists and can be joined by direct link.
+    expect(registry.get(created.id)).toBeDefined();
+  });
+
+  it('lists empty rooms again once someone joins and hides them after they leave', () => {
+    const registry = new RoomRegistry();
+    const room = registry.create({ name: 'Visited Room' }, 0);
+    const engine = registry.get(room.id)!;
+    engine.join({ userId: 'u1', nickname: 'Aman', now: 10 * MINUTE });
+    expect(registry.listPublic(10 * MINUTE)).toHaveLength(1);
+    expect(registry.listPublic(60 * MINUTE)).toHaveLength(1);
+
+    engine.leave('u1', 60 * MINUTE);
+    expect(registry.listPublic(60 * MINUTE)).toHaveLength(1);
+    expect(registry.listPublic(70 * MINUTE)).toHaveLength(0);
+  });
+
+  it('deletes rooms that have been empty longer than the TTL', async () => {
+    const store = new MemoryRoomStore();
+    const registry = new RoomRegistry(store);
+    const room = registry.create({ name: 'Expired Room' }, 0);
+    await registry.flush();
+    expect(await store.loadAll()).toHaveLength(1);
+
+    expect(await registry.pruneEmpty(119 * MINUTE, 120 * MINUTE)).toEqual([]);
+    expect(registry.count()).toBe(1);
+
+    expect(await registry.pruneEmpty(120 * MINUTE, 120 * MINUTE)).toEqual([room.id]);
+    expect(registry.count()).toBe(0);
+    expect(await store.loadAll()).toHaveLength(0);
+  });
+
+  it('does not delete rooms that still have listeners', async () => {
+    const registry = new RoomRegistry();
+    const room = registry.create({ name: 'Busy Room' }, 0);
+    registry.get(room.id)!.join({ userId: 'u1', nickname: 'Aman', now: 1 });
+    expect(await registry.pruneEmpty(1_000 * MINUTE, 120 * MINUTE)).toEqual([]);
+    expect(registry.count()).toBe(1);
   });
 
   it('returns a room from randomPublic when one exists', () => {
