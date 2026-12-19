@@ -1,13 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { PublicRoom } from '@viberooms/shared';
 import { apiGet, apiPost } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
+import { useLibrary } from '../lib/library';
+import Brand from '../components/ui/Brand';
+import Dialog from '../components/ui/Dialog';
+import Icon from '../components/ui/Icon';
+import ThemeLamp from '../components/ui/ThemeLamp';
+import RoomCard from '../components/RoomCard';
 
 type RoomsResponse = { rooms: PublicRoom[] };
 
 export default function LobbyPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const library = useLibrary();
   const [rooms, setRooms] = useState<PublicRoom[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -17,11 +25,43 @@ export default function LobbyPage() {
   const [genre, setGenre] = useState('');
   const [language, setLanguage] = useState('');
   const [isPublic, setIsPublic] = useState(true);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [showJoinLink, setShowJoinLink] = useState(false);
   const [joinCode, setJoinCode] = useState('');
+  const [joinError, setJoinError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [joiningRandom, setJoiningRandom] = useState(false);
   const [search, setSearch] = useState('');
   const [tag, setTag] = useState('all');
   const [sort, setSort] = useState<'listeners' | 'newest' | 'name'>('listeners');
+
+  const loadRooms = useCallback(async () => {
+    try {
+      const data = await apiGet<RoomsResponse>('/api/rooms');
+      setRooms(data.rooms);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load rooms');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRooms();
+    const timer = window.setInterval(() => void loadRooms(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [loadRooms]);
+
+  // `/rooms?create=1` opens the create sheet directly (used by landing CTAs).
+  useEffect(() => {
+    if (searchParams.get('create') === '1') {
+      setShowCreate(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('create');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const tags = useMemo(() => {
     const set = new Set<string>();
@@ -41,7 +81,9 @@ export default function LobbyPage() {
         return false;
       }
       if (!q) return true;
-      return `${room.name} ${room.genre ?? ''} ${room.language ?? ''}`.toLowerCase().includes(q);
+      return `${room.name} ${room.genre ?? ''} ${room.language ?? ''} ${room.nowPlaying?.title ?? ''} ${room.nowPlaying?.artist ?? ''}`
+        .toLowerCase()
+        .includes(q);
     });
     return [...filtered].sort((a, b) => {
       if (sort === 'newest') return Date.parse(b.createdAt) - Date.parse(a.createdAt);
@@ -52,34 +94,24 @@ export default function LobbyPage() {
     });
   }, [rooms, search, activeTag, sort]);
 
-  async function loadRooms() {
-    try {
-      const data = await apiGet<RoomsResponse>('/api/rooms');
-      setRooms(data.rooms);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load rooms');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void loadRooms();
-    const timer = setInterval(() => void loadRooms(), 10_000);
-    return () => clearInterval(timer);
-  }, []);
+  const liveCount = rooms.filter((room) => room.listenerCount > 0).length;
+  const totalListeners = rooms.reduce((sum, room) => sum + room.listenerCount, 0);
 
   function enterRoom(roomId: string) {
     saveNickname(nickname);
     navigate(`/room/${roomId}`);
   }
 
+  function openCreate() {
+    setCreateError(null);
+    setShowCreate(true);
+  }
+
   async function createRoom(event: React.FormEvent) {
     event.preventDefault();
     if (!name.trim() || creating) return;
     setCreating(true);
-    setError(null);
+    setCreateError(null);
     try {
       const data = await apiPost<{ room: PublicRoom }>('/api/rooms', {
         name: name.trim(),
@@ -88,9 +120,14 @@ export default function LobbyPage() {
         isPublic,
         hostId: getGuest().id,
       });
+      setShowCreate(false);
+      setName('');
+      setGenre('');
+      setLanguage('');
+      setIsPublic(true);
       enterRoom(data.room.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create room');
+      setCreateError(e instanceof Error ? e.message : 'Could not create room');
     } finally {
       setCreating(false);
     }
@@ -101,205 +138,388 @@ export default function LobbyPage() {
     const raw = joinCode.trim();
     if (!raw) return;
     const match = raw.match(/\/room\/([^/?#]+)/);
-    enterRoom(match?.[1] ?? raw);
+    const id = match?.[1] ?? raw;
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
+      setJoinError('That does not look like a room link or id.');
+      return;
+    }
+    setJoinError(null);
+    setShowJoinLink(false);
+    setJoinCode('');
+    enterRoom(id);
   }
 
   async function joinRandom() {
+    if (joiningRandom) return;
+    setJoiningRandom(true);
     setError(null);
     try {
       const data = await apiGet<{ room: PublicRoom }>('/api/rooms/random');
       enterRoom(data.room.id);
     } catch {
       setError('No public rooms yet. Create the first one!');
+    } finally {
+      setJoiningRandom(false);
     }
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-10 text-slate-100 sm:px-6">
-      <div className="mx-auto max-w-5xl">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-4xl font-extrabold tracking-tight">
-              Vibe<span className="text-indigo-400">Rooms</span>
-            </h1>
-            <p className="mt-1 text-slate-400">Open rooms. Random people. One shared playlist.</p>
-          </div>
-          <label className="flex items-center gap-2 text-sm text-slate-400">
-            Your nickname
-            <input
-              value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
-              onBlur={() => saveNickname(nickname)}
-              maxLength={40}
-              className="w-40 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-slate-100 outline-none focus:border-indigo-500"
-            />
-          </label>
-        </header>
+    <div className="relative min-h-dvh overflow-x-clip bg-bg text-ink">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[26rem] bg-[radial-gradient(65%_80%_at_50%_0%,var(--accent-soft),transparent_70%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="vr-grain pointer-events-none absolute inset-x-0 top-0 -z-0 h-[26rem] mix-blend-overlay"
+      />
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          <button
-            onClick={() => void joinRandom()}
-            className="rounded-lg bg-indigo-500 px-4 py-2 font-semibold text-white hover:bg-indigo-400"
+      <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <Brand to="/" />
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <span className="hidden sm:inline">Your nickname</span>
+              <input
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+                onBlur={() => saveNickname(nickname)}
+                maxLength={40}
+                aria-label="Your nickname"
+                className="input w-28 px-2.5 py-1.5 text-[0.8rem] sm:w-40"
+              />
+            </label>
+            <ThemeLamp />
+          </div>
+        </div>
+      </header>
+
+      <main className="relative mx-auto w-full max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
+        {/* Hero */}
+        <section className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <p className="vr-eyebrow inline-flex items-center gap-2">
+              <span className="live-dot" aria-hidden="true" />
+              The lobby
+            </p>
+            <h1 className="mt-3 font-display text-[clamp(2.4rem,5.5vw,4rem)] font-semibold leading-[0.98] tracking-[-0.035em]">
+              Vibe<span className="text-accent">Rooms</span>
+            </h1>
+            <p className="mt-3 max-w-lg text-pretty text-[1rem] text-muted">
+              Open rooms. Random people. One shared playlist. Find a room that sounds good, or
+              open your own and invite the group chat.
+            </p>
+            {!loading && rooms.length > 0 && (
+              <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="door" size={14} /> {rooms.length} public {rooms.length === 1 ? 'room' : 'rooms'}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="users" size={14} /> {totalListeners} {totalListeners === 1 ? 'person' : 'people'} listening · {liveCount} live
+                </span>
+                {library.favorites.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon name="star" size={13} className="text-favorite" /> {library.favorites.length} saved
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={openCreate}
+              className="btn btn-primary px-5 py-3"
+            >
+              <Icon name="plus" size={16} />
+              Create a room
+            </button>
+            <button
+              type="button"
+              onClick={() => void joinRandom()}
+              disabled={joiningRandom}
+              className="btn btn-secondary px-4 py-3"
+            >
+              <Icon name="sparkles" size={15} />
+              {joiningRandom ? 'Finding a room…' : 'Join a random room'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setJoinError(null);
+                setShowJoinLink(true);
+              }}
+              className="btn btn-ghost px-4 py-3"
+            >
+              <Icon name="link" size={15} />
+              Join with a link
+            </button>
+          </div>
+        </section>
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger"
           >
-            Join a random room
-          </button>
-          <button
-            onClick={() => setShowCreate((v) => !v)}
-            className="rounded-lg border border-slate-700 px-4 py-2 font-semibold text-slate-200 hover:border-slate-500"
-          >
-            {showCreate ? 'Cancel' : 'Create a room'}
-          </button>
-          <form onSubmit={joinByCode} className="flex gap-2">
+            <span>{error}</span>
+            <button type="button" onClick={() => void loadRooms()} className="btn btn-secondary btn-xs">
+              Try again
+            </button>
+          </div>
+        )}
+
+        {/* Room list */}
+        <section className="mt-12">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-[1.7rem] font-semibold tracking-tight">
+                Public rooms
+              </h2>
+              {rooms.length > 0 && (
+                <p className="mt-0.5 text-xs text-faint">
+                  Showing {visibleRooms.length} of {rooms.length}
+                </p>
+              )}
+            </div>
+            {rooms.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Icon
+                    name="search"
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+                  />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search rooms or tags"
+                    aria-label="Search rooms"
+                    className="input w-48 py-1.5 pl-9 text-sm sm:w-60"
+                  />
+                </div>
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as typeof sort)}
+                  aria-label="Sort rooms"
+                  className="input w-auto py-1.5 pr-8 text-sm"
+                >
+                  <option value="listeners">Most listeners</option>
+                  <option value="newest">Newest</option>
+                  <option value="name">Name A–Z</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {rooms.length > 0 && tags.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filter rooms by tag"
+              className="mt-4 flex flex-wrap items-center gap-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => setTag('all')}
+                aria-pressed={activeTag === 'all'}
+                className={`chip chip--button ${activeTag === 'all' ? 'chip--active' : ''}`}
+              >
+                All tags
+              </button>
+              {tags.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setTag(option)}
+                  aria-pressed={activeTag === option}
+                  className={`chip chip--button ${activeTag === option ? 'chip--active' : ''}`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-6">
+            {loading ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {Array.from({ length: 6 }, (_, index) => (
+                  <div key={index} className="card p-3">
+                    <div className="skeleton aspect-[16/10] w-full" />
+                    <div className="skeleton mt-4 h-5 w-2/3" />
+                    <div className="skeleton mt-2 h-3.5 w-1/2" />
+                    <div className="skeleton mt-4 h-5 w-24 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : rooms.length === 0 ? (
+              <div className="card-soft flex flex-col items-center gap-3 px-6 py-16 text-center">
+                <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-accent">
+                  <Icon name="disc" size={28} />
+                </span>
+                <p className="font-display text-2xl font-semibold tracking-tight">No public rooms yet.</p>
+                <p className="max-w-sm text-sm text-muted">
+                  Be the first to open one and invite strangers in.
+                </p>
+                <button type="button" onClick={openCreate} className="btn btn-primary mt-1">
+                  <Icon name="plus" size={16} />
+                  Open the first room
+                </button>
+              </div>
+            ) : visibleRooms.length === 0 ? (
+              <div className="card-soft flex flex-col items-center gap-2 px-6 py-14 text-center">
+                <p className="font-display text-xl font-semibold tracking-tight">
+                  No rooms match those filters.
+                </p>
+                <p className="text-sm text-muted">Try a different search or clear the tag.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setTag('all');
+                  }}
+                  className="btn btn-secondary btn-sm mt-2"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleRooms.map((room) => (
+                  <li key={room.id}>
+                    <RoomCard room={room} onOpen={(next) => enterRoom(next.id)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <p className="mt-14 text-center text-xs text-faint">
+          Just want to listen?{' '}
+          <Link to="/" className="underline decoration-line-strong underline-offset-4 hover:text-ink">
+            Read how VibeRooms works
+          </Link>
+        </p>
+      </main>
+
+      {/* Create room sheet */}
+      <Dialog
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title="Open a room"
+        subtitle="Give it a name and a vibe. You can add songs or videos as soon as you step in."
+      >
+        <form onSubmit={createRoom} className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label htmlFor="room-name" className="vr-label">
+              Room name
+            </label>
             <input
+              id="room-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={60}
+              required
+              autoFocus
+              placeholder="Friday Punjabi night"
+              className="input"
+            />
+          </div>
+          <div>
+            <label htmlFor="room-genre" className="vr-label">
+              Genre (optional)
+            </label>
+            <input
+              id="room-genre"
+              value={genre}
+              onChange={(e) => setGenre(e.target.value)}
+              maxLength={30}
+              placeholder="Punjabi"
+              className="input"
+            />
+          </div>
+          <div>
+            <label htmlFor="room-language" className="vr-label">
+              Language (optional)
+            </label>
+            <input
+              id="room-language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              maxLength={30}
+              placeholder="Hindi"
+              className="input"
+            />
+          </div>
+
+          <label className="flex items-start gap-3 rounded-2xl border border-line bg-bg/50 p-3.5 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+            />
+            <span>
+              <span className="block font-medium text-ink">Public room (anyone can find and join)</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Uncheck for a private room — it stays hidden from the lobby and only opens by link.
+              </span>
+            </span>
+          </label>
+
+          {createError && (
+            <p role="alert" className="rounded-xl border border-danger/40 bg-danger-soft px-3.5 py-2 text-sm text-danger sm:col-span-2">
+              {createError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:col-span-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setShowCreate(false)} className="btn btn-ghost">
+              Cancel
+            </button>
+            <button type="submit" disabled={creating || !name.trim()} className="btn btn-primary">
+              {creating ? 'Creating…' : 'Create and open room'}
+              {!creating && <Icon name="arrowRight" size={16} />}
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* Join by link sheet */}
+      <Dialog
+        open={showJoinLink}
+        onClose={() => setShowJoinLink(false)}
+        title="Join with a link"
+        subtitle="Paste a room link or the room id someone shared with you."
+      >
+        <form onSubmit={joinByCode} className="space-y-4">
+          <div>
+            <label htmlFor="join-code" className="vr-label">
+              Room link or id
+            </label>
+            <input
+              id="join-code"
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value)}
               placeholder="Paste room link or id"
-              className="w-56 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              className="input"
+              autoFocus
             />
-            <button className="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:border-slate-500">
+          </div>
+          {joinError && <p className="text-sm text-danger">{joinError}</p>}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setShowJoinLink(false)} className="btn btn-ghost">
+              Cancel
+            </button>
+            <button type="submit" disabled={!joinCode.trim()} className="btn btn-primary">
               Join
-            </button>
-          </form>
-        </div>
-
-        {showCreate && (
-          <form onSubmit={createRoom} className="mt-5 grid gap-3 rounded-xl border border-slate-800 bg-slate-900 p-5 sm:grid-cols-2">
-            <label className="sm:col-span-2 text-sm text-slate-300">
-              Room name
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={60}
-                required
-                placeholder="Friday Punjabi night"
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-indigo-500"
-              />
-            </label>
-            <label className="text-sm text-slate-300">
-              Genre (optional)
-              <input
-                value={genre}
-                onChange={(e) => setGenre(e.target.value)}
-                maxLength={30}
-                placeholder="Punjabi"
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-indigo-500"
-              />
-            </label>
-            <label className="text-sm text-slate-300">
-              Language (optional)
-              <input
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                maxLength={30}
-                placeholder="Hindi"
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-indigo-500"
-              />
-            </label>
-            <label className="flex items-center gap-2 text-sm text-slate-300 sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={isPublic}
-                onChange={(e) => setIsPublic(e.target.checked)}
-                className="h-4 w-4 accent-indigo-500"
-              />
-              Public room (anyone can find and join)
-            </label>
-            <button
-              disabled={creating}
-              className="rounded-lg bg-indigo-500 px-4 py-2 font-semibold text-white hover:bg-indigo-400 disabled:opacity-50 sm:col-span-2"
-            >
-              {creating ? 'Creating…' : 'Create and open room'}
-            </button>
-          </form>
-        )}
-
-        {error && <p className="mt-4 rounded-lg border border-rose-900 bg-rose-950/50 px-4 py-2 text-sm text-rose-300">{error}</p>}
-
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Public rooms
-            {rooms.length > 0 && (
-              <span className="ml-2 font-normal normal-case tracking-normal text-slate-600">
-                {visibleRooms.length} of {rooms.length}
-              </span>
-            )}
-          </h2>
-          {rooms.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search rooms or tags"
-                aria-label="Search rooms"
-                className="w-44 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 sm:w-52"
-              />
-              <select
-                value={activeTag}
-                onChange={(e) => setTag(e.target.value)}
-                aria-label="Filter rooms by tag"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
-              >
-                <option value="all">All tags</option>
-                {tags.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as typeof sort)}
-                aria-label="Sort rooms"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
-              >
-                <option value="listeners">Most listeners</option>
-                <option value="newest">Newest</option>
-                <option value="name">Name A–Z</option>
-              </select>
-            </div>
-          )}
-        </div>
-        {loading && <p className="mt-3 text-slate-500">Loading rooms…</p>}
-        {!loading && rooms.length === 0 && (
-          <div className="mt-3 rounded-xl border border-dashed border-slate-800 p-8 text-center text-slate-400">
-            <p>No public rooms yet.</p>
-            <p className="mt-1 text-sm">Be the first to open one and invite strangers in.</p>
-          </div>
-        )}
-        {!loading && rooms.length > 0 && visibleRooms.length === 0 && (
-          <div className="mt-3 rounded-xl border border-dashed border-slate-800 p-8 text-center text-slate-400">
-            <p>No rooms match those filters.</p>
-            <button
-              onClick={() => {
-                setSearch('');
-                setTag('all');
-              }}
-              className="mt-2 text-sm text-indigo-400 hover:underline"
-            >
-              Clear filters
+              <Icon name="arrowRight" size={16} />
             </button>
           </div>
-        )}
-
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleRooms.map((room) => (
-            <li key={room.id}>
-              <button
-                onClick={() => enterRoom(room.id)}
-                className="w-full rounded-xl border border-slate-800 bg-slate-900 p-4 text-left transition hover:border-indigo-500"
-              >
-                <p className="truncate font-semibold">{room.name}</p>
-                <p className="mt-1 text-sm text-slate-400">
-                  {[room.genre, room.language].filter(Boolean).join(' · ') || 'No tags'}
-                </p>
-                <p className="mt-3 text-xs text-slate-500">
-                  {room.listenerCount} {room.listenerCount === 1 ? 'listener' : 'listeners'} · max {room.maxMembers}
-                </p>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </main>
+        </form>
+      </Dialog>
+    </div>
   );
 }

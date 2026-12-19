@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { MusicSourceId } from '@viberooms/shared';
 import { apiGet } from '../lib/api';
 import { sourceLabel } from '../lib/sources';
+import Icon from './ui/Icon';
 
 export type SearchResult = {
   source: MusicSourceId;
@@ -134,19 +135,20 @@ export default function SongSearch({ onAdd, disabled }: Props) {
   }
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+    <section className="rounded-2xl border border-line bg-bg/50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Search songs
-        </label>
+        <span className="vr-panel-title">Search songs</span>
         {quota && (
-          <span className="text-[11px] text-slate-500" title="YouTube Data API search budget resets daily">
+          <span
+            className="rounded-full bg-surface-2 px-2.5 py-1 font-mono text-[0.64rem] text-faint"
+            title="YouTube Data API search budget resets daily"
+          >
             YouTube searches left today: {Math.max(0, quota.limit - quota.used)}/{quota.limit}
           </span>
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Search source">
+      <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Search source">
         {visibleTabs.map((entry) => (
           <button
             key={entry.id}
@@ -154,66 +156,77 @@ export default function SongSearch({ onAdd, disabled }: Props) {
             onClick={() => chooseTab(entry.id)}
             aria-pressed={tab === entry.id}
             disabled={disabled || busy}
-            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-50 ${
-              tab === entry.id
-                ? 'border-indigo-500 bg-indigo-500/20 text-indigo-200'
-                : 'border-slate-700 text-slate-300 hover:border-slate-500'
-            }`}
+            className={`chip chip--button ${tab === entry.id ? 'chip--active' : ''}`}
           >
             {entry.label}
           </button>
         ))}
       </div>
 
-      <form onSubmit={search} className="mt-2 flex gap-2">
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          disabled={disabled || busy}
-          placeholder="Punjabi, Arijit Singh, lo-fi…"
-          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:opacity-50"
-        />
+      <form onSubmit={search} className="mt-3 flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Icon
+            name="search"
+            size={15}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+          />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            disabled={disabled || busy}
+            placeholder="Punjabi, Arijit Singh, lo-fi…"
+            className="input py-2 pl-9 text-sm"
+          />
+        </div>
         <button
+          type="submit"
           disabled={disabled || busy || !query.trim()}
-          className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400 disabled:opacity-50"
+          className="btn btn-primary btn-sm shrink-0 !px-4"
         >
           {busy ? 'Searching…' : 'Search'}
         </button>
       </form>
 
-      {error && <p className="mt-2 text-xs text-rose-400">{error}</p>}
+      {error && <p className="mt-2.5 text-xs text-danger">{error}</p>}
       {fallbackNote && results.length > 0 && (
-        <p className="mt-2 text-xs text-slate-500">{fallbackNote}</p>
+        <p className="mt-2.5 text-xs text-faint">{fallbackNote}</p>
       )}
       {searched && results.length === 0 && !busy && !error && (
-        <p className="mt-3 text-sm text-slate-500">No playable results. Try another search or a direct link.</p>
+        <p className="mt-3 rounded-xl bg-surface-2/60 px-3 py-3 text-sm text-muted">
+          No playable results. Try another search or a direct link.
+        </p>
       )}
 
       {results.length > 0 && (
-        <ul className="mt-3 divide-y divide-slate-800/60">
+        <ul className="mt-3 max-h-[46vh] divide-y divide-line/60 overflow-y-auto pr-0.5">
           {results.map((result) => {
             const key = `${result.source}:${result.id}`;
             return (
               <li key={key} className="flex items-center gap-3 py-2">
-                {result.thumbnailUrl && (
+                {result.thumbnailUrl ? (
                   <img
                     src={result.thumbnailUrl}
                     alt=""
                     loading="lazy"
-                    className="h-10 w-16 rounded object-cover"
+                    referrerPolicy="no-referrer"
+                    className="h-10 w-16 shrink-0 rounded-lg object-cover"
                   />
+                ) : (
+                  <span className="grid h-10 w-16 shrink-0 place-items-center rounded-lg bg-surface-2 text-faint">
+                    <Icon name="music" size={16} />
+                  </span>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{result.title}</p>
-                  <p className="truncate text-xs text-slate-500">
-                    {result.artist} · {formatDuration(result.durationMs)} ·{' '}
-                    {sourceLabel(result.source)}
+                  <p className="truncate text-sm font-medium text-ink">{result.title}</p>
+                  <p className="truncate text-[0.72rem] text-faint">
+                    {result.artist} · {formatDuration(result.durationMs)} · {sourceLabel(result.source)}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => void add(result)}
                   disabled={disabled || adding !== null}
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:border-indigo-500 disabled:opacity-50"
+                  className="btn btn-secondary btn-xs shrink-0"
                 >
                   {adding === key ? 'Adding…' : 'Add'}
                 </button>

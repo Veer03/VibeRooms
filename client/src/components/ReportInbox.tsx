@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Report } from '@viberooms/shared';
+import Icon from './ui/Icon';
 
 type Props = {
   reports: Report[];
@@ -17,39 +18,44 @@ export default function ReportInbox({ reports, onDismiss }: Props) {
   const [expanded, setExpanded] = useState(true);
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900">
+    <section className="overflow-hidden rounded-2xl border border-line bg-bg/50">
       <button
+        type="button"
         onClick={() => setExpanded((value) => !value)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between border-b border-slate-800 px-4 py-3 text-left"
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-2/50"
       >
-        <span className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+        <span className="vr-panel-title inline-flex items-center gap-1.5">
+          <Icon name="flag" size={13} className="text-[var(--warn)]" />
           Reports ({reports.length})
         </span>
-        <span className="text-xs text-slate-500">{expanded ? 'Hide' : 'Show'}</span>
+        <span className="text-xs text-faint">{expanded ? 'Hide' : 'Show'}</span>
       </button>
       {expanded && (
-        <>
+        <div className="border-t border-line">
           {reports.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-slate-500">No open reports.</p>
+            <p className="px-4 py-4 text-sm text-muted">No open reports.</p>
           ) : (
-            <ul className="max-h-72 divide-y divide-slate-800/60 overflow-y-auto">
+            <ul className="max-h-72 divide-y divide-line/60 overflow-y-auto">
               {reports.map((report) => (
-                <li key={report.id} className="px-4 py-2.5 text-sm">
-                  <div className="flex items-start justify-between gap-2">
+                <li key={report.id} className="px-4 py-3 text-sm">
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-slate-200">
-                        <span className="font-semibold text-amber-300">{report.reporterNickname}</span>{' '}
+                      <p className="truncate text-ink">
+                        <span className="font-semibold text-[var(--warn)]">
+                          {report.reporterNickname}
+                        </span>{' '}
                         reported a {report.targetType}
                       </p>
-                      <p className="mt-0.5 break-words text-xs text-slate-400">{report.reason}</p>
-                      <p className="mt-1 text-[11px] text-slate-600">
+                      <p className="mt-0.5 break-words text-xs text-muted">{report.reason}</p>
+                      <p className="mt-1 font-mono text-[0.64rem] text-faint">
                         {timeLabel(report.createdAt)} · id {report.targetId.slice(0, 10)}
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => onDismiss(report.id)}
-                      className="shrink-0 rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-emerald-500"
+                      className="btn btn-secondary btn-xs shrink-0"
                     >
                       Dismiss
                     </button>
@@ -58,7 +64,7 @@ export default function ReportInbox({ reports, onDismiss }: Props) {
               ))}
             </ul>
           )}
-        </>
+        </div>
       )}
     </section>
   );

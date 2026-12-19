@@ -1,6 +1,7 @@
 import type { QueueItem, Song } from '@viberooms/shared';
 import { libraryKey } from '../lib/library';
 import { sourceLabel } from '../lib/sources';
+import Icon from './ui/Icon';
 
 function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
@@ -17,6 +18,7 @@ type Props = {
   onVote: (queueItemId: string, value: 1 | -1) => void;
   onRemove: (queueItemId: string) => void;
   onToggleFavorite?: (song: Song) => void;
+  onAdd?: () => void;
 };
 
 export default function QueuePanel({
@@ -27,73 +29,96 @@ export default function QueuePanel({
   onVote,
   onRemove,
   onToggleFavorite,
+  onAdd,
 }: Props) {
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900">
-      <h2 className="border-b border-slate-800 px-4 py-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
-        Up next ({queue.length})
-      </h2>
+    <section className="card flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
+        <h2 className="vr-panel-title">Up next ({queue.length})</h2>
+        {onAdd ? (
+          <button type="button" onClick={onAdd} className="btn btn-secondary btn-xs">
+            <Icon name="plus" size={12} />
+            Add song
+          </button>
+        ) : null}
+      </div>
+
       {queue.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-slate-500">Queue is empty. Add a song.</p>
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center">
+          <p className="text-sm text-muted">Queue is empty. Add a song.</p>
+          {onAdd && (
+            <button type="button" onClick={onAdd} className="btn btn-ghost btn-xs">
+              Browse suggestions
+            </button>
+          )}
+        </div>
       ) : (
-        <ul className="divide-y divide-slate-800/60">
+        <ul className="min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
           {queue.map((item, index) => {
             const canRemove = isHost || item.addedBy === currentUserId;
+            const favorite = favoriteKeys?.has(libraryKey(item.song.artist, item.song.title)) ?? false;
             return (
-              <li key={item.id} className="flex items-center gap-3 px-4 py-2.5">
-                <span className="w-4 text-right text-xs text-slate-600">{index + 1}</span>
+              <li key={item.id} className="group flex items-center gap-2 px-3 py-2 sm:gap-3">
+                <span className="w-4 shrink-0 text-right font-mono text-[0.68rem] text-faint">
+                  {index + 1}
+                </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{item.song.title}</p>
-                  <p className="truncate text-xs text-slate-500">
+                  <p className="truncate text-sm font-medium text-ink">{item.song.title}</p>
+                  <p className="truncate text-[0.7rem] text-faint">
                     {item.song.artist} · {sourceLabel(item.source.source)} · {item.addedByNickname}
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-0.5">
                   <button
+                    type="button"
                     onClick={() => onVote(item.id, 1)}
                     aria-label="Upvote"
-                    className="rounded px-1.5 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-emerald-400"
+                    className="grid h-7 w-6 place-items-center rounded-md text-faint transition-colors hover:bg-live-soft hover:text-live"
                   >
-                    ▲
+                    <Icon name="arrowUp" size={14} />
                   </button>
                   <span
-                    className={`w-6 text-center text-xs font-semibold ${
-                      item.score > 0 ? 'text-emerald-400' : item.score < 0 ? 'text-rose-400' : 'text-slate-500'
+                    className={`w-6 text-center text-xs font-bold tabular-nums ${
+                      item.score > 0 ? 'text-live' : item.score < 0 ? 'text-danger' : 'text-faint'
                     }`}
                   >
                     {item.score}
                   </span>
                   <button
+                    type="button"
                     onClick={() => onVote(item.id, -1)}
                     aria-label="Downvote"
-                    className="rounded px-1.5 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-rose-400"
+                    className="grid h-7 w-6 place-items-center rounded-md text-faint transition-colors hover:bg-danger-soft hover:text-danger"
                   >
-                    ▼
+                    <Icon name="arrowDown" size={14} />
                   </button>
                 </div>
-                <span className="text-xs text-slate-600">{formatDuration(item.source.durationMs)}</span>
+                <span className="hidden shrink-0 font-mono text-[0.68rem] text-faint sm:inline">
+                  {formatDuration(item.source.durationMs)}
+                </span>
                 {onToggleFavorite && (
                   <button
+                    type="button"
                     onClick={() => onToggleFavorite(item.song)}
-                    aria-pressed={favoriteKeys?.has(libraryKey(item.song.artist, item.song.title)) ?? false}
+                    aria-pressed={favorite}
                     aria-label={`Toggle favorite for ${item.song.title}`}
                     title="Save to favorites"
-                    className={`rounded px-1 text-sm leading-none ${
-                      favoriteKeys?.has(libraryKey(item.song.artist, item.song.title))
-                        ? 'text-amber-400'
-                        : 'text-slate-600 hover:text-amber-300'
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors ${
+                      favorite ? 'text-[var(--favorite)]' : 'text-faint hover:text-[var(--favorite)]'
                     }`}
                   >
-                    {favoriteKeys?.has(libraryKey(item.song.artist, item.song.title)) ? '★' : '☆'}
+                    <Icon name="star" size={14} filled={favorite} />
                   </button>
                 )}
                 {canRemove && (
                   <button
+                    type="button"
                     onClick={() => onRemove(item.id)}
                     aria-label="Remove from queue"
-                    className="rounded px-1 text-xs text-slate-600 hover:text-rose-400"
+                    title="Remove from queue"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-faint transition-colors hover:bg-danger-soft hover:text-danger"
                   >
-                    ✕
+                    <Icon name="x" size={14} />
                   </button>
                 )}
               </li>

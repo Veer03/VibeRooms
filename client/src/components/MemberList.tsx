@@ -1,4 +1,5 @@
 import type { RoomMember, RoomRole } from '@viberooms/shared';
+import { avatarColor, initialsFor } from '../lib/visual';
 
 type Props = {
   members: RoomMember[];
@@ -9,6 +10,9 @@ type Props = {
   onSetRole?: (userId: string, role: 'mod' | 'member') => void;
   onTransferHost?: (userId: string) => void;
 };
+
+const ACTION =
+  'rounded-full border border-line bg-bg/60 px-2 py-0.5 text-[0.65rem] font-semibold leading-tight text-muted transition-colors hover:border-line-strong hover:text-ink disabled:opacity-40';
 
 export default function MemberList({
   members,
@@ -23,11 +27,9 @@ export default function MemberList({
   const viewerIsMod = viewerIsHost || viewerRole === 'mod';
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900">
-      <h2 className="border-b border-slate-800 px-4 py-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
-        Listeners ({members.length})
-      </h2>
-      <ul className="divide-y divide-slate-800/60">
+    <section className="flex min-h-0 flex-1 flex-col">
+      <h2 className="vr-panel-title border-b border-line px-3.5 py-2.5">Listeners ({members.length})</h2>
+      <ul className="min-h-0 flex-1 divide-y divide-line/60 overflow-y-auto">
         {members.map((member) => {
           const isSelf = member.userId === currentUserId;
           const isHost = member.role === 'host';
@@ -35,47 +37,63 @@ export default function MemberList({
             viewerIsMod && !isSelf && !isHost && (viewerIsHost || member.role === 'member');
           const canBan = viewerIsHost && !isSelf && !isHost;
           const canSetRole = viewerIsHost && !isSelf && !isHost;
+          const avatar = avatarColor(member.nickname);
           return (
-            <li key={member.userId} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-sm">
-              <span className="min-w-0 flex-1 truncate">
+            <li key={member.userId} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3.5 py-2.5 text-sm">
+              <span
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[0.62rem] font-bold"
+                style={{ background: avatar.background, color: avatar.color }}
+                aria-hidden="true"
+              >
+                {initialsFor(member.nickname)}
+              </span>
+              <span className="min-w-0 flex-1 truncate font-medium text-ink">
                 {member.nickname}
-                {isSelf ? <span className="ml-1 text-xs text-slate-500">(you)</span> : null}
+                {isSelf ? <span className="ml-1 text-xs font-normal text-faint">(you)</span> : null}
               </span>
               {member.role !== 'member' && (
-                <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
+                <span
+                  className={`badge ${
+                    member.role === 'host' ? 'badge-accent' : 'badge-neutral'
+                  } !text-[0.62rem] uppercase`}
+                >
                   {member.role}
                 </span>
               )}
               {canSetRole && (
                 <span className="flex flex-wrap gap-1">
                   <button
+                    type="button"
                     onClick={() => onSetRole?.(member.userId, member.role === 'mod' ? 'member' : 'mod')}
-                    className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-indigo-300 hover:border-indigo-500"
+                    className={ACTION}
                   >
                     {member.role === 'mod' ? 'Unmod' : 'Mod'}
                   </button>
                   <button
+                    type="button"
                     onClick={() => onTransferHost?.(member.userId)}
-                    className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-amber-300 hover:border-amber-500"
+                    className={`${ACTION} hover:border-accent hover:text-accent`}
                   >
                     Host
                   </button>
                 </span>
               )}
               {(canKick || canBan) && (
-                <span className="flex gap-1">
+                <span className="flex flex-wrap gap-1">
                   {canKick && (
                     <button
+                      type="button"
                       onClick={() => onKick?.(member.userId)}
-                      className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-amber-500"
+                      className={`${ACTION} hover:border-[var(--warn)] hover:text-[var(--warn)]`}
                     >
                       Kick
                     </button>
                   )}
                   {canBan && (
                     <button
+                      type="button"
                       onClick={() => onBan?.(member.userId)}
-                      className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-rose-300 hover:border-rose-500"
+                      className={`${ACTION} hover:border-danger hover:text-danger`}
                     >
                       Ban
                     </button>

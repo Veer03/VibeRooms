@@ -23,6 +23,13 @@ export type RoomSettings = {
   skipThreshold: number;
 };
 
+export type NowPlayingSummary = {
+  title: string;
+  artist: string;
+  source: MusicSourceId;
+  thumbnailUrl: string | null;
+};
+
 export type PublicRoom = {
   id: string;
   name: string;
@@ -33,6 +40,8 @@ export type PublicRoom = {
   maxMembers: number;
   createdAt: string;
   listenerCount: number;
+  /** Lightweight "what's playing" info so discovery cards can show artwork. */
+  nowPlaying?: NowPlayingSummary | null;
 };
 
 export type ChatMessage = {

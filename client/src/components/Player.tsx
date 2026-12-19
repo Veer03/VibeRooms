@@ -26,7 +26,7 @@ export default function Player({ playback, clockOffsetMs, onBroken, onLocalContr
   const source = playback.source;
   if (!source) {
     return (
-      <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950 text-sm text-slate-500">
+      <div className="flex h-full w-full items-center justify-center rounded-[1.1rem] border border-dashed border-line bg-surface-2 text-sm text-muted">
         No song playing yet
       </div>
     );
@@ -45,7 +45,7 @@ export default function Player({ playback, clockOffsetMs, onBroken, onLocalContr
 
   if (!source.streamUrl) {
     return (
-      <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-rose-900 bg-slate-950 px-4 text-center text-sm text-rose-300">
+      <div className="flex h-full w-full items-center justify-center rounded-[1.1rem] border border-dashed border-danger/40 bg-danger-soft px-4 text-center text-sm text-danger">
         This {source.source} track is missing its stream link. Skip it or add another song.
       </div>
     );
@@ -214,114 +214,123 @@ function YouTubePlayer({ playback, clockOffsetMs, onBroken, onLocalControlBlocke
   const isTheater = mode === 'theater';
   const artworkUrl = playback.source?.thumbnailUrl;
 
-  return (
+  // The iframe wrapper keeps the same React position in every mode so the
+  // mounted YouTube player is never hidden, remounted, or covered by overlays.
+  const frame = (
     <div
       className={
         isTheater
-          ? 'fixed inset-0 z-50 flex flex-col gap-3 overflow-y-auto bg-slate-950/98 p-4 text-slate-100 backdrop-blur-sm sm:gap-4 sm:p-6'
-          : 'space-y-2'
+          ? 'aspect-video min-h-[210px] w-full max-w-[min(100%,calc((100dvh-8rem)*16/9))] overflow-hidden rounded-2xl border border-line-strong bg-black shadow-2xl'
+          : isMusic
+            ? 'relative h-full min-h-[210px] w-full shrink-0 overflow-hidden bg-black sm:min-w-[220px] sm:w-[48%] sm:max-w-[440px]'
+            : 'relative h-full min-h-[210px] w-full overflow-hidden bg-black'
       }
     >
-      <div className={isTheater ? 'flex items-center justify-between gap-4' : 'hidden'}>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold sm:text-base">{playback.song?.title}</p>
-          <p className="truncate text-xs text-slate-400">
-            {playback.song?.artist} · YouTube
-          </p>
-        </div>
-        <button
-          onClick={() => setMode(lastNonTheaterModeRef.current)}
-          className="shrink-0 rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:border-indigo-400 hover:bg-slate-800"
-        >
-          Exit theater
-        </button>
-      </div>
+      <div ref={mountRef} className="h-full w-full" />
+    </div>
+  );
 
-      <div
-        className={
-          isTheater
-            ? 'flex min-h-0 flex-1 items-center justify-center'
-            : isMusic
-              ? 'relative flex w-full flex-col items-center gap-5 overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 p-4 sm:flex-row sm:gap-6 sm:p-6'
-              : 'space-y-2'
-        }
-      >
-        <div className={isMusic ? 'absolute inset-0 z-0' : 'hidden'} aria-hidden="true">
-          <MusicBackdrop />
-        </div>
-
-        <div
-          className={
-            isMusic
-              ? 'relative z-10 flex min-w-0 flex-1 flex-col items-center gap-3 text-center sm:items-start sm:text-left'
-              : 'hidden'
-          }
-        >
-          <div className="vr-art relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-500/40 via-fuchsia-500/30 to-cyan-400/30 shadow-xl sm:h-24 sm:w-24">
-            {artworkUrl ? (
-              <img src={artworkUrl} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <span className="flex h-full w-full items-center justify-center text-3xl text-indigo-200">
-                ♪
-              </span>
-            )}
-          </div>
-          <div className="min-w-0 max-w-full">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
-              YouTube · music mode
+  if (isTheater) {
+    return (
+      <div className="fixed inset-0 z-[60] flex flex-col gap-3 overflow-y-auto bg-bg/97 p-4 text-ink backdrop-blur-sm sm:gap-4 sm:p-6">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="truncate font-display text-lg font-semibold sm:text-xl">
+              {playback.song?.title}
             </p>
-            <p className="mt-1 truncate text-xl font-bold sm:text-2xl">{playback.song?.title}</p>
-            <p className="truncate text-sm text-slate-400">{playback.song?.artist}</p>
+            <p className="truncate text-xs text-muted">{playback.song?.artist} · YouTube</p>
           </div>
-          <EqualizerBars playing={playback.status === 'playing'} />
+          <button type="button" onClick={() => setMode(lastNonTheaterModeRef.current)} className="btn btn-secondary btn-sm shrink-0">
+            Exit theater
+          </button>
         </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center">{frame}</div>
+        {loadError && <p className="text-xs text-danger">{loadError}</p>}
+        {blocked && (
+          <button
+            type="button"
+            onClick={() => {
+              playerRef.current?.playVideo();
+              setBlocked(false);
+            }}
+            className="btn btn-primary btn-sm self-start"
+          >
+            Tap to play
+          </button>
+        )}
+      </div>
+    );
+  }
 
-        {/* The iframe lives in a single stable wrapper so switching views never hides or remounts it. */}
-        <div
-          className={
-            isTheater
-              ? 'aspect-video w-full max-w-[min(100%,calc((100dvh-8rem)*16/9))] overflow-hidden rounded-2xl border border-slate-700 bg-black shadow-2xl'
-              : isMusic
-                ? 'relative z-10 aspect-video min-h-[210px] w-full max-w-[400px] shrink-0 overflow-hidden rounded-xl border border-slate-700 bg-black shadow-2xl'
-                : 'aspect-video min-h-[210px] w-full overflow-hidden rounded-xl border border-slate-800 bg-black'
-          }
-        >
-          <div ref={mountRef} className="h-full w-full" />
-        </div>
+  return (
+    <div className="flex h-full w-full flex-col gap-1.5">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-[1.1rem] bg-[#0c0e0b]">
+        {isMusic && (
+          <>
+            <div className="absolute inset-0 z-0" aria-hidden="true">
+              <MusicBackdrop />
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(80%_100%_at_10%_10%,var(--accent-soft),transparent_60%)]"
+            />
+            <div className="relative z-10 hidden min-w-0 flex-1 flex-col justify-between gap-2 p-4 sm:flex sm:p-5">
+              <div className="min-w-0">
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[0.6rem] font-bold uppercase tracking-[0.14em] text-[#f4f0e3]/80">
+                  <EqualizerBars playing={playback.status === 'playing'} className="h-2.5 gap-0.5" />
+                  YouTube · music mode
+                </p>
+                <p className="mt-3 line-clamp-2 font-display text-[clamp(1.25rem,2.4vw,1.9rem)] font-semibold leading-[1.08] tracking-tight text-[#f4f0e3]">
+                  {playback.song?.title}
+                </p>
+                <p className="mt-1 truncate text-sm text-[#f4f0e3]/65">{playback.song?.artist}</p>
+              </div>
+              <div className="hidden min-w-0 items-end gap-3 lg:flex">
+                <div className="vr-art h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/5 shadow-lg">
+                  {artworkUrl ? (
+                    <img src={artworkUrl} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center text-2xl text-[#f4f0e3]/70">♪</span>
+                  )}
+                </div>
+                <p className="pb-1 text-[0.68rem] leading-snug text-[#f4f0e3]/45">
+                  The video stays here with its own controls — pause it from the room controls so
+                  everyone stays together.
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+        {frame}
       </div>
 
-      <div className={isTheater ? 'hidden' : 'flex flex-wrap items-center gap-2'}>
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-          View
-        </span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-[0.64rem] font-bold uppercase tracking-[0.14em] text-faint">View</span>
         {MODES.map((entry) => (
           <button
             key={entry.id}
+            type="button"
             onClick={() => chooseMode(entry.id)}
             aria-pressed={mode === entry.id}
-            className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
-              mode === entry.id
-                ? 'border-indigo-500 bg-indigo-500/20 text-indigo-200'
-                : 'border-slate-700 text-slate-300 hover:border-slate-500'
-            }`}
+            className={`chip chip--button !py-1 ${mode === entry.id ? 'chip--active' : ''}`}
           >
             {entry.label}
           </button>
         ))}
+        {loadError && <span className="text-xs text-danger">{loadError}</span>}
+        {blocked && (
+          <button
+            type="button"
+            onClick={() => {
+              playerRef.current?.playVideo();
+              setBlocked(false);
+            }}
+            className="btn btn-primary btn-xs ml-auto"
+          >
+            Tap to play
+          </button>
+        )}
       </div>
-
-      {loadError && <p className="text-xs text-rose-400">{loadError}</p>}
-      {blocked && (
-        <button
-          onClick={() => {
-            playerRef.current?.playVideo();
-            setBlocked(false);
-          }}
-          className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400"
-        >
-          Tap to play
-        </button>
-      )}
     </div>
   );
 }
@@ -436,7 +445,7 @@ function AudioPlayer({ playback, clockOffsetMs, onBroken }: PlayerProps) {
   if (!playback.source) return null;
 
   return (
-    <div className="space-y-2">
+    <div className="relative h-full w-full">
       <MusicVisualizer
         title={playback.song?.title}
         artist={playback.song?.artist}
@@ -445,17 +454,22 @@ function AudioPlayer({ playback, clockOffsetMs, onBroken }: PlayerProps) {
         playing={playback.status === 'playing'}
       />
       <audio ref={audioRef} src={streamUrl ?? undefined} preload="auto" onError={handleError} className="hidden" />
-      {loadError && <p className="text-xs text-rose-400">{loadError}</p>}
-      {blocked && (
-        <button
-          onClick={() => {
-            const audio = audioRef.current;
-            if (audio) void play(audio);
-          }}
-          className="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400"
-        >
-          Tap to play audio
-        </button>
+      {(loadError || blocked) && (
+        <div className="absolute inset-x-3 bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
+          {loadError && <span className="text-danger">{loadError}</span>}
+          {blocked && (
+            <button
+              type="button"
+              onClick={() => {
+                const audio = audioRef.current;
+                if (audio) void play(audio);
+              }}
+              className="btn btn-primary btn-xs"
+            >
+              Tap to play audio
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

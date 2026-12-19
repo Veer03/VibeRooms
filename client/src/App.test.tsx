@@ -44,6 +44,35 @@ describe('apiUrl', () => {
   });
 });
 
+describe('App landing page', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    mockFetch();
+  });
+
+  it('renders the landing story and live rooms, then enters through the nickname sheet', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/same song/i);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Join Punjabi Night/ })).toBeInTheDocument());
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Start a room/i })[0]!);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const input = screen.getByLabelText('Your nickname');
+    fireEvent.change(input, { target: { value: 'Aman' } });
+    fireEvent.click(screen.getByRole('button', { name: /Step inside/i }));
+
+    // After saving the nickname we land in the lobby with the create sheet open.
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('Open a room'));
+    expect(screen.getAllByRole('heading')[0]).toHaveTextContent('VibeRooms');
+    const stored = JSON.parse(localStorage.getItem('viberooms.guest') ?? '{}');
+    expect(stored.nickname).toBe('Aman');
+  });
+});
+
 describe('App lobby', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -52,7 +81,7 @@ describe('App lobby', () => {
 
   it('renders the lobby and lists public rooms', async () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/rooms']}>
         <App />
       </MemoryRouter>,
     );
@@ -67,7 +96,7 @@ describe('App lobby', () => {
       vi.fn(async () => ({ ok: true, json: async () => ({ rooms: [] }) })),
     );
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/rooms']}>
         <App />
       </MemoryRouter>,
     );
@@ -107,7 +136,7 @@ describe('App lobby', () => {
       })),
     );
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/rooms']}>
         <App />
       </MemoryRouter>,
     );
@@ -122,5 +151,11 @@ describe('App lobby', () => {
     fireEvent.change(screen.getByLabelText('Search rooms'), { target: { value: 'lo-fi' } });
     await waitFor(() => expect(screen.queryByText('Punjabi Night')).not.toBeInTheDocument());
     expect(screen.getByText('Lo-fi Lounge')).toBeInTheDocument();
+
+    // Tag pills filter by genre/language.
+    fireEvent.change(screen.getByLabelText('Search rooms'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Punjabi' }));
+    await waitFor(() => expect(screen.queryByText('Lo-fi Lounge')).not.toBeInTheDocument());
+    expect(screen.getByText('Punjabi Night')).toBeInTheDocument();
   });
 });

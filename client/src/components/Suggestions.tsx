@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from '../lib/api';
+import Icon from './ui/Icon';
 
 type Suggestion = {
   artist: string;
@@ -56,33 +57,35 @@ export default function Suggestions({ roomId, activeKey, artists, onAdd, disable
   if (items.length === 0) return null;
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+    <section className="rounded-2xl border border-line bg-bg/50 p-4">
+      <h2 className="vr-panel-title inline-flex items-center gap-1.5">
+        <Icon name="sparkles" size={13} className="text-accent" />
         Suggested for this room
       </h2>
-      <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+      <ul className="mt-3 grid max-h-[46vh] gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
         {items.map((item) => (
           <li
             key={item.query}
-            className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2"
+            className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2.5"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{item.title}</p>
-              <p className="truncate text-xs text-slate-500">
+              <p className="truncate text-sm font-medium text-ink">{item.title}</p>
+              <p className="truncate text-[0.72rem] text-faint">
                 {item.artist} · {item.genre}
               </p>
             </div>
             <button
+              type="button"
               onClick={() => void add(item)}
               disabled={disabled || adding !== null}
-              className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs hover:border-indigo-500 disabled:opacity-50"
+              className="btn btn-secondary btn-xs shrink-0"
             >
               {adding === item.query ? '…' : 'Add'}
             </button>
           </li>
         ))}
       </ul>
-      {error && <p className="mt-2 text-xs text-rose-400">{error}</p>}
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
     </section>
   );
 }

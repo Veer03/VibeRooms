@@ -1,0 +1,273 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import type { PlaybackState } from '@viberooms/shared';
+import { sourceLabel } from '../lib/sources';
+import Icon from './ui/Icon';
+import EqBars from './ui/EqBars';
+import Player from './Player';
+
+type Props = {
+  playback: PlaybackState;
+  clockOffsetMs: number;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
+  canControlPlayback: boolean;
+  skipState: { votes: number; needed: number };
+  onSkipVote: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onReaction: (emoji: string) => void;
+  onBroken: (songId: string, code: number) => void;
+  onLocalControlBlocked: () => void;
+  onAddSong: () => void;
+  reactionLayer?: ReactNode;
+};
+
+const REACTIONS = ['🔥', '❤️', '😂', '🎉', '👏'];
+
+function formatTime(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+export default function StageCard({
+  playback,
+  clockOffsetMs,
+  isFavorite,
+  onToggleFavorite,
+  canControlPlayback,
+  skipState,
+  onSkipVote,
+  onPause,
+  onResume,
+  onReaction,
+  onBroken,
+  onLocalControlBlocked,
+  onAddSong,
+  reactionLayer,
+}: Props) {
+  const hasSong = Boolean(playback.song);
+  const idle = playback.status === 'idle' || !hasSong;
+  const paused = playback.status === 'paused';
+  const statusLabel = paused ? 'Paused' : 'Now playing';
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (idle || paused) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [idle, paused, playback.startedAtServerMs]);
+
+  const durationMs = playback.source?.durationMs ?? 0;
+  const positionMs = paused
+    ? playback.pausedPositionMs ?? 0
+    : playback.startedAtServerMs != null
+      ? Math.max(0, now + clockOffsetMs - playback.startedAtServerMs)
+      : 0;
+  const progress = durationMs > 0 ? Math.min(1, Math.max(0, positionMs / durationMs)) : 0;
+
+  return (
+    <section className="card relative flex min-h-0 flex-col overflow-hidden p-3 sm:p-4 lg:flex-1">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          {hasSong ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  {paused ? (
+                    <span className="grid h-3.5 w-3.5 place-items-center text-faint" aria-hidden="true">
+                      <Icon name="pause" size={11} />
+                    </span>
+                  ) : (
+                    <EqBars playing className="text-live" />
+                  )}
+                  <span
+                    className={`text-[0.66rem] font-bold uppercase tracking-[0.14em] ${
+                      paused ? 'text-faint' : 'text-live'
+                    }`}
+                  >
+                    {statusLabel}
+                  </span>
+                </span>
+                {playback.source && (
+                  <span className="badge badge-neutral">{sourceLabel(playback.source.source)}</span>
+                )}
+                {playback.addedByNickname && (
+                  <span className="hidden truncate text-[0.7rem] text-faint sm:inline">
+                    added by {playback.addedByNickname}
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1.5 truncate font-display text-[clamp(1.2rem,2vw,1.65rem)] font-semibold leading-tight tracking-tight">
+                {playback.song?.title}
+              </h2>
+              <p className="mt-0.5 truncate text-sm text-muted">{playback.song?.artist}</p>
+            </>
+          ) : (
+            <>
+              <p className="vr-eyebrow">The stage is warm</p>
+              <h2 className="mt-1.5 font-display text-[clamp(1.35rem,2.2vw,1.8rem)] font-semibold leading-tight tracking-tight">
+                Start the room
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Add the first song or video and everyone hears it together, in sync.
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {hasSong && onToggleFavorite && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-pressed={isFavorite}
+              aria-label={
+                isFavorite ? 'Remove current song from favorites' : 'Save current song to favorites'
+              }
+              title={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
+              className={`btn btn-ghost btn-icon rounded-full ${
+                isFavorite ? '!text-[var(--favorite)]' : ''
+              }`}
+            >
+              <Icon name="star" size={19} filled={isFavorite} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Stage */}
+      <div className="stage-viewport mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[1.1rem] max-lg:h-[212px] max-lg:flex-none">
+        {idle ? (
+          <div className="flex h-full min-h-[13rem] w-full flex-col items-center justify-center gap-4 rounded-[1.1rem] border border-dashed border-line-strong/60 bg-surface-2/60 px-5 py-8 text-center">
+            <div className="relative" aria-hidden="true">
+              <div className="grid h-16 w-16 place-items-center rounded-2xl bg-accent-soft text-accent shadow-inner">
+                <Icon name="disc" size={30} />
+              </div>
+              <span className="live-dot absolute -right-1 -top-1" />
+            </div>
+            <div>
+              <p className="font-display text-xl font-semibold tracking-tight">
+                Nothing playing yet
+              </p>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
+                Search for a song, paste a link, or pick a suggestion. Whatever you add starts
+                playing for the room right away.
+              </p>
+            </div>
+            <button type="button" onClick={onAddSong} className="btn btn-primary">
+              <Icon name="plus" size={16} />
+              Add a song
+            </button>
+          </div>
+        ) : (
+          <div className="stage-frame max-lg:!w-full max-lg:!max-h-none max-lg:min-h-[212px]">
+            <Player
+              playback={playback}
+              clockOffsetMs={clockOffsetMs}
+              onBroken={onBroken}
+              onLocalControlBlocked={onLocalControlBlocked}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Progress + controls */}
+      {!idle && (
+        <div className="mt-2.5 flex items-center gap-3">
+          <span className="w-9 shrink-0 text-right font-mono text-[0.66rem] text-faint">
+            {formatTime(positionMs)}
+          </span>
+          <div
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2"
+            role="progressbar"
+            aria-label="Playback progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+          >
+            <div
+              className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
+              style={{ width: `${progress * 100}%` }}
+            />
+          </div>
+          <span className="w-9 shrink-0 font-mono text-[0.66rem] text-faint">
+            {durationMs > 0 ? formatTime(durationMs) : '--:--'}
+          </span>
+        </div>
+      )}
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        {hasSong ? (
+          <>
+            {canControlPlayback && (
+              <>
+                {playingNow(playback) ? (
+                  <button
+                    type="button"
+                    onClick={onPause}
+                    aria-label="Pause"
+                    title="Pause for everyone"
+                    className="btn btn-primary btn-icon !h-10 !w-10"
+                  >
+                    <Icon name="pause" size={17} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onResume}
+                    disabled={paused === false}
+                    aria-label="Resume"
+                    title="Resume for everyone"
+                    className="btn btn-primary btn-icon !h-10 !w-10"
+                  >
+                    <Icon name="play" size={17} className="translate-x-[1px]" />
+                  </button>
+                )}
+              </>
+            )}
+            <button type="button" onClick={onSkipVote} className="btn btn-secondary btn-sm">
+              Skip ({skipState.votes}/{skipState.needed})
+            </button>
+            <button type="button" onClick={onAddSong} className="btn btn-secondary btn-sm">
+              <Icon name="plus" size={14} />
+              Add a song
+            </button>
+          </>
+        ) : null}
+
+        <div className="ml-auto flex items-center gap-0.5">
+          {REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => onReaction(emoji)}
+              aria-label={`React ${emoji}`}
+              className="grid h-8 w-8 place-items-center rounded-full text-[1.05rem] transition-transform duration-150 hover:scale-125 hover:bg-surface-2 active:scale-95"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Floating reactions — kept to the strip below the stage so they never
+          cover the embedded player or its native controls. */}
+      {reactionLayer && (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-20 overflow-hidden sm:h-24"
+          aria-live="polite"
+        >
+          {reactionLayer}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function playingNow(playback: PlaybackState): boolean {
+  return playback.status === 'playing';
+}

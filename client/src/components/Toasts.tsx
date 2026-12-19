@@ -1,3 +1,5 @@
+import Icon from './ui/Icon';
+
 export type Toast = {
   id: number;
   kind: 'info' | 'error';
@@ -15,25 +17,34 @@ export default function Toasts({ toasts, onDismiss }: Props) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-4 left-1/2 z-50 flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-4 sm:translate-x-0"
+      className="pointer-events-none fixed bottom-[calc(4.3rem+env(safe-area-inset-bottom))] left-1/2 z-[65] flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col gap-2 lg:bottom-5 lg:left-auto lg:right-5 lg:translate-x-0"
     >
       {toasts.map((toast) => (
         <div
           key={toast.id}
           role={toast.kind === 'error' ? 'alert' : 'status'}
-          className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur ${
+          className={`pointer-events-auto flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-[var(--shadow)] backdrop-blur ${
             toast.kind === 'error'
-              ? 'border-rose-900 bg-rose-950/90 text-rose-100'
-              : 'border-slate-700 bg-slate-900/95 text-slate-100'
+              ? 'border-danger/40 bg-danger-soft text-danger'
+              : 'border-line bg-surface/95 text-ink'
           }`}
         >
-          <p className="min-w-0 flex-1">{toast.text}</p>
+          <span
+            className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${
+              toast.kind === 'error' ? 'bg-danger/15 text-danger' : 'bg-accent-soft text-accent'
+            }`}
+            aria-hidden="true"
+          >
+            <Icon name={toast.kind === 'error' ? 'x' : 'sparkles'} size={12} strokeWidth={2.2} />
+          </span>
+          <p className="min-w-0 flex-1 leading-snug">{toast.text}</p>
           <button
+            type="button"
             onClick={() => onDismiss(toast.id)}
             aria-label="Dismiss notification"
-            className="shrink-0 rounded px-1 text-slate-400 hover:text-white"
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-ink"
           >
-            ✕
+            <Icon name="x" size={13} />
           </button>
         </div>
       ))}

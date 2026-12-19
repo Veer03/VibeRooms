@@ -3,7 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VibeRooms</title>
+    <title>VibeRooms — listen &amp; watch together</title>
+    <meta
+      name="description"
+      content="VibeRooms is a shared room for music and watch parties. Hop in with friends or strangers, queue songs and videos, chat, react, and hear every beat at the same moment."
+    />
+    <meta name="theme-color" content="#121410" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <meta property="og:title" content="VibeRooms — listen & watch together" />
+    <meta
+      property="og:description"
+      content="A shared room for music and watch parties. Queue songs or videos, chat, react, and press play together."
+    />
+    <meta property="og:type" content="website" />
+    <script>
+      // Apply the saved (or system) theme before first paint to avoid a flash.
+      (function () {
+        try {
+          var t = localStorage.getItem('vr-theme');
+          if (t !== 'light' && t !== 'dark') {
+            t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          }
+          document.documentElement.dataset.theme = t;
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

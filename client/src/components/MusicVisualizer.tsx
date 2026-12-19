@@ -1,5 +1,7 @@
+import type { CSSProperties } from 'react';
 import type { MusicSourceId } from '@viberooms/shared';
 import { audioSourceLabel } from '../lib/sources';
+import { hueFor, initialsFor } from '../lib/visual';
 
 type Props = {
   title?: string | null;
@@ -11,35 +13,30 @@ type Props = {
 
 const BAR_HEIGHTS = [0.5, 0.8, 0.35, 0.95, 0.6, 0.42, 0.85, 0.55, 0.72, 0.4, 0.9, 0.65];
 
-/** Animated aurora background used by audio stages and the YouTube music view. */
+/** A quiet film-grain layer used behind the shared listening stage. */
 export function MusicBackdrop() {
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      <div className="vr-aurora absolute -left-1/4 -top-1/3 h-[70%] w-[60%] rounded-full bg-fuchsia-600/30 blur-3xl" />
-      <div className="vr-aurora-2 absolute -right-1/4 top-0 h-[80%] w-[65%] rounded-full bg-indigo-500/30 blur-3xl" />
-      <div
-        className="vr-aurora absolute -bottom-1/2 left-1/4 h-[80%] w-[55%] rounded-full bg-cyan-500/20 blur-3xl"
-        style={{ animationDelay: '-6s' }}
-      />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,transparent_0%,rgba(2,6,23,0.55)_75%)]" />
-    </div>
+    <div className="vr-grain pointer-events-none absolute inset-0" aria-hidden="true" />
   );
 }
 
 export function EqualizerBars({ playing, className = '' }: { playing: boolean; className?: string }) {
   return (
-    <div className={`flex h-10 items-end gap-1 sm:gap-1.5 ${className}`} aria-hidden="true">
+    <div className={`flex h-9 items-end gap-1 sm:gap-1.5 ${className}`} aria-hidden="true">
       {BAR_HEIGHTS.map((height, index) => (
         <span
           key={index}
-          className="vr-eq-bar w-1.5 rounded-full bg-gradient-to-t from-indigo-500 via-fuchsia-400 to-cyan-300 sm:w-2"
-          style={{
-            height: `${Math.round(height * 100)}%`,
-            animationDelay: `${(index % 6) * 0.12}s`,
-            animationDuration: `${0.8 + (index % 4) * 0.17}s`,
-            animationPlayState: playing ? 'running' : 'paused',
-            opacity: playing ? 1 : 0.45,
-          }}
+          className="w-1.5 rounded-full bg-accent sm:w-2"
+          style={
+            {
+              height: `${Math.round(height * 100)}%`,
+              animation: `vr-eq ${0.8 + (index % 4) * 0.17}s ease-in-out ${(index % 6) * 0.12}s infinite`,
+              animationPlayState: playing ? 'running' : 'paused',
+              transform: playing ? undefined : 'scaleY(0.4)',
+              transformOrigin: 'bottom',
+              opacity: playing ? 1 : 0.5,
+            } as CSSProperties
+          }
         />
       ))}
     </div>
@@ -53,26 +50,90 @@ export default function MusicVisualizer({
   source,
   playing,
 }: Props) {
+  const hue = hueFor(`${artist ?? ''} ${title ?? ''}`);
+  const artVars = {
+    '--art-hue': hue,
+    '--disc-label': `hsl(${hue} 58% 48%)`,
+  } as CSSProperties;
+
   return (
-    <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 p-5 sm:p-7">
+    <div
+      className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[1.1rem] p-4 sm:p-6"
+      style={{
+        background:
+          'radial-gradient(90% 110% at 18% 10%, hsl(var(--art-hue, 24) 48% 30% / .85), transparent 62%), linear-gradient(140deg, #1a1d17, #0c0e0b 72%)',
+      }}
+    >
       <MusicBackdrop />
-      <div className="relative z-10 flex w-full max-w-2xl flex-col items-center gap-4 text-center sm:gap-5">
-        <div className="vr-art relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-500/40 via-fuchsia-500/30 to-cyan-400/30 shadow-2xl sm:h-32 sm:w-32">
-          {artworkUrl ? (
-            <img src={artworkUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center text-4xl text-indigo-200">
-              ♪
-            </span>
-          )}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-70"
+        style={{
+          background:
+            'radial-gradient(70% 90% at 88% 95%, var(--accent-soft), transparent 62%)',
+        }}
+      />
+
+      <div className="relative z-10 flex w-full max-w-3xl flex-col items-center gap-4 text-center sm:flex-row sm:gap-7 sm:text-left">
+        {/* Sleeve + spinning vinyl */}
+        <div className="relative aspect-square w-[38%] max-w-[10rem] shrink-0 sm:w-[42%] sm:max-w-[13.5rem]" style={artVars}>
+          <div
+            aria-hidden="true"
+            className="absolute right-0 top-1/2 aspect-square w-[82%] -translate-y-1/2 translate-x-[14%] rounded-full shadow-2xl"
+            style={{
+              backgroundImage:
+                'conic-gradient(from 20deg, transparent 0deg 50deg, rgba(255,255,255,.12) 75deg, transparent 110deg), repeating-radial-gradient(circle, #141311 0 2px, #22201c 2px 4px)',
+              animation: 'vr-spin 7s linear infinite',
+              animationPlayState: playing ? 'running' : 'paused',
+            }}
+          >
+            <span
+              className="absolute inset-[30%] rounded-full"
+              style={{ background: 'var(--disc-label)' }}
+            />
+            <span className="absolute inset-[46.5%] rounded-full bg-[#141311]" />
+          </div>
+          <div className="relative z-10 h-full w-full overflow-hidden rounded-2xl border border-white/10 shadow-2xl">
+            {artworkUrl ? (
+              <img src={artworkUrl} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+            ) : (
+              <div
+                className="flex h-full w-full flex-col justify-between p-3 text-left text-[#f7f1e3]"
+                style={{
+                  background:
+                    'linear-gradient(145deg, hsl(var(--art-hue) 44% 30%), hsl(calc(var(--art-hue) + 40) 40% 14%))',
+                }}
+              >
+                <span className="text-[0.58rem] font-bold uppercase tracking-[0.16em] opacity-80">
+                  VibeRooms
+                </span>
+                <span className="font-display text-4xl font-semibold leading-none opacity-90">
+                  {initialsFor(title || artist || 'V', 1)}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="min-w-0 max-w-full">
-          <p className="truncate text-lg font-bold sm:text-2xl">{title || 'Untitled'}</p>
-          <p className="mt-1 truncate text-sm text-slate-400">
+
+        <div className="min-w-0 flex-1">
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-[0.14em] text-[#f4f0e3]/80 backdrop-blur">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ background: playing ? 'var(--live)' : '#f4f0e3', opacity: playing ? 1 : 0.5 }}
+              aria-hidden="true"
+            />
+            {playing ? 'Playing' : 'Paused'}
+          </p>
+          <p className="mt-2.5 line-clamp-2 font-display text-[clamp(1.3rem,2.6vw,2rem)] font-semibold leading-[1.08] tracking-tight text-[#f4f0e3]">
+            {title || 'Untitled'}
+          </p>
+          <p className="mt-1.5 truncate text-sm text-[#f4f0e3]/65">
             {artist || 'Unknown artist'} · {audioSourceLabel(source)}
           </p>
+          <div className="mt-4 flex justify-center sm:justify-start">
+            <EqualizerBars playing={playing} />
+          </div>
         </div>
-        <EqualizerBars playing={playing} />
       </div>
     </div>
   );

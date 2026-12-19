@@ -11,21 +11,16 @@ import type {
   RoomState,
   SkipVoteState,
 } from '@viberooms/shared';
-import AddSongLink from '../components/AddSongLink';
-import BanList from '../components/BanList';
+import AddSongDialog from '../components/AddSongDialog';
 import ChatPanel from '../components/ChatPanel';
+import HostToolsSheet from '../components/HostToolsSheet';
 import MemberList from '../components/MemberList';
-import MyLibrary from '../components/MyLibrary';
-import NowPlayingCard from '../components/NowPlayingCard';
-import PlaybackControls from '../components/PlaybackControls';
-import Player from '../components/Player';
 import QueuePanel from '../components/QueuePanel';
-import ReportInbox from '../components/ReportInbox';
-import RoomHeader from '../components/RoomHeader';
-import SettingsPanel from '../components/SettingsPanel';
-import SongSearch from '../components/SongSearch';
-import Suggestions from '../components/Suggestions';
+import StageCard from '../components/StageCard';
 import Toasts, { type Toast } from '../components/Toasts';
+import Brand from '../components/ui/Brand';
+import Icon from '../components/ui/Icon';
+import ThemeLamp from '../components/ui/ThemeLamp';
 import { getGuest } from '../lib/guest';
 import {
   libraryArtists,
@@ -36,11 +31,16 @@ import {
 } from '../lib/library';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
+import { useMediaQuery } from '../lib/useMediaQuery';
+
+type RightTab = 'chat' | 'people';
+type MobileTab = 'queue' | 'chat' | 'people';
 
 export default function RoomPage() {
   const { roomId = '' } = useParams();
   const navigate = useNavigate();
   const guest = useRef(getGuest()).current;
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [state, setState] = useState<RoomState | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -53,6 +53,10 @@ export default function RoomPage() {
   const [copied, setCopied] = useState(false);
   const [reports, setReports] = useState<Report[]>([]);
   const [bans, setBans] = useState<BannedUser[]>([]);
+  const [rightTab, setRightTab] = useState<RightTab>('chat');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('chat');
+  const [addOpen, setAddOpen] = useState(false);
+  const [hostOpen, setHostOpen] = useState(false);
   const toastId = useRef(0);
   const library = useLibrary();
   const favoriteKeys = new Set(library.favorites.map((song) => song.key));
@@ -167,7 +171,7 @@ export default function RoomPage() {
           : 'You were removed from this room.';
       setFatalError(message);
       notify('error', message);
-      window.setTimeout(() => navigate('/'), 1_500);
+      window.setTimeout(() => navigate('/rooms'), 1_500);
     }
     function onChatMessage(message: RoomState['messages'][number]) {
       setState((prev) => {
@@ -274,6 +278,14 @@ export default function RoomPage() {
       window.removeEventListener('online', onWake);
     };
   }, [roomId]);
+
+  // Close host tools if the viewer is no longer a host/mod.
+  const me = state?.members.find((member) => member.userId === guest.id);
+  const isHost = me?.role === 'host';
+  const isMod = isHost || me?.role === 'mod';
+  useEffect(() => {
+    if (!isMod) setHostOpen(false);
+  }, [isMod]);
 
   function sendMessage(body: string) {
     getSocket().emit('chat:send', { roomId, body }, (result) => {
@@ -408,145 +420,307 @@ export default function RoomPage() {
 
   if (!state) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-100">
-        <p className="max-w-md px-6 text-center text-slate-400">
-          {fatalError ?? 'Joining room…'}
-        </p>
-        <Link to="/" className="text-sm text-indigo-400 hover:underline">
-          Back to lobby
-        </Link>
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-bg px-6 text-ink">
+        <Brand to="/" />
+        <div className="card flex max-w-md flex-col items-center gap-3 px-6 py-7 text-center">
+          {fatalError ? (
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-danger-soft text-danger">
+              <Icon name="door" size={20} />
+            </span>
+          ) : (
+            <span className="eq h-4 text-accent" aria-hidden="true">
+              <span /><span /><span /><span />
+            </span>
+          )}
+          <p className="text-sm leading-relaxed text-muted">{fatalError ?? 'Joining room…'}</p>
+          <Link to="/rooms" className="btn btn-secondary btn-sm">
+            Back to lobby
+          </Link>
+        </div>
       </main>
     );
   }
 
-  const me = state.members.find((member) => member.userId === guest.id);
-  const isHost = me?.role === 'host';
-  const isMod = isHost || me?.role === 'mod';
+  const activeKey = `${state.playback.song?.id ?? ''}:${state.queue.map((i) => i.id).join(',')}`;
+  const reactionLayer = reactions.map((reaction, index) => (
+    <span
+      key={`${reaction.at}-${reaction.userId}`}
+      className="reaction-bubble absolute"
+      style={{ left: `${26 + (index % 3) * 12}%`, bottom: `${(index % 2) * 18}%` }}
+    >
+      <span className="rounded-full">
+        {reaction.emoji} <span className="text-xs font-medium opacity-75">{reaction.nickname}</span>
+      </span>
+    </span>
+  ));
+
+  const stage = (
+    <StageCard
+      playback={state.playback}
+      clockOffsetMs={clockOffsetMs}
+      isFavorite={
+        state.playback.song
+          ? favoriteKeys.has(libraryKey(state.playback.song.artist, state.playback.song.title))
+          : false
+      }
+      onToggleFavorite={
+        state.playback.song ? () => toggleFavorite(state.playback.song!) : undefined
+      }
+      canControlPlayback={isMod}
+      skipState={skipState}
+      onSkipVote={skipVote}
+      onPause={pause}
+      onResume={resume}
+      onReaction={react}
+      onBroken={reportBroken}
+      onLocalControlBlocked={() =>
+        notify(
+          'info',
+          isMod
+            ? 'Use the room Pause button to pause for everyone'
+            : 'Only hosts/mods can pause the room',
+        )
+      }
+      onAddSong={() => setAddOpen(true)}
+      reactionLayer={reactionLayer}
+    />
+  );
+
+  const queuePanel = (withAdd: boolean) => (
+    <QueuePanel
+      queue={state.queue}
+      currentUserId={guest.id}
+      isHost={isMod}
+      favoriteKeys={favoriteKeys}
+      onVote={vote}
+      onRemove={removeSong}
+      onToggleFavorite={(song) => toggleFavorite(song)}
+      onAdd={withAdd ? () => setAddOpen(true) : undefined}
+    />
+  );
+
+  const chatPanel = (
+    <ChatPanel
+      messages={state.messages}
+      onSend={sendMessage}
+      onReport={reportMessage}
+      onDelete={isMod ? deleteMessage : undefined}
+      disabled={!joined}
+      error={chatError}
+    />
+  );
+
+  const memberList = (
+    <MemberList
+      members={state.members}
+      currentUserId={guest.id}
+      viewerRole={me?.role}
+      onKick={kick}
+      onBan={ban}
+      onSetRole={setRole}
+      onTransferHost={transferHost}
+    />
+  );
+
+  const tags = [state.room.genre, state.room.language].filter(Boolean) as string[];
 
   return (
-    <main className="min-h-screen bg-slate-950 px-3 py-4 text-slate-100 sm:px-6 sm:py-6">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <RoomHeader room={state.room} joined={joined} />
-        {!connected && (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-lg border border-amber-900 bg-amber-950/40 px-4 py-2 text-sm text-amber-300"
-          >
-            <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" aria-hidden="true" />
-            Reconnecting… playback and chat will resume automatically.
+    <main className="relative flex h-dvh flex-col overflow-hidden bg-bg text-ink">
+      {/* Top bar */}
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-bg/90 px-2.5 sm:gap-3 sm:px-4">
+        <Brand to="/" compact />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate font-display text-[1.05rem] font-semibold leading-tight tracking-tight">
+              {state.room.name}
+            </h1>
+            {tags.map((tag) => (
+              <span key={tag} className="chip hidden !py-0.5 md:inline-flex">
+                {tag}
+              </span>
+            ))}
           </div>
-        )}
-        {fatalError && (
-          <p className="rounded-lg border border-rose-900 bg-rose-950/40 px-4 py-2 text-sm text-rose-300">
-            {fatalError}
+          <p className="flex items-center gap-1.5 text-[0.7rem] leading-tight text-faint">
+            {joined ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="live-dot !h-1.5 !w-1.5" aria-hidden="true" />
+                <span>Connected</span>
+              </span>
+            ) : (
+              <span>Connecting…</span>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>
+              {state.members.length} {state.members.length === 1 ? 'listener' : 'listeners'}
+            </span>
           </p>
-        )}
-
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="space-y-4">
-            <NowPlayingCard
-              playback={state.playback}
-              isFavorite={
-                state.playback.song
-                  ? favoriteKeys.has(
-                      libraryKey(state.playback.song.artist, state.playback.song.title),
-                    )
-                  : false
-              }
-              onToggleFavorite={
-                state.playback.song ? () => toggleFavorite(state.playback.song!) : undefined
-              }
-            />
-            <Player
-              playback={state.playback}
-              clockOffsetMs={clockOffsetMs}
-              onBroken={reportBroken}
-              onLocalControlBlocked={() =>
-                notify(
-                  'info',
-                  isMod
-                    ? 'Use the room Pause button to pause for everyone'
-                    : 'Only hosts/mods can pause the room',
-                )
-              }
-            />
-            <PlaybackControls
-              playback={state.playback}
-              skipState={skipState}
-              canControlPlayback={isMod}
-              onSkipVote={skipVote}
-              onPause={pause}
-              onResume={resume}
-              onReaction={react}
-            />
-            <Suggestions
-              roomId={roomId}
-              activeKey={`${state.playback.song?.id ?? ''}:${state.queue.map((i) => i.id).join(',')}`}
-              artists={tasteArtists}
-              onAdd={addQuery}
-              disabled={!joined}
-            />
-            <SongSearch onAdd={addSong} disabled={!joined} />
-            <AddSongLink onAdd={addSong} disabled={!joined} />
-            <QueuePanel
-              queue={state.queue}
-              currentUserId={guest.id}
-              isHost={isMod}
-              favoriteKeys={favoriteKeys}
-              onVote={vote}
-              onRemove={removeSong}
-              onToggleFavorite={(song) => toggleFavorite(song)}
-            />
-          </div>
-
-          <div className="space-y-4">
-            <div className="relative flex h-[360px] sm:h-[420px]">
-              <ChatPanel
-                messages={state.messages}
-                onSend={sendMessage}
-                onReport={reportMessage}
-                onDelete={isMod ? deleteMessage : undefined}
-                disabled={!joined}
-                error={chatError}
-              />
-              <div className="pointer-events-none absolute bottom-16 right-3 flex flex-col items-end gap-1">
-                {reactions.map((reaction) => (
-                  <span
-                    key={`${reaction.at}-${reaction.userId}`}
-                    className="rounded-full bg-slate-800/90 px-2 py-1 text-sm text-slate-100 shadow"
-                  >
-                    {reaction.emoji} <span className="text-xs text-slate-400">{reaction.nickname}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-            <MemberList
-              members={state.members}
-              currentUserId={guest.id}
-              viewerRole={me?.role}
-              onKick={kick}
-              onBan={ban}
-              onSetRole={setRole}
-              onTransferHost={transferHost}
-            />
-            {isMod && <ReportInbox reports={reports} onDismiss={dismissReport} />}
-            {isHost && <BanList bans={bans} onUnban={unban} />}
-            <MyLibrary onAdd={addQuery} disabled={!joined} />
-            {isHost && <SettingsPanel settings={state.settings} onUpdate={updateSettings} />}
-            <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-400">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Invite</h2>
-              <p className="mt-2 text-xs text-slate-500">Share this room link with friends.</p>
-              <button
-                onClick={() => void copyLink()}
-                aria-label={copied ? 'Room link copied' : 'Copy room link'}
-                className="mt-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-xs hover:border-slate-500"
-              >
-                {copied ? 'Copied!' : 'Copy room link'}
-              </button>
-            </section>
-          </div>
         </div>
-      </div>
+
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+          <button
+            type="button"
+            onClick={() => void copyLink()}
+            aria-label={copied ? 'Room link copied' : 'Copy room link'}
+            title="Copy room link"
+            className="btn btn-secondary btn-sm !px-2.5 sm:!px-3"
+          >
+            <Icon name={copied ? 'check' : 'copy'} size={15} />
+            <span className="hidden md:inline">{copied ? 'Copied!' : 'Copy room link'}</span>
+          </button>
+          {isMod && (
+            <button
+              type="button"
+              onClick={() => setHostOpen(true)}
+              aria-label="Host tools"
+              title="Host tools"
+              className="btn btn-secondary btn-sm !px-2.5 sm:!px-3"
+            >
+              <Icon name="settings" size={15} />
+              <span className="hidden md:inline">Host tools</span>
+            </button>
+          )}
+          <ThemeLamp />
+          <Link to="/rooms" aria-label="Leave room" title="Leave room" className="btn btn-ghost btn-sm !px-2.5">
+            <Icon name="door" size={15} />
+            <span className="hidden sm:inline">Leave</span>
+          </Link>
+        </div>
+      </header>
+
+      {!connected && (
+        <div
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-[4.25rem] z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--warn)]/40 bg-surface px-4 py-1.5 text-xs font-medium text-[var(--warn)] shadow-[var(--shadow)]"
+        >
+          <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--warn)]" aria-hidden="true" />
+          Reconnecting… playback and chat will resume automatically.
+        </div>
+      )}
+      {fatalError && (
+        <p
+          role="alert"
+          className="absolute left-1/2 top-[4.25rem] z-40 -translate-x-1/2 rounded-full border border-danger/40 bg-danger-soft px-4 py-1.5 text-xs font-medium text-danger shadow-[var(--shadow)]"
+        >
+          {fatalError}
+        </p>
+      )}
+
+      {isDesktop ? (
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_380px]">
+          {/* Stage + queue tray */}
+          <div className="flex min-h-0 flex-col gap-3">
+            {stage}
+            <div className="h-[10rem] shrink-0">{queuePanel(true)}</div>
+          </div>
+
+          {/* Chat / People rail */}
+          <aside className="flex min-h-0 flex-col overflow-hidden rounded-[1.15rem] border border-line bg-surface">
+            <div className="flex shrink-0 items-center gap-1 border-b border-line p-1.5" role="tablist" aria-label="Room panel">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === 'chat'}
+                onClick={() => setRightTab('chat')}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8rem] font-semibold transition-colors ${
+                  rightTab === 'chat'
+                    ? 'bg-accent text-[var(--on-accent)]'
+                    : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <Icon name="send" size={14} />
+                Chat
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === 'people'}
+                onClick={() => setRightTab('people')}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8rem] font-semibold transition-colors ${
+                  rightTab === 'people'
+                    ? 'bg-accent text-[var(--on-accent)]'
+                    : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <Icon name="users" size={14} />
+                People ({state.members.length})
+              </button>
+            </div>
+            {rightTab === 'chat' ? chatPanel : memberList}
+          </aside>
+        </div>
+      ) : (
+        <>
+          <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+            {stage}
+            <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+              {mobileTab === 'queue' && queuePanel(true)}
+              {mobileTab === 'chat' && chatPanel}
+              {mobileTab === 'people' && memberList}
+            </div>
+          </div>
+          <nav
+            aria-label="Room panels"
+            className="grid h-[3.6rem] shrink-0 grid-cols-3 border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)]"
+          >
+            {(
+              [
+                { id: 'queue', label: 'Queue', icon: 'music', badge: state.queue.length },
+                { id: 'chat', label: 'Chat', icon: 'send', badge: null },
+                { id: 'people', label: 'People', icon: 'users', badge: state.members.length },
+              ] as const
+            ).map((tab) => {
+              const active = mobileTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setMobileTab(tab.id)}
+                  aria-pressed={active}
+                  className={`flex flex-col items-center justify-center gap-0.5 text-[0.66rem] font-semibold transition-colors ${
+                    active ? 'text-accent' : 'text-faint hover:text-ink'
+                  }`}
+                >
+                  <span className="relative">
+                    <Icon name={tab.icon} size={19} />
+                    {tab.badge !== null && tab.badge > 0 && (
+                      <span className="absolute -right-2.5 -top-1.5 min-w-[1rem] rounded-full bg-accent px-1 text-center text-[0.56rem] font-bold leading-4 text-[var(--on-accent)]">
+                        {tab.badge}
+                      </span>
+                    )}
+                  </span>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+        </>
+      )}
+
+      <AddSongDialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        roomId={roomId}
+        activeKey={activeKey}
+        artists={tasteArtists}
+        onAddLink={addSong}
+        onAddQuery={addQuery}
+        disabled={!joined}
+      />
+
+      {isMod && (
+        <HostToolsSheet
+          open={hostOpen}
+          onClose={() => setHostOpen(false)}
+          isHost={isHost}
+          settings={state.settings}
+          onUpdateSettings={updateSettings}
+          reports={reports}
+          onDismissReport={dismissReport}
+          bans={bans}
+          onUnban={unban}
+        />
+      )}
+
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </main>
   );

@@ -726,6 +726,14 @@ export class RoomEngine {
   }
 
   toPublicRoom(): PublicRoom {
+    const current = this.playback.song && this.playback.source
+      ? {
+          title: this.playback.song.title,
+          artist: this.playback.song.artist,
+          source: this.playback.source.source,
+          thumbnailUrl: this.playback.source.thumbnailUrl ?? null,
+        }
+      : null;
     return {
       id: this.config.id,
       name: this.config.name,
@@ -736,6 +744,7 @@ export class RoomEngine {
       maxMembers: this.config.maxMembers,
       createdAt: new Date(this.config.createdAt).toISOString(),
       listenerCount: this.members.size,
+      nowPlaying: current,
     };
   }
 
