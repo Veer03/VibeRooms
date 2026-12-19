@@ -11,9 +11,33 @@ describe('RoomRegistry', () => {
     expect(room.name).toBe('Punjabi Night');
     expect(room.slug).toMatch(/^punjabi-night-[a-f0-9]{6}$/);
     expect(room.isPublic).toBe(true);
+    expect(room.kind).toBe('mix');
     // Fresh empty rooms stay discoverable for a short grace period.
     expect(registry.listPublic()).toHaveLength(1);
     expect(registry.count()).toBe(1);
+  });
+
+  it('keeps the chosen room kind for listen, watch, and mix rooms', () => {
+    const registry = new RoomRegistry();
+    expect(registry.create({ name: 'Radio', kind: 'listen' }).kind).toBe('listen');
+    expect(registry.create({ name: 'Movie Night', kind: 'watch' }).kind).toBe('watch');
+    expect(registry.create({ name: 'Anything' }).kind).toBe('mix');
+    expect(registry.listPublic().map((room) => room.kind).sort()).toEqual([
+      'listen',
+      'mix',
+      'watch',
+    ]);
+  });
+
+  it('restores the room kind from a saved snapshot', async () => {
+    const store = new MemoryRoomStore();
+    const registry = new RoomRegistry(store);
+    const room = registry.create({ name: 'Saved Watch Party', kind: 'watch' });
+    await registry.flush();
+
+    const restarted = new RoomRegistry(store);
+    expect(await restarted.load()).toBe(1);
+    expect(restarted.get(room.id)?.toPublicRoom().kind).toBe('watch');
   });
 
   it('hides private rooms from the public list and random picker', () => {

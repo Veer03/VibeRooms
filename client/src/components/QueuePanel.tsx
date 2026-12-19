@@ -38,14 +38,14 @@ export default function QueuePanel({
         {onAdd ? (
           <button type="button" onClick={onAdd} className="btn btn-secondary btn-xs">
             <Icon name="plus" size={12} />
-            Add song
+            Add to queue
           </button>
         ) : null}
       </div>
 
       {queue.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center">
-          <p className="text-sm text-muted">Queue is empty. Add a song.</p>
+          <p className="text-sm text-muted">Queue is empty. Add a song or video.</p>
           {onAdd && (
             <button type="button" onClick={onAdd} className="btn btn-ghost btn-xs">
               Browse suggestions

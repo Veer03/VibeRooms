@@ -30,8 +30,8 @@ type RoomsResponse = { rooms: PublicRoom[] };
 const CHAPTERS = [
   {
     kicker: '01 — Put something on',
-    title: 'It starts with one song.',
-    body: "Paste a YouTube link or search across YouTube, Audius and Jamendo. Drop it in the room and everyone hears it together — no '3, 2, 1, play' in the group chat.",
+    title: 'It starts with one pick.',
+    body: "Paste a YouTube link or search across YouTube, Audius and Jamendo. Drop a song or video in the room and everyone experiences it together — no '3, 2, 1, play' in the group chat.",
     aside: 'Songs & videos from YouTube, Audius, and Jamendo',
   },
   {
@@ -42,14 +42,14 @@ const CHAPTERS = [
   },
   {
     kicker: '03 — Watch together, not alone',
-    title: 'A living room for videos too.',
+    title: 'Tonight can be movie night.',
     body: 'Bring a music video, a concert film, a trailer, or a full watch party. The stage resizes for music, video, or theater mode — while the chat, reactions and queue stay right beside it.',
     aside: 'Music · video · theater mode',
   },
   {
     kicker: '04 — The room is the people',
     title: 'Friends, couples, or friendly strangers.',
-    body: 'Open a public room and let the world wander in, or send a private link to the group chat. Vote on what plays next, react in real time, and keep the songs you love in your library.',
+    body: 'Open a public room and let the world wander in, or send a private link to the group chat. Vote on what plays next, react in real time, and keep the songs and videos you love in your library.',
     aside: 'Chat · reactions · up next queue · your library',
   },
 ];
@@ -84,7 +84,7 @@ const USE_CASES = [
 const STEPS = [
   {
     title: 'Open a room',
-    body: 'Give it a name, a genre, a language. Public for anyone to find, or private for just your people.',
+    body: 'Give it a name and pick a vibe — listening, watch party, or both. Public for anyone to find, or private for just your people.',
   },
   {
     title: 'Add what you love',
@@ -219,7 +219,7 @@ export default function LandingPage() {
               >
                 A room where the
                 <span className="relative mx-2 inline-block italic text-accent">
-                  same song
+                  same moment
                   <svg
                     viewBox="0 0 220 14"
                     fill="none"
@@ -239,8 +239,8 @@ export default function LandingPage() {
                 className="mt-6 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted"
               >
                 VibeRooms is a shared living room for music and watch parties. Step in with
-                friends or friendly strangers, queue songs and videos, chat, react — and hear
-                every beat at the same moment.
+                friends or friendly strangers, queue songs and videos, chat, react — and share
+                every beat and scene at the same moment.
               </motion.p>
               <motion.div
                 initial={reduced ? false : { opacity: 0, y: 16 }}
@@ -309,7 +309,7 @@ export default function LandingPage() {
                     </span>
                     <span>
                       <span className="font-semibold">Bela</span>{' '}
-                      <span className="text-muted">queued a song</span>
+                      <span className="text-muted">queued a pick</span>
                     </span>
                   </div>
                 </motion.div>
@@ -324,7 +324,7 @@ export default function LandingPage() {
                     style={{ animationDelay: '-2.8s' }}
                   >
                     <span className="live-dot" aria-hidden="true" />
-                    <span className="font-semibold">6 listening</span>
+                    <span className="font-semibold">6 here</span>
                     <span className="text-muted">right now</span>
                   </div>
                 </motion.div>
@@ -467,8 +467,8 @@ export default function LandingPage() {
                     It&apos;s quiet in here… for now.
                   </h3>
                   <p className="relative max-w-md text-sm text-muted">
-                    No public rooms are open yet. Be the first: start a room, add the first song,
-                    and let people wander in.
+                    No public rooms are open yet. Be the first: start a room, add the first song or
+                    video, and let people wander in.
                   </p>
                   <Link to="/rooms?create=1" className="btn btn-primary relative mt-1">
                     <Icon name="plus" size={16} />
@@ -585,7 +585,7 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 border-t border-line px-4 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {new Date().getFullYear()} VibeRooms. Built for listening together.</p>
+          <p>© {new Date().getFullYear()} VibeRooms. Built for watching and listening together.</p>
           <p>Music &amp; video stay on their original sources.</p>
         </div>
       </footer>

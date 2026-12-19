@@ -8,6 +8,7 @@ import type {
   QueueItem,
   Report,
   ReportTarget,
+  RoomKind,
   RoomMember,
   RoomSettings,
   RoomState,
@@ -33,6 +34,8 @@ export type RoomConfig = {
   id: string;
   name: string;
   slug: string | null;
+  /** What the room is for. Optional so snapshots saved before room kinds still load. */
+  kind?: RoomKind;
   genre: string | null;
   language: string | null;
   isPublic: boolean;
@@ -41,6 +44,9 @@ export type RoomConfig = {
   hostId: string | null;
   settings?: Partial<RoomSettings>;
 };
+
+/** New rooms are for music and video alike. */
+export const DEFAULT_ROOM_KIND: RoomKind = 'mix';
 
 export type EngineResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -108,7 +114,7 @@ export class RoomEngine {
   private hostGraceUntil: number | null = null;
 
   constructor(config: RoomConfig, now = config.createdAt) {
-    this.config = config;
+    this.config = { ...config, kind: config.kind ?? DEFAULT_ROOM_KIND };
     this.settings = { ...DEFAULT_SETTINGS, ...config.settings };
     this.emptySince = now;
   }
@@ -738,6 +744,7 @@ export class RoomEngine {
       id: this.config.id,
       name: this.config.name,
       slug: this.config.slug,
+      kind: this.config.kind ?? DEFAULT_ROOM_KIND,
       genre: this.config.genre,
       language: this.config.language,
       isPublic: this.config.isPublic,

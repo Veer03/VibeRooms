@@ -1,3 +1,5 @@
+export type RoomKind = 'listen' | 'watch' | 'mix';
+
 export type MusicSourceId = 'youtube' | 'audius' | 'jamendo';
 
 export type Playable = {
@@ -34,6 +36,7 @@ export type PublicRoom = {
   id: string;
   name: string;
   slug: string | null;
+  kind: RoomKind;
   genre: string | null;
   language: string | null;
   isPublic: boolean;

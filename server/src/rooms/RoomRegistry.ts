@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { RoomEngine } from '../engine/RoomEngine.js';
-import type { PublicRoom } from '@viberooms/shared';
+import { DEFAULT_ROOM_KIND, RoomEngine } from '../engine/RoomEngine.js';
+import type { PublicRoom, RoomKind } from '@viberooms/shared';
 import { config } from '../config.js';
 import { createRoomStore, NoopRoomStore, type RoomStore } from '../db/roomStore.js';
 
 export type CreateRoomInput = {
   name: string;
+  kind?: RoomKind;
   genre?: string | null;
   language?: string | null;
   isPublic?: boolean;
@@ -43,6 +44,7 @@ export class RoomRegistry {
       id,
       name: input.name.trim().replace(/\s+/g, ' ').slice(0, 60),
       slug,
+      kind: input.kind ?? DEFAULT_ROOM_KIND,
       genre: input.genre?.trim() || null,
       language: input.language?.trim() || null,
       isPublic: input.isPublic ?? true,

@@ -35,6 +35,8 @@ const TRACKS: E2ETrack[] = [
   { id: 'e2e00000003', title: 'Neon Nights', artist: 'Synth Crew', durationMs: 160_000 },
   { id: 'e2e00000004', title: 'Pasted Track', artist: 'Link Artist', durationMs: 150_000 },
   { id: 'e2e00000008', title: 'NSFW After Dark', artist: 'Mature Act', durationMs: 140_000 },
+  // Stays a YouTube source so E2E can exercise video/theater mode with a fake iframe API.
+  { id: 'e2e00000009', title: 'Movie Night Trailer', artist: 'Test Studio', durationMs: 180_000 },
 ];
 
 function audioBuffer(seconds = 5, sampleRate = 8_000): Buffer {
@@ -95,6 +97,25 @@ function resolveLink(link: string): Promise<ResolvedSong> {
   const track = TRACKS.find((entry) => entry.id === id);
   if (!track) {
     return Promise.reject(new Error('E2E: that link is not in the fake catalog.'));
+  }
+  if (track.id === 'e2e00000009') {
+    return Promise.resolve({
+      song: {
+        id: track.id,
+        artist: track.artist,
+        title: track.title,
+        mbid: null,
+        language: null,
+        genres: [],
+        blocked: false,
+      },
+      source: {
+        source: 'youtube',
+        sourceId: track.id,
+        durationMs: track.durationMs,
+        embeddable: true,
+      },
+    });
   }
   return Promise.resolve(toResolved(track, source));
 }

@@ -27,12 +27,16 @@ type ProvidersResponse = {
   quota?: { used: number; limit: number; day: string };
 };
 
+type SourceTab = 'all' | MusicSourceId;
+
 type Props = {
   onAdd: (link: string) => Promise<{ ok: boolean; error?: string }>;
   disabled?: boolean;
+  /** Source tab selected when the panel opens (watch rooms start on YouTube). */
+  defaultSource?: SourceTab;
+  placeholder?: string;
+  heading?: string;
 };
-
-type SourceTab = 'all' | MusicSourceId;
 
 const TABS: { id: SourceTab; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -46,14 +50,20 @@ function formatDuration(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export default function SongSearch({ onAdd, disabled }: Props) {
+export default function SongSearch({
+  onAdd,
+  disabled,
+  defaultSource = 'all',
+  placeholder = 'Songs, videos, artists…',
+  heading = 'Search songs',
+}: Props) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
-  const [tab, setTab] = useState<SourceTab>('all');
+  const [tab, setTab] = useState<SourceTab>(defaultSource);
   const [providers, setProviders] = useState<Partial<Record<MusicSourceId, boolean>>>({
     youtube: true,
     audius: true,
@@ -137,7 +147,7 @@ export default function SongSearch({ onAdd, disabled }: Props) {
   return (
     <section className="rounded-2xl border border-line bg-bg/50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="vr-panel-title">Search songs</span>
+        <span className="vr-panel-title">{heading}</span>
         {quota && (
           <span
             className="rounded-full bg-surface-2 px-2.5 py-1 font-mono text-[0.64rem] text-faint"
@@ -174,7 +184,7 @@ export default function SongSearch({ onAdd, disabled }: Props) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             disabled={disabled || busy}
-            placeholder="Punjabi, Arijit Singh, lo-fi…"
+            placeholder={placeholder}
             className="input py-2 pl-9 text-sm"
           />
         </div>

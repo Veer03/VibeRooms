@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
 import { apiUrl } from './lib/api';
@@ -18,6 +18,7 @@ function mockFetch() {
                 id: 'room-1',
                 name: 'Punjabi Night',
                 slug: 'punjabi-night',
+                kind: 'mix',
                 genre: 'Punjabi',
                 language: 'Hindi',
                 isPublic: true,
@@ -56,7 +57,7 @@ describe('App landing page', () => {
         <App />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/same song/i);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/same moment/i);
     await waitFor(() => expect(screen.getByRole('button', { name: /Join Punjabi Night/ })).toBeInTheDocument());
 
     fireEvent.click(screen.getAllByRole('button', { name: /Start a room/i })[0]!);
@@ -87,7 +88,8 @@ describe('App lobby', () => {
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('VibeRooms');
     await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
-    expect(screen.getByText(/2 listeners/)).toBeInTheDocument();
+    expect(screen.getByText(/2 here/)).toBeInTheDocument();
+    expect(screen.getByText('Music + video', { selector: 'span' })).toBeInTheDocument();
   });
 
   it('shows the empty state when there are no rooms', async () => {
@@ -115,6 +117,7 @@ describe('App lobby', () => {
   it('filters and sorts the room list', async () => {
     const room = (overrides: Record<string, unknown>) => ({
       slug: null,
+      kind: 'listen',
       genre: null,
       language: null,
       isPublic: true,
@@ -130,7 +133,13 @@ describe('App lobby', () => {
         json: async () => ({
           rooms: [
             room({ id: 'r1', name: 'Punjabi Night', genre: 'Punjabi', listenerCount: 1 }),
-            room({ id: 'r2', name: 'Lo-fi Lounge', genre: 'Lo-fi', listenerCount: 9 }),
+            room({
+              id: 'r2',
+              name: 'Lo-fi Lounge',
+              kind: 'watch',
+              genre: 'Lo-fi',
+              listenerCount: 9,
+            }),
           ],
         }),
       })),
@@ -142,6 +151,9 @@ describe('App lobby', () => {
     );
 
     await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+    // Kind badges are shown on cards and in the search index.
+    expect(screen.getByText('Listening room')).toBeInTheDocument();
+    expect(screen.getByText('Watch party')).toBeInTheDocument();
     // Default sort puts the busiest room first.
     const names = screen.getAllByRole('button').map((button) => button.textContent ?? '');
     expect(names.findIndex((text) => text.includes('Lo-fi Lounge'))).toBeLessThan(
@@ -157,5 +169,81 @@ describe('App lobby', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Punjabi' }));
     await waitFor(() => expect(screen.queryByText('Lo-fi Lounge')).not.toBeInTheDocument());
     expect(screen.getByText('Punjabi Night')).toBeInTheDocument();
+
+    // Type chips filter by room kind.
+    fireEvent.click(screen.getByRole('button', { name: 'All tags' }));
+    const kindGroup = screen.getByRole('group', { name: 'Filter rooms by type' });
+    fireEvent.click(within(kindGroup).getByRole('button', { name: 'Watch' }));
+    await waitFor(() => expect(screen.queryByText('Punjabi Night')).not.toBeInTheDocument());
+    expect(screen.getByText('Lo-fi Lounge')).toBeInTheDocument();
+
+    // Clearing filters in the empty state resets kind, tag, and search.
+    fireEvent.click(within(kindGroup).getByRole('button', { name: 'Listening' }));
+    await waitFor(() => expect(screen.queryByText('Lo-fi Lounge')).not.toBeInTheDocument());
+    expect(screen.getByText('Punjabi Night')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Search rooms'), { target: { value: 'zzz' } });
+    await waitFor(() => expect(screen.getByText('No rooms match those filters.')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(screen.getByText('Lo-fi Lounge')).toBeInTheDocument());
+    expect(screen.getByText('Punjabi Night')).toBeInTheDocument();
+    expect(screen.getByLabelText('Search rooms')).toHaveValue('');
+    expect(within(kindGroup).getByRole('button', { name: 'All types' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('creates a watch room with the selected kind and listens for video mode', async () => {
+    const room = (overrides: Record<string, unknown>) => ({
+      slug: null,
+      kind: 'watch',
+      genre: null,
+      language: null,
+      isPublic: true,
+      maxMembers: 50,
+      createdAt: new Date().toISOString(),
+      listenerCount: 1,
+      ...overrides,
+    });
+    const fetchMock = vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        // Fail after the payload is captured so the test stays in the lobby.
+        return { ok: false, status: 500, json: async () => ({ error: 'nope' }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          rooms: [room({ id: 'r1', name: 'Punjabi Night', kind: 'listen' })],
+        }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create a room' }));
+    const dialog = screen.getByRole('dialog');
+    const watchRadio = within(dialog).getByRole('radio', { name: /Watch/ });
+    fireEvent.click(watchRadio);
+    expect(watchRadio).toBeChecked();
+    // The name placeholder follows the selected room type.
+    expect(within(dialog).getByPlaceholderText('Friday movie night')).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText('Room name'), {
+      target: { value: 'Friday Movie Night' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Create and open room/ }));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('nope'));
+
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(postCall).toBeTruthy();
+    const payload = JSON.parse(String(postCall![1]!.body)) as Record<string, unknown>;
+    expect(payload.name).toBe('Friday Movie Night');
+    expect(payload.kind).toBe('watch');
   });
 });

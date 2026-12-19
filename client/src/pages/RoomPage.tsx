@@ -29,6 +29,7 @@ import {
   toggleFavorite,
   useLibrary,
 } from '../lib/library';
+import { roomKindMeta } from '../lib/roomKind';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -58,6 +59,8 @@ export default function RoomPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
   const toastId = useRef(0);
+  /** True while this viewer is in Theater mode (the stage covers the panels). */
+  const theaterActiveRef = useRef(false);
   const library = useLibrary();
   const favoriteKeys = new Set(library.favorites.map((song) => song.key));
   const tasteArtists = libraryArtists(library, 12);
@@ -75,7 +78,8 @@ export default function RoomPage() {
 
   function notify(kind: Toast['kind'], text: string) {
     const id = ++toastId.current;
-    setToasts((prev) => [...prev.slice(-3), { id, kind, text }]);
+    // Keep the stack short: at most 3 chat pop-ups (or 3 notices), newest last.
+    setToasts((prev) => [...prev.slice(kind === 'chat' ? -2 : -3), { id, kind, text }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((toast) => toast.id !== id));
     }, 4_500);
@@ -179,6 +183,15 @@ export default function RoomPage() {
         if (prev.messages.some((m) => m.id === message.id)) return prev;
         return { ...prev, messages: [...prev.messages, message] };
       });
+      // Theater covers the side panels; surface new messages from other people
+      // as toasts above it so nobody misses chat while watching.
+      if (
+        theaterActiveRef.current &&
+        !message.system &&
+        message.userId !== guest.id
+      ) {
+        notify('chat', `${message.nickname}: ${message.body}`);
+      }
     }
     function onChatDelete(payload: { messageId: string }) {
       setState((prev) =>
@@ -482,6 +495,10 @@ export default function RoomPage() {
         )
       }
       onAddSong={() => setAddOpen(true)}
+      roomKind={state.room.kind}
+      onTheaterChange={(active) => {
+        theaterActiveRef.current = active;
+      }}
       reactionLayer={reactionLayer}
     />
   );
@@ -523,6 +540,7 @@ export default function RoomPage() {
   );
 
   const tags = [state.room.genre, state.room.language].filter(Boolean) as string[];
+  const kindMeta = roomKindMeta(state.room.kind);
 
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden bg-bg text-ink">
@@ -534,6 +552,13 @@ export default function RoomPage() {
             <h1 className="truncate font-display text-[1.05rem] font-semibold leading-tight tracking-tight">
               {state.room.name}
             </h1>
+            <span
+              className="badge badge-neutral hidden shrink-0 !py-0.5 !text-[0.6rem] sm:inline-flex"
+              title={`Room type: ${kindMeta.badge}`}
+            >
+              <Icon name={kindMeta.icon} size={11} className="text-accent" />
+              {kindMeta.badge}
+            </span>
             {tags.map((tag) => (
               <span key={tag} className="chip hidden !py-0.5 md:inline-flex">
                 {tag}
@@ -550,9 +575,7 @@ export default function RoomPage() {
               <span>Connecting…</span>
             )}
             <span aria-hidden="true">·</span>
-            <span>
-              {state.members.length} {state.members.length === 1 ? 'listener' : 'listeners'}
-            </span>
+            <span>{state.members.length} in the room</span>
           </p>
         </div>
 
@@ -700,6 +723,7 @@ export default function RoomPage() {
         open={addOpen}
         onClose={() => setAddOpen(false)}
         roomId={roomId}
+        roomKind={state.room.kind}
         activeKey={activeKey}
         artists={tasteArtists}
         onAddLink={addSong}

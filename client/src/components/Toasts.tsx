@@ -2,7 +2,7 @@ import Icon from './ui/Icon';
 
 export type Toast = {
   id: number;
-  kind: 'info' | 'error';
+  kind: 'info' | 'error' | 'chat';
   text: string;
 };
 
@@ -23,21 +23,34 @@ export default function Toasts({ toasts, onDismiss }: Props) {
         <div
           key={toast.id}
           role={toast.kind === 'error' ? 'alert' : 'status'}
+          data-toast-kind={toast.kind}
           className={`pointer-events-auto flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-[var(--shadow)] backdrop-blur ${
             toast.kind === 'error'
               ? 'border-danger/40 bg-danger-soft text-danger'
-              : 'border-line bg-surface/95 text-ink'
+              : toast.kind === 'chat'
+                ? 'border-accent/50 bg-surface/95 text-ink'
+                : 'border-line bg-surface/95 text-ink'
           }`}
         >
           <span
             className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${
-              toast.kind === 'error' ? 'bg-danger/15 text-danger' : 'bg-accent-soft text-accent'
+              toast.kind === 'error'
+                ? 'bg-danger/15 text-danger'
+                : toast.kind === 'chat'
+                  ? 'bg-accent text-[var(--on-accent)]'
+                  : 'bg-accent-soft text-accent'
             }`}
             aria-hidden="true"
           >
-            <Icon name={toast.kind === 'error' ? 'x' : 'sparkles'} size={12} strokeWidth={2.2} />
+            <Icon
+              name={
+                toast.kind === 'error' ? 'x' : toast.kind === 'chat' ? 'send' : 'sparkles'
+              }
+              size={12}
+              strokeWidth={2.2}
+            />
           </span>
-          <p className="min-w-0 flex-1 leading-snug">{toast.text}</p>
+          <p className="min-w-0 flex-1 break-words leading-snug">{toast.text}</p>
           <button
             type="button"
             onClick={() => onDismiss(toast.id)}

@@ -20,13 +20,13 @@ export default function AddSongLink({ onAdd, disabled }: Props) {
     const result = await onAdd(value);
     setBusy(false);
     if (result.ok) setLink('');
-    else setError(result.error ?? 'Could not add that song');
+    else setError(result.error ?? 'Could not add that link');
   }
 
   return (
     <form onSubmit={submit} className="rounded-2xl border border-line bg-bg/50 p-4">
       <label htmlFor="add-song-link" className="vr-panel-title">
-        Add a song by link
+        Paste a link
       </label>
       <div className="mt-2.5 flex gap-2">
         <div className="relative min-w-0 flex-1">
@@ -50,8 +50,8 @@ export default function AddSongLink({ onAdd, disabled }: Props) {
       </div>
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
       <p className="mt-2.5 text-xs leading-relaxed text-faint">
-        Paste a public YouTube, Audius, or Jamendo link. YouTube is preferred; Audius and Jamendo
-        are used as fallbacks.
+        Paste a public YouTube, Audius, or Jamendo link. Songs and videos both work — YouTube is
+        preferred; Audius and Jamendo are music fallbacks.
       </p>
     </form>
   );

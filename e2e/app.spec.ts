@@ -34,16 +34,27 @@ async function openGuest(browser: Browser, nickname: string): Promise<Guest> {
 
 type CreateRoomOptions = {
   name: string;
+  kind?: 'listen' | 'watch' | 'mix';
   genre?: string;
   language?: string;
   isPublic?: boolean;
+};
+
+const KIND_LABELS: Record<NonNullable<CreateRoomOptions['kind']>, string> = {
+  listen: 'Listen',
+  watch: 'Watch',
+  mix: 'Both',
 };
 
 async function createRoom(page: Page, options: CreateRoomOptions): Promise<string> {
   await page.goto('/rooms');
   await page.getByRole('button', { name: 'Create a room' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByPlaceholder('Friday Punjabi night').fill(options.name);
+  if (options.kind) {
+    await dialog.getByText(KIND_LABELS[options.kind], { exact: true }).click();
+  }
+  const placeholder = options.kind === 'watch' ? 'Friday movie night' : 'Friday Punjabi night';
+  await dialog.getByPlaceholder(placeholder).fill(options.name);
   if (options.genre) await dialog.getByPlaceholder('Punjabi', { exact: true }).fill(options.genre);
   if (options.language) await dialog.getByPlaceholder('Hindi', { exact: true }).fill(options.language);
   if (options.isPublic === false) {
@@ -79,7 +90,7 @@ async function closeDialog(page: Page) {
 }
 
 async function openAddSong(page: Page, tab?: 'Search' | 'Paste link' | 'Suggested' | 'Your library') {
-  await page.getByRole('button', { name: 'Add a song', exact: true }).click();
+  await page.getByRole('button', { name: 'Add to queue', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   if (tab) await dialog.getByRole('tab', { name: tab, exact: true }).click();
@@ -88,7 +99,7 @@ async function openAddSong(page: Page, tab?: 'Search' | 'Paste link' | 'Suggeste
 
 function listenersPanel(page: Page) {
   return page.locator('section').filter({
-    has: page.getByRole('heading', { name: /^Listeners/ }),
+    has: page.getByRole('heading', { name: /^Here \(/ }),
   });
 }
 
@@ -121,12 +132,12 @@ function bannedPanel(page: Page) {
 }
 
 function addSongForm(page: Page) {
-  return page.locator('form').filter({ hasText: 'Add a song by link' });
+  return page.locator('form').filter({ hasText: 'Paste a link' });
 }
 
 function searchSection(page: Page) {
   return page.locator('section').filter({
-    has: page.getByText('Search songs', { exact: true }),
+    has: page.getByText('Search songs & videos', { exact: true }),
   });
 }
 
@@ -152,7 +163,7 @@ test('landing story scrolls to live rooms and the lobby supports create, filter,
 
   // Landing page: hero, live rooms shelf, and nickname entry sheet.
   await host.page.goto('/');
-  await expect(host.page.getByRole('heading', { level: 1 })).toContainText(/same song/i);
+  await expect(host.page.getByRole('heading', { level: 1 })).toContainText(/same moment/i);
   await host.page.getByRole('button', { name: 'Start a room' }).first().click();
   const nicknameDialog = host.page.getByRole('dialog');
   await expect(nicknameDialog).toBeVisible();
@@ -169,7 +180,7 @@ test('landing story scrolls to live rooms and the lobby supports create, filter,
   });
 
   await openPeople(host.page);
-  await expect(listenersPanel(host.page)).toContainText('Listeners (1)');
+  await expect(listenersPanel(host.page)).toContainText('Here (1)');
   await expect(memberRow(host.page, 'Aman Host')).toContainText('(you)');
   await expect(memberRow(host.page, 'Aman Host')).toContainText('host');
   await expect(host.page.getByRole('button', { name: 'Copy room link' })).toBeVisible();
@@ -183,6 +194,7 @@ test('landing story scrolls to live rooms and the lobby supports create, filter,
   const card = host.page.getByRole('button', { name: new RegExp(roomName) });
   await expect(card).toBeVisible();
   await expect(card).toContainText(`${genre} · Hindi`);
+  await expect(card).toContainText('Music + video');
 
   await host.page.getByLabel('Search rooms').fill(roomName);
   await expect(card).toBeVisible();
@@ -229,8 +241,8 @@ test('two guests chat live, refresh keeps history, reactions show, and reconnect
 
   await openPeople(host.page);
   await openPeople(guest.page);
-  await expect(listenersPanel(host.page)).toContainText('Listeners (2)');
-  await expect(listenersPanel(guest.page)).toContainText('Listeners (2)');
+  await expect(listenersPanel(host.page)).toContainText('Here (2)');
+  await expect(listenersPanel(guest.page)).toContainText('Here (2)');
 
   await openChat(host.page);
   await openChat(guest.page);
@@ -258,7 +270,7 @@ test('two guests chat live, refresh keeps history, reactions show, and reconnect
   await expect(guest.page.getByText(/Reconnecting…/)).toBeVisible();
   await expect(guest.page.getByText(/Reconnecting…/)).toHaveCount(0);
   await openPeople(host.page);
-  await expect(listenersPanel(host.page)).toContainText('Listeners (2)');
+  await expect(listenersPanel(host.page)).toContainText('Here (2)');
 
   await openChat(host.page);
   await sendChat(guest.page, 'back after reconnect');
@@ -266,7 +278,7 @@ test('two guests chat live, refresh keeps history, reactions show, and reconnect
 
   await openPeople(host.page);
   await guest.context.close();
-  await expect(listenersPanel(host.page)).toContainText('Listeners (1)');
+  await expect(listenersPanel(host.page)).toContainText('Here (1)');
   await host.context.close();
 });
 
@@ -300,7 +312,7 @@ test('queue, search, votes, skip vote, favorites, history, and library work end 
   // Search -> add -> queue.
   await openAddSong(host.page, 'Search');
   const search = searchSection(host.page);
-  await host.page.getByPlaceholder('Punjabi, Arijit Singh, lo-fi…').fill('Electric');
+  await host.page.getByPlaceholder('Songs, videos, artists…').fill('Electric');
   await search.getByRole('button', { name: 'Search', exact: true }).click();
   const resultRow = search.locator('li').filter({ hasText: 'Electric Sunrise' });
   await expect(resultRow).toBeVisible();
@@ -343,8 +355,8 @@ test('queue, search, votes, skip vote, favorites, history, and library work end 
   await expect(host.page.getByRole('heading', { name: 'Up next (0)' })).toBeVisible();
 
   // Favorite + history + library add + reload persistence.
-  await host.page.getByRole('button', { name: 'Save current song to favorites' }).click();
-  await expect(host.page.getByRole('button', { name: 'Remove current song from favorites' })).toBeVisible();
+  await host.page.getByRole('button', { name: 'Save what is playing to favorites' }).click();
+  await expect(host.page.getByRole('button', { name: 'Remove what is playing from favorites' })).toBeVisible();
   const libraryDialog = await openAddSong(host.page, 'Your library');
   await expect(libraryDialog.getByRole('heading', { name: 'Your library' })).toBeVisible();
   await expect(libraryPanel(host.page).getByRole('button', { name: /^Favorites \(1\)/ })).toBeVisible();
@@ -355,7 +367,7 @@ test('queue, search, votes, skip vote, favorites, history, and library work end 
 
   await host.page.reload();
   await expect(host.page.getByText('Connected', { exact: true })).toBeVisible();
-  await expect(host.page.getByRole('button', { name: 'Remove current song from favorites' })).toBeVisible();
+  await expect(host.page.getByRole('button', { name: 'Remove what is playing from favorites' })).toBeVisible();
   await openAddSong(host.page, 'Your library');
   await expect(host.page.getByRole('heading', { name: 'Your library' })).toBeVisible();
   await expect(libraryPanel(host.page)).toContainText('Electric Sunrise');
@@ -378,13 +390,13 @@ test('search source tabs, quota note, and the animated audio stage work', async 
   await expect(search.getByText(/YouTube searches left today:/)).toBeVisible();
 
   await search.getByRole('button', { name: 'Audius', exact: true }).click();
-  await host.page.getByPlaceholder('Punjabi, Arijit Singh, lo-fi…').fill('Quiet');
+  await host.page.getByPlaceholder('Songs, videos, artists…').fill('Quiet');
   await search.getByRole('button', { name: 'Search', exact: true }).click();
   const audiusRow = search.locator('li').filter({ hasText: 'Quiet Rain' });
   await expect(audiusRow).toContainText('Audius');
 
   await search.getByRole('button', { name: 'Jamendo', exact: true }).click();
-  await host.page.getByPlaceholder('Punjabi, Arijit Singh, lo-fi…').fill('Neon');
+  await host.page.getByPlaceholder('Songs, videos, artists…').fill('Neon');
   await search.getByRole('button', { name: 'Search', exact: true }).click();
   const jamendoRow = search.locator('li').filter({ hasText: 'Neon Nights' });
   await expect(jamendoRow).toContainText('Jamendo');
@@ -414,7 +426,7 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
   await joinRoom(guest.page, roomId);
 
   await openPeople(host.page);
-  await expect(listenersPanel(host.page)).toContainText('Listeners (3)');
+  await expect(listenersPanel(host.page)).toContainText('Here (3)');
   await expect(mod.page.getByRole('heading', { name: 'Room settings' })).toHaveCount(0);
   await expect(guest.page.getByRole('heading', { name: 'Room settings' })).toHaveCount(0);
 
@@ -499,9 +511,9 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
   await memberRow(mod.page, 'Chitra Guest').getByRole('button', { name: 'Kick', exact: true }).click();
   await expect(guest.page).toHaveURL(/\/rooms$/);
   await openPeople(host.page);
-  await expect(listenersPanel(host.page)).toContainText('Listeners (2)');
+  await expect(listenersPanel(host.page)).toContainText('Here (2)');
   await joinRoom(guest.page, roomId);
-  await expect(listenersPanel(host.page)).toContainText('Listeners (3)');
+  await expect(listenersPanel(host.page)).toContainText('Here (3)');
 
   // Host bans, sees the ban list, banned guest cannot rejoin, host unbans.
   await memberRow(host.page, 'Chitra Guest').getByRole('button', { name: 'Ban', exact: true }).click();
@@ -515,7 +527,7 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
   await expect(bannedPanel(host.page)).toContainText('Banned (0)');
   await closeDialog(host.page);
   await joinRoom(guest.page, roomId);
-  await expect(listenersPanel(host.page)).toContainText('Listeners (3)');
+  await expect(listenersPanel(host.page)).toContainText('Here (3)');
 
   // Transfer host: Bela becomes host and Aman becomes a moderator.
   host.page.once('dialog', (dialog) => void dialog.accept());
@@ -530,5 +542,169 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
 
   await guest.context.close();
   await mod.context.close();
+  await host.context.close();
+});
+
+async function stubYouTube(page: Page) {
+  await page.addInitScript(() => {
+    const PlayerState = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
+    type FakePlayerOptions = {
+      events?: {
+        onReady?: () => void;
+        onStateChange?: (event: { data: number }) => void;
+      };
+    };
+    class FakePlayer {
+      frame: HTMLIFrameElement;
+      options: FakePlayerOptions;
+
+      constructor(element: HTMLElement | string, options: FakePlayerOptions) {
+        this.options = options;
+        const host = typeof element === 'string' ? document.getElementById(element) : element;
+        this.frame = document.createElement('iframe');
+        this.frame.title = 'E2E YouTube player';
+        this.frame.style.width = '100%';
+        this.frame.style.height = '100%';
+        this.frame.style.border = '0';
+        if (host) host.appendChild(this.frame);
+        window.setTimeout(() => options.events?.onReady?.(), 0);
+      }
+
+      playVideo() {
+        this.options.events?.onStateChange?.({ data: PlayerState.PLAYING });
+      }
+      pauseVideo() {
+        this.options.events?.onStateChange?.({ data: PlayerState.PAUSED });
+      }
+      seekTo() {}
+      loadVideoById() {}
+      getCurrentTime() {
+        return 0;
+      }
+      getDuration() {
+        return 180;
+      }
+      getPlayerState() {
+        return PlayerState.PLAYING;
+      }
+      destroy() {
+        this.frame.remove();
+      }
+    }
+    (window as unknown as { YT: unknown }).YT = { Player: FakePlayer, PlayerState };
+  });
+}
+
+test('theme lamp floods day and night across the screen and skips motion when asked', async ({
+  browser,
+}) => {
+  const guest = await openGuest(browser, 'Lamp Tester');
+  await guest.page.goto('/rooms');
+  const root = guest.page.locator('html');
+  const lamp = guest.page.getByRole('switch', { name: 'Night lights' }).first();
+  const before = await root.getAttribute('data-theme');
+  const expected = before === 'dark' ? 'light' : 'dark';
+
+  await lamp.click();
+  const wipe = guest.page.locator('.theme-wipe');
+  await expect(wipe).toHaveCount(1);
+  await expect(wipe).toHaveAttribute('data-theme', expected);
+  const box = await wipe.boundingBox();
+  const viewport = guest.page.viewportSize();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual((viewport?.width ?? 0) - 1);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual((viewport?.height ?? 0) - 1);
+
+  // The flood covers the screen, flips the theme, then dissolves.
+  await expect(root).toHaveAttribute('data-theme', expected, { timeout: 4_000 });
+  await expect(wipe).toHaveCount(0, { timeout: 4_000 });
+  expect(await guest.page.evaluate(() => localStorage.getItem('vr-theme'))).toBe(expected);
+
+  // Reduced motion swaps instantly with no overlay at all.
+  await guest.page.emulateMedia({ reducedMotion: 'reduce' });
+  const next = expected === 'dark' ? 'light' : 'dark';
+  await lamp.click();
+  await expect(root).toHaveAttribute('data-theme', next);
+  await expect(guest.page.locator('.theme-wipe')).toHaveCount(0);
+
+  await guest.context.close();
+});
+
+test('watch rooms open as video, filter by kind, and pop chat above theater', async ({
+  browser,
+}) => {
+  const host = await openGuest(browser, 'Aman Host');
+  const guest = await openGuest(browser, 'Bela Guest');
+  await stubYouTube(host.page);
+  await stubYouTube(guest.page);
+  const suffix = Date.now().toString(36);
+  const roomName = `Movie Room ${suffix}`;
+
+  const roomId = await createRoom(host.page, { name: roomName, kind: 'watch' });
+  await expect(host.page.getByText('Watch party', { exact: true })).toBeVisible();
+  await expect(host.page.getByText('1 in the room', { exact: true })).toBeVisible();
+  await joinRoom(guest.page, roomId);
+  await expect(host.page.getByText('2 in the room', { exact: true })).toBeVisible();
+
+  // Watch rooms tune the add dialog for video: YouTube tab preselected, video copy.
+  const addDialog = await openAddSong(host.page, 'Search');
+  await expect(addDialog.getByRole('heading', { name: 'Add to queue' })).toBeVisible();
+  await expect(addDialog.getByText('Search videos', { exact: true })).toBeVisible();
+  await expect(addDialog.getByPlaceholder('A movie, trailer, concert, music video…')).toBeVisible();
+  await expect(addDialog.getByRole('button', { name: 'YouTube', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await closeDialog(host.page);
+
+  // A YouTube-source video opens in Video view; the embed stays visible at 200x200+.
+  await addLink(guest.page, 'https://www.youtube.com/watch?v=e2e00000009');
+  await expect(
+    host.page.getByRole('heading', { level: 2, name: 'Movie Night Trailer', exact: true }),
+  ).toBeVisible();
+  await expect(host.page.getByRole('button', { name: 'Video', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const frame = host.page.locator('iframe[title="E2E YouTube player"]');
+  await expect(frame).toBeVisible();
+  const frameBox = await frame.boundingBox();
+  expect(frameBox?.width ?? 0).toBeGreaterThanOrEqual(200);
+  expect(frameBox?.height ?? 0).toBeGreaterThanOrEqual(200);
+
+  // Theater covers the room panels; new chat messages from other people pop above it.
+  await host.page.getByRole('button', { name: 'Theater', exact: true }).click();
+  await expect(host.page.getByRole('button', { name: 'Exit theater' })).toBeVisible();
+  await openChat(guest.page);
+  await sendChat(guest.page, 'popup one');
+  const chatToasts = host.page.locator('[data-toast-kind="chat"]');
+  const firstToast = chatToasts.filter({ hasText: 'popup one' });
+  await expect(firstToast).toBeVisible();
+  await expect(firstToast).toContainText('Bela Guest: popup one');
+  await sendChat(guest.page, 'popup two');
+  await sendChat(guest.page, 'popup three');
+  await sendChat(guest.page, 'popup four');
+  // Stack is capped at three, newest last.
+  await expect(chatToasts).toHaveCount(3);
+  await expect(chatToasts.last()).toContainText('Bela Guest: popup four');
+
+  // Leaving reveals the typed room card in the lobby and the kind filter chips.
+  await host.page.getByRole('button', { name: 'Exit theater' }).click();
+  await expect(host.page.getByRole('button', { name: 'Exit theater' })).toHaveCount(0);
+  await host.page.getByRole('link', { name: /Leave room/ }).click();
+  await expect(host.page).toHaveURL('/rooms');
+  const card = host.page.getByRole('button', { name: new RegExp(roomName) });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Watch party');
+  await expect(card).toContainText('1 here');
+
+  const typeGroup = host.page.getByRole('group', { name: 'Filter rooms by type' });
+  await typeGroup.getByRole('button', { name: 'Listening', exact: true }).click();
+  await expect(host.page.getByRole('button', { name: new RegExp(roomName) })).toHaveCount(0);
+  await typeGroup.getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect(card).toBeVisible();
+  await typeGroup.getByRole('button', { name: 'All types', exact: true }).click();
+  await expect(card).toBeVisible();
+
+  await guest.context.close();
   await host.context.close();
 });

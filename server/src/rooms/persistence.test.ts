@@ -54,6 +54,7 @@ describe('room persistence', () => {
     const restored = restarted.get(room.id)!;
     expect(restored.toPublicRoom().name).toBe('Persist Me');
     expect(restored.toPublicRoom().genre).toBe('lofi');
+    expect(restored.toPublicRoom().kind).toBe('mix');
     expect(restored.getMembers()).toHaveLength(0);
     expect(restored.getMessages().map((m) => m.body)).toContain('hello later');
 

@@ -14,16 +14,42 @@ describe('rooms REST API', () => {
       .expect(201);
     expect(created.body.room.name).toBe('Bollywood Beats');
     expect(created.body.room.id).toBeTruthy();
+    // New rooms default to music + video ("mix") unless a kind is chosen.
+    expect(created.body.room.kind).toBe('mix');
 
     const list = await request(app).get('/api/rooms').expect(200);
     expect(list.body.rooms).toHaveLength(1);
     expect(list.body.rooms[0].name).toBe('Bollywood Beats');
+    expect(list.body.rooms[0].kind).toBe('mix');
+  });
+
+  it('stores the chosen room kind and rejects unknown kinds', async () => {
+    const registry = new RoomRegistry();
+    const app = createApp(registry);
+
+    const watch = await request(app)
+      .post('/api/rooms')
+      .send({ name: 'Friday Movie Night', kind: 'watch' })
+      .expect(201);
+    expect(watch.body.room.kind).toBe('watch');
+
+    const listen = await request(app)
+      .post('/api/rooms')
+      .send({ name: 'Punjabi Night', kind: 'listen' })
+      .expect(201);
+    expect(listen.body.room.kind).toBe('listen');
+
+    await request(app)
+      .post('/api/rooms')
+      .send({ name: 'Bad Kind', kind: 'cinema' })
+      .expect(400);
   });
 
   it('rejects invalid room payloads', async () => {
     const app = createApp(new RoomRegistry());
     await request(app).post('/api/rooms').send({ name: '   ' }).expect(400);
     await request(app).post('/api/rooms').send({ name: 'x'.repeat(61) }).expect(400);
+    await request(app).post('/api/rooms').send({ name: 'Bad Kind', kind: 'cinema' }).expect(400);
   });
 
   it('fetches a room by id and 404s unknown ids', async () => {

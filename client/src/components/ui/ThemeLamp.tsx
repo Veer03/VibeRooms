@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useTheme } from '../../lib/theme';
 
 /** A small hanging lamp that switches the room lights between day and night. */
@@ -9,8 +9,14 @@ export default function ThemeLamp({ className = '' }: { className?: string }) {
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  function handleToggle() {
-    toggle();
+  function handleToggle(event: MouseEvent<HTMLButtonElement>) {
+    // The paint flood starts at the glowing bulb (see the SVG: bulb at 20,25
+    // in a 40×44 viewBox), so the room's light literally pours from the lamp.
+    const rect = event.currentTarget.getBoundingClientRect();
+    toggle({
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height * 0.57,
+    });
     setPulling(false);
     window.clearTimeout(timer.current);
     // Restart the pull animation on rapid clicks.

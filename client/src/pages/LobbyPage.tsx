@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import type { PublicRoom } from '@viberooms/shared';
+import type { PublicRoom, RoomKind } from '@viberooms/shared';
 import { apiGet, apiPost } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
 import { useLibrary } from '../lib/library';
+import { DEFAULT_ROOM_KIND, ROOM_KINDS, roomKindMeta } from '../lib/roomKind';
 import Brand from '../components/ui/Brand';
 import Dialog from '../components/ui/Dialog';
 import Icon from '../components/ui/Icon';
@@ -22,6 +23,7 @@ export default function LobbyPage() {
   const [nickname, setNickname] = useState(() => getGuest().nickname);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
+  const [kind, setKind] = useState<RoomKind>(DEFAULT_ROOM_KIND);
   const [genre, setGenre] = useState('');
   const [language, setLanguage] = useState('');
   const [isPublic, setIsPublic] = useState(true);
@@ -33,7 +35,8 @@ export default function LobbyPage() {
   const [joiningRandom, setJoiningRandom] = useState(false);
   const [search, setSearch] = useState('');
   const [tag, setTag] = useState('all');
-  const [sort, setSort] = useState<'listeners' | 'newest' | 'name'>('listeners');
+  const [kindFilter, setKindFilter] = useState<'all' | RoomKind>('all');
+  const [sort, setSort] = useState<'people' | 'newest' | 'name'>('people');
 
   const loadRooms = useCallback(async () => {
     try {
@@ -77,11 +80,13 @@ export default function LobbyPage() {
   const visibleRooms = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = rooms.filter((room) => {
+      if (kindFilter !== 'all' && room.kind !== kindFilter) return false;
       if (activeTag !== 'all' && room.genre !== activeTag && room.language !== activeTag) {
         return false;
       }
       if (!q) return true;
-      return `${room.name} ${room.genre ?? ''} ${room.language ?? ''} ${room.nowPlaying?.title ?? ''} ${room.nowPlaying?.artist ?? ''}`
+      const kindLabel = roomKindMeta(room.kind);
+      return `${room.name} ${kindLabel.badge} ${room.genre ?? ''} ${room.language ?? ''} ${room.nowPlaying?.title ?? ''} ${room.nowPlaying?.artist ?? ''}`
         .toLowerCase()
         .includes(q);
     });
@@ -92,7 +97,7 @@ export default function LobbyPage() {
         b.listenerCount - a.listenerCount || Date.parse(b.createdAt) - Date.parse(a.createdAt)
       );
     });
-  }, [rooms, search, activeTag, sort]);
+  }, [rooms, search, activeTag, kindFilter, sort]);
 
   const liveCount = rooms.filter((room) => room.listenerCount > 0).length;
   const totalListeners = rooms.reduce((sum, room) => sum + room.listenerCount, 0);
@@ -115,6 +120,7 @@ export default function LobbyPage() {
     try {
       const data = await apiPost<{ room: PublicRoom }>('/api/rooms', {
         name: name.trim(),
+        kind,
         genre: genre.trim() || null,
         language: language.trim() || null,
         isPublic,
@@ -122,6 +128,7 @@ export default function LobbyPage() {
       });
       setShowCreate(false);
       setName('');
+      setKind(DEFAULT_ROOM_KIND);
       setGenre('');
       setLanguage('');
       setIsPublic(true);
@@ -206,7 +213,7 @@ export default function LobbyPage() {
               Vibe<span className="text-accent">Rooms</span>
             </h1>
             <p className="mt-3 max-w-lg text-pretty text-[1rem] text-muted">
-              Open rooms. Random people. One shared playlist. Find a room that sounds good, or
+              Open rooms. Random people. One shared queue. Find a room that matches your vibe, or
               open your own and invite the group chat.
             </p>
             {!loading && rooms.length > 0 && (
@@ -215,7 +222,7 @@ export default function LobbyPage() {
                   <Icon name="door" size={14} /> {rooms.length} public {rooms.length === 1 ? 'room' : 'rooms'}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Icon name="users" size={14} /> {totalListeners} {totalListeners === 1 ? 'person' : 'people'} listening · {liveCount} live
+                  <Icon name="users" size={14} /> {totalListeners} {totalListeners === 1 ? 'person' : 'people'} in rooms · {liveCount} live
                 </span>
                 {library.favorites.length > 0 && (
                   <span className="inline-flex items-center gap-1.5">
@@ -305,7 +312,7 @@ export default function LobbyPage() {
                   aria-label="Sort rooms"
                   className="input w-auto py-1.5 pr-8 text-sm"
                 >
-                  <option value="listeners">Most listeners</option>
+                  <option value="people">Most people</option>
                   <option value="newest">Newest</option>
                   <option value="name">Name A–Z</option>
                 </select>
@@ -313,11 +320,40 @@ export default function LobbyPage() {
             )}
           </div>
 
+          {rooms.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filter rooms by type"
+              className="mt-4 flex flex-wrap items-center gap-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => setKindFilter('all')}
+                aria-pressed={kindFilter === 'all'}
+                className={`chip chip--button ${kindFilter === 'all' ? 'chip--active' : ''}`}
+              >
+                All types
+              </button>
+              {ROOM_KINDS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => setKindFilter(entry.id)}
+                  aria-pressed={kindFilter === entry.id}
+                  className={`chip chip--button ${kindFilter === entry.id ? 'chip--active' : ''}`}
+                >
+                  <Icon name={entry.icon} size={13} />
+                  {entry.filterLabel}
+                </button>
+              ))}
+            </div>
+          )}
+
           {rooms.length > 0 && tags.length > 0 && (
             <div
               role="group"
               aria-label="Filter rooms by tag"
-              className="mt-4 flex flex-wrap items-center gap-1.5"
+              className="mt-3 flex flex-wrap items-center gap-1.5"
             >
               <button
                 type="button"
@@ -360,7 +396,7 @@ export default function LobbyPage() {
                 </span>
                 <p className="font-display text-2xl font-semibold tracking-tight">No public rooms yet.</p>
                 <p className="max-w-sm text-sm text-muted">
-                  Be the first to open one and invite strangers in.
+                  Be the first to open one — for music, a watch party, or both.
                 </p>
                 <button type="button" onClick={openCreate} className="btn btn-primary mt-1">
                   <Icon name="plus" size={16} />
@@ -372,12 +408,13 @@ export default function LobbyPage() {
                 <p className="font-display text-xl font-semibold tracking-tight">
                   No rooms match those filters.
                 </p>
-                <p className="text-sm text-muted">Try a different search or clear the tag.</p>
+                <p className="text-sm text-muted">Try a different search or clear the filters.</p>
                 <button
                   type="button"
                   onClick={() => {
                     setSearch('');
                     setTag('all');
+                    setKindFilter('all');
                   }}
                   className="btn btn-secondary btn-sm mt-2"
                 >
@@ -397,7 +434,7 @@ export default function LobbyPage() {
         </section>
 
         <p className="mt-14 text-center text-xs text-faint">
-          Just want to listen?{' '}
+          New here?{' '}
           <Link to="/" className="underline decoration-line-strong underline-offset-4 hover:text-ink">
             Read how VibeRooms works
           </Link>
@@ -409,9 +446,45 @@ export default function LobbyPage() {
         open={showCreate}
         onClose={() => setShowCreate(false)}
         title="Open a room"
-        subtitle="Give it a name and a vibe. You can add songs or videos as soon as you step in."
+        subtitle="Pick what the room is for, give it a name, and add songs or videos once you step in."
       >
         <form onSubmit={createRoom} className="grid gap-4 sm:grid-cols-2">
+          <fieldset className="sm:col-span-2">
+            <legend className="vr-label">Room type</legend>
+            <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+              {ROOM_KINDS.map((entry) => {
+                const active = kind === entry.id;
+                return (
+                  <label
+                    key={entry.id}
+                    className={`relative flex cursor-pointer flex-col gap-1 rounded-2xl border p-3 transition-colors ${
+                      active
+                        ? 'border-accent bg-accent-soft/60'
+                        : 'border-line bg-bg/50 hover:border-line-strong'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="room-kind"
+                      value={entry.id}
+                      checked={active}
+                      onChange={() => setKind(entry.id)}
+                      className="sr-only"
+                    />
+                    <span className="flex items-center gap-1.5 text-sm font-semibold">
+                      <Icon
+                        name={entry.icon}
+                        size={15}
+                        className={active ? 'text-accent' : 'text-muted'}
+                      />
+                      {entry.label}
+                    </span>
+                    <span className="text-xs leading-snug text-muted">{entry.description}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
           <div className="sm:col-span-2">
             <label htmlFor="room-name" className="vr-label">
               Room name
@@ -423,7 +496,7 @@ export default function LobbyPage() {
               maxLength={60}
               required
               autoFocus
-              placeholder="Friday Punjabi night"
+              placeholder={roomKindMeta(kind).roomPlaceholder}
               className="input"
             />
           </div>

@@ -10,6 +10,10 @@ export type PlayerProps = {
   onBroken: (songId: string, code: number) => void;
   /** Called when a listener tries to pause locally while the room is playing. */
   onLocalControlBlocked?: () => void;
+  /** View the player opens in (room kind decides music vs video). */
+  initialMode?: 'music' | 'video';
+  /** Called whenever the viewer enters or leaves Theater mode. */
+  onTheaterChange?: (active: boolean) => void;
 };
 
 type PlayerMode = 'music' | 'video' | 'theater';
@@ -22,12 +26,19 @@ const MODES: { id: PlayerMode; label: string }[] = [
   { id: 'theater', label: 'Theater' },
 ];
 
-export default function Player({ playback, clockOffsetMs, onBroken, onLocalControlBlocked }: PlayerProps) {
+export default function Player({
+  playback,
+  clockOffsetMs,
+  onBroken,
+  onLocalControlBlocked,
+  initialMode,
+  onTheaterChange,
+}: PlayerProps) {
   const source = playback.source;
   if (!source) {
     return (
       <div className="flex h-full w-full items-center justify-center rounded-[1.1rem] border border-dashed border-line bg-surface-2 text-sm text-muted">
-        No song playing yet
+        Nothing is playing yet
       </div>
     );
   }
@@ -39,6 +50,8 @@ export default function Player({ playback, clockOffsetMs, onBroken, onLocalContr
         clockOffsetMs={clockOffsetMs}
         onBroken={onBroken}
         onLocalControlBlocked={onLocalControlBlocked}
+        initialMode={initialMode}
+        onTheaterChange={onTheaterChange}
       />
     );
   }
@@ -46,7 +59,7 @@ export default function Player({ playback, clockOffsetMs, onBroken, onLocalContr
   if (!source.streamUrl) {
     return (
       <div className="flex h-full w-full items-center justify-center rounded-[1.1rem] border border-dashed border-danger/40 bg-danger-soft px-4 text-center text-sm text-danger">
-        This {source.source} track is missing its stream link. Skip it or add another song.
+        This {source.source} track is missing its stream link. Skip it or add another pick.
       </div>
     );
   }
@@ -54,24 +67,42 @@ export default function Player({ playback, clockOffsetMs, onBroken, onLocalContr
   return <AudioPlayer playback={playback} clockOffsetMs={clockOffsetMs} onBroken={onBroken} />;
 }
 
-function YouTubePlayer({ playback, clockOffsetMs, onBroken, onLocalControlBlocked }: PlayerProps) {
+function YouTubePlayer({
+  playback,
+  clockOffsetMs,
+  onBroken,
+  onLocalControlBlocked,
+  initialMode = 'video',
+  onTheaterChange,
+}: PlayerProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const playbackRef = useRef(playback);
   const offsetRef = useRef(clockOffsetMs);
   const onBrokenRef = useRef(onBroken);
   const onLocalControlBlockedRef = useRef(onLocalControlBlocked);
+  const onTheaterChangeRef = useRef(onTheaterChange);
   const lastBlockedAtRef = useRef(0);
   const [blocked, setBlocked] = useState(false);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mode, setMode] = useState<PlayerMode>('music');
-  const lastNonTheaterModeRef = useRef<Exclude<PlayerMode, 'theater'>>('music');
+  const [mode, setMode] = useState<PlayerMode>(() => (initialMode === 'music' ? 'music' : 'video'));
+  const lastNonTheaterModeRef = useRef<Exclude<PlayerMode, 'theater'>>(
+    initialMode === 'music' ? 'music' : 'video',
+  );
 
   playbackRef.current = playback;
   offsetRef.current = clockOffsetMs;
   onBrokenRef.current = onBroken;
   onLocalControlBlockedRef.current = onLocalControlBlocked;
+  onTheaterChangeRef.current = onTheaterChange;
+
+  // Let the room know when this viewer is in Theater so it can pop up chat
+  // messages above the playing stage.
+  useEffect(() => {
+    onTheaterChangeRef.current?.(mode === 'theater');
+  }, [mode]);
+  useEffect(() => () => onTheaterChangeRef.current?.(false), []);
 
   const videoId = playback.source?.sourceId ?? null;
 
@@ -294,7 +325,7 @@ function YouTubePlayer({ playback, clockOffsetMs, onBroken, onLocalControlBlocke
                   )}
                 </div>
                 <p className="pb-1 text-[0.68rem] leading-snug text-[#f4f0e3]/45">
-                  The video stays here with its own controls — pause it from the room controls so
+                  The video stays here with its own controls — use the room controls to pause so
                   everyone stays together.
                 </p>
               </div>

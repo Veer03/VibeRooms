@@ -5,6 +5,7 @@ import { recommendSongs, songKey } from '../catalog/recommend.js';
 
 const createRoomSchema = z.object({
   name: z.string().trim().min(1).max(60),
+  kind: z.enum(['listen', 'watch', 'mix']).optional(),
   genre: z.string().trim().max(30).optional().nullable(),
   language: z.string().trim().max(30).optional().nullable(),
   isPublic: z.boolean().optional(),

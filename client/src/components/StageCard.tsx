@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { PlaybackState } from '@viberooms/shared';
+import type { PlaybackState, RoomKind } from '@viberooms/shared';
+import { roomKindMeta } from '../lib/roomKind';
 import { sourceLabel } from '../lib/sources';
 import Icon from './ui/Icon';
 import EqBars from './ui/EqBars';
@@ -19,6 +20,10 @@ type Props = {
   onBroken: (songId: string, code: number) => void;
   onLocalControlBlocked: () => void;
   onAddSong: () => void;
+  /** Room type decides whether the player opens in music or video mode. */
+  roomKind?: RoomKind;
+  /** Reports Theater mode entering/leaving so chat messages can pop up over it. */
+  onTheaterChange?: (active: boolean) => void;
   reactionLayer?: ReactNode;
 };
 
@@ -45,8 +50,11 @@ export default function StageCard({
   onBroken,
   onLocalControlBlocked,
   onAddSong,
+  roomKind,
+  onTheaterChange,
   reactionLayer,
 }: Props) {
+  const kindMeta = roomKindMeta(roomKind);
   const hasSong = Boolean(playback.song);
   const idle = playback.status === 'idle' || !hasSong;
   const paused = playback.status === 'paused';
@@ -113,7 +121,7 @@ export default function StageCard({
                 Start the room
               </h2>
               <p className="mt-1 text-sm text-muted">
-                Add the first song or video and everyone hears it together, in sync.
+                Add the first song or video and everyone experiences it together, in sync.
               </p>
             </>
           )}
@@ -126,7 +134,9 @@ export default function StageCard({
               onClick={onToggleFavorite}
               aria-pressed={isFavorite}
               aria-label={
-                isFavorite ? 'Remove current song from favorites' : 'Save current song to favorites'
+                isFavorite
+                  ? 'Remove what is playing from favorites'
+                  : 'Save what is playing to favorites'
               }
               title={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
               className={`btn btn-ghost btn-icon rounded-full ${
@@ -145,7 +155,7 @@ export default function StageCard({
           <div className="flex h-full min-h-[13rem] w-full flex-col items-center justify-center gap-4 rounded-[1.1rem] border border-dashed border-line-strong/60 bg-surface-2/60 px-5 py-8 text-center">
             <div className="relative" aria-hidden="true">
               <div className="grid h-16 w-16 place-items-center rounded-2xl bg-accent-soft text-accent shadow-inner">
-                <Icon name="disc" size={30} />
+                <Icon name={kindMeta.icon} size={30} />
               </div>
               <span className="live-dot absolute -right-1 -top-1" />
             </div>
@@ -154,13 +164,13 @@ export default function StageCard({
                 Nothing playing yet
               </p>
               <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
-                Search for a song, paste a link, or pick a suggestion. Whatever you add starts
-                playing for the room right away.
+                Search for a song or video, paste a link, or pick a suggestion. Whatever you add
+                starts playing for the room right away.
               </p>
             </div>
             <button type="button" onClick={onAddSong} className="btn btn-primary">
               <Icon name="plus" size={16} />
-              Add a song
+              Add to queue
             </button>
           </div>
         ) : (
@@ -170,6 +180,8 @@ export default function StageCard({
               clockOffsetMs={clockOffsetMs}
               onBroken={onBroken}
               onLocalControlBlocked={onLocalControlBlocked}
+              initialMode={kindMeta.playerMode}
+              onTheaterChange={onTheaterChange}
             />
           </div>
         )}
@@ -234,7 +246,7 @@ export default function StageCard({
             </button>
             <button type="button" onClick={onAddSong} className="btn btn-secondary btn-sm">
               <Icon name="plus" size={14} />
-              Add a song
+              Add to queue
             </button>
           </>
         ) : null}

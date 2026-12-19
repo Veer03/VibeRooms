@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { RoomKind } from '@viberooms/shared';
+import { roomKindMeta } from '../lib/roomKind';
 import Dialog from './ui/Dialog';
 import Icon from './ui/Icon';
 import SongSearch from './SongSearch';
@@ -20,6 +22,8 @@ type Props = {
   open: boolean;
   onClose: () => void;
   roomId: string;
+  /** Room type tunes the search placeholder, default source, and heading. */
+  roomKind?: RoomKind;
   activeKey: string;
   artists: string[];
   onAddLink: (link: string) => Promise<{ ok: boolean; error?: string }>;
@@ -31,12 +35,14 @@ export default function AddSongDialog({
   open,
   onClose,
   roomId,
+  roomKind,
   activeKey,
   artists,
   onAddLink,
   onAddQuery,
   disabled,
 }: Props) {
+  const kindMeta = roomKindMeta(roomKind);
   const [tab, setTab] = useState<TabId>('search');
   const library = useLibrary();
   const libraryEmpty = library.favorites.length === 0 && library.history.length === 0;
@@ -61,13 +67,13 @@ export default function AddSongDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Add a song"
-      subtitle="Search, paste a link, or pick something from your library. It lands in the queue right away."
+      title="Add to queue"
+      subtitle="Search, paste a link, or pick something from your library. Songs and videos land in the queue right away."
       wide
     >
       <div
         role="tablist"
-        aria-label="Add song methods"
+        aria-label="Add to queue methods"
         className="mb-4 flex flex-wrap gap-1 rounded-full border border-line bg-bg/60 p-1"
       >
         {TABS.map((entry) => (
@@ -103,7 +109,15 @@ export default function AddSongDialog({
       </div>
 
       <div role="tabpanel" id={`add-panel-${tab}`} aria-labelledby={`add-tab-${tab}`}>
-        {tab === 'search' && <SongSearch onAdd={addLink} disabled={disabled} />}
+        {tab === 'search' && (
+          <SongSearch
+            onAdd={addLink}
+            disabled={disabled}
+            defaultSource={kindMeta.defaultSource}
+            placeholder={kindMeta.searchPlaceholder}
+            heading={kindMeta.searchHeading}
+          />
+        )}
         {tab === 'link' && <AddSongLink onAdd={addLink} disabled={disabled} />}
         {tab === 'suggested' && (
           <Suggestions
@@ -122,8 +136,8 @@ export default function AddSongDialog({
               </span>
               <p className="mt-3 font-display text-lg font-semibold">Your library is empty for now.</p>
               <p className="mx-auto mt-1 max-w-xs text-sm text-muted">
-                Star a song that&apos;s playing, or just listen — songs played in rooms show up
-                here so you can queue them again.
+                Star a song or video while it plays, or just hang out — picks played in rooms show
+                up here so you can queue them again.
               </p>
             </div>
           ) : (

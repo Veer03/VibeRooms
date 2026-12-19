@@ -35,7 +35,7 @@ export default function HostToolsSheet({
       subtitle={
         isHost
           ? 'Tune how the room behaves, review reports, and manage bans.'
-          : 'Review and clear reports sent by listeners.'
+          : 'Review and clear reports sent by people in the room.'
       }
       wide
     >

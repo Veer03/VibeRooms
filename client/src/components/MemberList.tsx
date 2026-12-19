@@ -28,7 +28,7 @@ export default function MemberList({
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <h2 className="vr-panel-title border-b border-line px-3.5 py-2.5">Listeners ({members.length})</h2>
+      <h2 className="vr-panel-title border-b border-line px-3.5 py-2.5">Here ({members.length})</h2>
       <ul className="min-h-0 flex-1 divide-y divide-line/60 overflow-y-auto">
         {members.map((member) => {
           const isSelf = member.userId === currentUserId;

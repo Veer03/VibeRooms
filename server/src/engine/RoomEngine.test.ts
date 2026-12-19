@@ -37,6 +37,12 @@ describe('RoomEngine', () => {
     expect(room.join({ userId: 'u1', nickname: '   ' }).ok).toBe(false);
   });
 
+  it('defaults rooms without a kind to mix and reports configured kinds', () => {
+    expect(makeRoom().toPublicRoom().kind).toBe('mix');
+    expect(makeRoom({ kind: 'watch' }).toPublicRoom().kind).toBe('watch');
+    expect(makeRoom({ kind: 'listen' }).toPublicRoom().kind).toBe('listen');
+  });
+
   it('makes the first joiner the host when a room has no host yet', () => {
     const room = makeRoom({ hostId: null });
     const first = room.join({ userId: 'creator', nickname: 'Veer', now: 1 });
