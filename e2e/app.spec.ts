@@ -563,6 +563,7 @@ async function stubYouTube(page: Page) {
         const host = typeof element === 'string' ? document.getElementById(element) : element;
         this.frame = document.createElement('iframe');
         this.frame.title = 'E2E YouTube player';
+        this.frame.dataset.playerInstance = Math.random().toString(36).slice(2);
         this.frame.style.width = '100%';
         this.frame.style.height = '100%';
         this.frame.style.border = '0';
@@ -595,7 +596,7 @@ async function stubYouTube(page: Page) {
   });
 }
 
-test('theme lamp floods day and night across the screen and skips motion when asked', async ({
+test('theme lamp sweeps a translucent glass wave while the palette changes and skips motion when asked', async ({
   browser,
 }) => {
   const guest = await openGuest(browser, 'Lamp Tester');
@@ -606,25 +607,58 @@ test('theme lamp floods day and night across the screen and skips motion when as
   const expected = before === 'dark' ? 'light' : 'dark';
 
   await lamp.click();
-  const wipe = guest.page.locator('.theme-wipe');
-  await expect(wipe).toHaveCount(1);
-  await expect(wipe).toHaveAttribute('data-theme', expected);
-  const box = await wipe.boundingBox();
+  const ripple = guest.page.locator('.theme-ripple');
+  await expect(ripple).toHaveCount(1);
+  await expect(ripple).toHaveAttribute('data-theme', expected);
+  // The palette starts changing right away rather than hiding behind an opaque cover.
+  await expect(root).toHaveAttribute('data-theme', expected);
+  const box = await ripple.boundingBox();
   const viewport = guest.page.viewportSize();
   expect(box?.width ?? 0).toBeGreaterThanOrEqual((viewport?.width ?? 0) - 1);
   expect(box?.height ?? 0).toBeGreaterThanOrEqual((viewport?.height ?? 0) - 1);
 
-  // The flood covers the screen, flips the theme, then dissolves.
-  await expect(root).toHaveAttribute('data-theme', expected, { timeout: 4_000 });
-  await expect(wipe).toHaveCount(0, { timeout: 4_000 });
+  // The wave is see-through glass: blurred and tinted, never a solid sheet.
+  const glass = await ripple.evaluate((el) => {
+    const overlay = getComputedStyle(el);
+    const lens = el.querySelector('.theme-ripple__lens');
+    const lensStyle = lens ? getComputedStyle(lens) : null;
+    return {
+      overlayBackground: overlay.backgroundColor,
+      overlayPointerEvents: overlay.pointerEvents,
+      lensBackdrop: lensStyle?.backdropFilter ?? '',
+      lensOpacity: Number(lensStyle?.opacity ?? 1),
+      layers: el.children.length,
+    };
+  });
+  expect(glass.overlayBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(glass.overlayPointerEvents).toBe('none');
+  expect(glass.lensBackdrop).toContain('blur');
+  expect(glass.lensOpacity).toBeLessThan(1);
+  expect(glass.layers).toBe(3);
+
+  // Theme tokens glide between palettes on the way.
+  const transitionProperty = await root.evaluate(
+    (el) => getComputedStyle(el).transitionProperty,
+  );
+  expect(transitionProperty).toContain('--bg');
+
+  // The wave finishes and cleans itself up.
+  await expect(ripple).toHaveCount(0, { timeout: 4_000 });
   expect(await guest.page.evaluate(() => localStorage.getItem('vr-theme'))).toBe(expected);
+
+  // A second click brings the wave back in the other direction.
+  const next = expected === 'dark' ? 'light' : 'dark';
+  await lamp.click();
+  await expect(ripple).toHaveCount(1);
+  await expect(ripple).toHaveAttribute('data-theme', next);
+  await expect(root).toHaveAttribute('data-theme', next);
+  await expect(ripple).toHaveCount(0, { timeout: 4_000 });
 
   // Reduced motion swaps instantly with no overlay at all.
   await guest.page.emulateMedia({ reducedMotion: 'reduce' });
-  const next = expected === 'dark' ? 'light' : 'dark';
   await lamp.click();
-  await expect(root).toHaveAttribute('data-theme', next);
-  await expect(guest.page.locator('.theme-wipe')).toHaveCount(0);
+  await expect(root).toHaveAttribute('data-theme', expected);
+  await expect(guest.page.locator('.theme-ripple')).toHaveCount(0);
 
   await guest.context.close();
 });
@@ -670,10 +704,32 @@ test('watch rooms open as video, filter by kind, and pop chat above theater', as
   const frameBox = await frame.boundingBox();
   expect(frameBox?.width ?? 0).toBeGreaterThanOrEqual(200);
   expect(frameBox?.height ?? 0).toBeGreaterThanOrEqual(200);
+  const playerInstance = await frame.getAttribute('data-player-instance');
+  expect(playerInstance).toBeTruthy();
 
   // Theater covers the room panels; new chat messages from other people pop above it.
   await host.page.getByRole('button', { name: 'Theater', exact: true }).click();
   await expect(host.page.getByRole('button', { name: 'Exit theater' })).toBeVisible();
+  // Theater really is full-screen, not boxed into the stage card.
+  const theater = host.page.locator('[data-theater="true"]');
+  await expect(theater).toBeVisible();
+  const theaterBox = await theater.boundingBox();
+  const viewport = host.page.viewportSize();
+  expect(theaterBox?.width ?? 0).toBeGreaterThanOrEqual((viewport?.width ?? 0) - 1);
+  expect(theaterBox?.height ?? 0).toBeGreaterThanOrEqual((viewport?.height ?? 0) - 1);
+  // The mounted player survives the mode change instead of going black, and
+  // it stays big enough to actually watch.
+  await expect(frame).toBeVisible();
+  await expect(frame).toHaveAttribute('data-player-instance', playerInstance!);
+  const theaterFrameBox = await frame.boundingBox();
+  expect(theaterFrameBox?.width ?? 0).toBeGreaterThanOrEqual(200);
+  expect(theaterFrameBox?.height ?? 0).toBeGreaterThanOrEqual(200);
+
+  // Hosts can still pause and resume the room without leaving Theater.
+  await theater.getByRole('button', { name: 'Pause for everyone', exact: true }).click();
+  await expect(theater.getByRole('button', { name: 'Resume for everyone', exact: true })).toBeVisible();
+  await theater.getByRole('button', { name: 'Resume for everyone', exact: true }).click();
+  await expect(theater.getByRole('button', { name: 'Pause for everyone', exact: true })).toBeVisible();
   await openChat(guest.page);
   await sendChat(guest.page, 'popup one');
   const chatToasts = host.page.locator('[data-toast-kind="chat"]');
@@ -687,9 +743,13 @@ test('watch rooms open as video, filter by kind, and pop chat above theater', as
   await expect(chatToasts).toHaveCount(3);
   await expect(chatToasts.last()).toContainText('Bela Guest: popup four');
 
-  // Leaving reveals the typed room card in the lobby and the kind filter chips.
+  // Leaving theater returns the same live player to the room layout.
   await host.page.getByRole('button', { name: 'Exit theater' }).click();
   await expect(host.page.getByRole('button', { name: 'Exit theater' })).toHaveCount(0);
+  await expect(frame).toBeVisible();
+  await expect(frame).toHaveAttribute('data-player-instance', playerInstance!);
+
+  // Leaving reveals the typed room card in the lobby and the kind filter chips.
   await host.page.getByRole('link', { name: /Leave room/ }).click();
   await expect(host.page).toHaveURL('/rooms');
   const card = host.page.getByRole('button', { name: new RegExp(roomName) });

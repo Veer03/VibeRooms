@@ -83,10 +83,104 @@
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Radius of the theme paint flood. Registered so CSS can animate it. */
+/* Registered theme colours let the palette itself cross-fade while the glass
+   wave passes over it, instead of snapping between day and night. */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #121410;
+}
+@property --surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #191c16;
+}
+@property --surface-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #21251d;
+}
+@property --line {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2e3328;
+}
+@property --line-strong {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #454c3c;
+}
+@property --ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f4f0e3;
+}
+@property --ink-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #b6b8a7;
+}
+@property --ink-faint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8b8f7f;
+}
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f0774f;
+}
+@property --on-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1c0f09;
+}
+@property --live {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #63d488;
+}
+@property --danger {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ff8073;
+}
+@property --danger-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(255, 128, 115, 0.12);
+}
+@property --warn {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f2c15c;
+}
+@property --favorite {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6c453;
+}
+@property --btn-bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f4f0e3;
+}
+@property --btn-bg-hover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fffdf6;
+}
+@property --btn-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1b1f16;
+}
+
+/* Radius of the glass ripple wave. Registered so CSS can animate it and the
+   layers inside the overlay can inherit the growing radius. */
 @property --wipe-r {
   syntax: "<length>";
-  inherits: false;
+  inherits: true;
   initial-value: 0px;
 }
 
@@ -97,6 +191,37 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* The background and surfaces glide from day to night (and back) over the
+       whole wave. Text colours swap quickly near the midpoint of that glide,
+       while the background is mid-tone, so the page keeps readable contrast
+       instead of fading text and paper through the same grey. */
+    transition:
+      --bg 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --surface 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --surface-2 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --line 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --line-strong 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --accent 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --live 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --danger 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --danger-soft 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --warn 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --favorite 900ms cubic-bezier(0.4, 0, 0.2, 1),
+      --ink 1ms linear var(--ink-swap-delay),
+      --ink-muted 1ms linear var(--ink-swap-delay),
+      --ink-faint 1ms linear var(--ink-swap-delay),
+      --on-accent 1ms linear var(--ink-swap-delay),
+      --btn-bg 1ms linear var(--ink-swap-delay),
+      --btn-bg-hover 1ms linear var(--ink-swap-delay),
+      --btn-ink 1ms linear var(--ink-swap-delay);
+  }
+  /* Light -> dark passes the mid-grey crossover slightly later than the
+     dark -> light trip, and text swaps exactly there so contrast never dips. */
+  html {
+    --ink-swap-delay: 300ms;
+  }
+  html[data-theme="dark"] {
+    --ink-swap-delay: 340ms;
   }
   html,
   body,
@@ -112,7 +237,6 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    transition: background-color 0.28s ease, color 0.28s ease;
   }
   h1,
   h2,
@@ -466,72 +590,128 @@
     animation: vr-lamp-bob 0.45s ease;
   }
 
-  /* Theme paint flood — created on demand by lib/theme.ts, covered by the
-     incoming theme's own tokens via data-theme. The mask reveals a feathered
-     edge that spreads until the whole screen is painted. */
-  .theme-wipe {
+  /* Theme glass wave — created on demand by lib/theme.ts. A soft, translucent
+     band of wavy glass sweeps out from the lamp while the page underneath
+     visibly changes palette. Nothing here is opaque: the room stays readable
+     the whole way through. */
+  .theme-ripple {
     --wipe-x: 50vw;
     --wipe-y: 0px;
     --wipe-r: 0px;
+    --ripple-tint: #fff3dc;
+    --ripple-hi: #ffffff;
+    --ripple-warm: #ffbe78;
+    --ripple-shadow: #6b5b43;
     position: fixed;
     inset: 0;
     z-index: 64;
     pointer-events: none;
     overflow: hidden;
-    background:
-      radial-gradient(
-        circle at var(--wipe-x) var(--wipe-y),
-        color-mix(in srgb, var(--accent) 16%, transparent) 0,
-        transparent 70vmax
-      ),
-      var(--bg);
+    animation: vr-ripple-sweep 1000ms cubic-bezier(0.4, 0.05, 0.3, 1) both;
+    transition: opacity 240ms ease-out;
+    will-change: opacity;
+  }
+  .theme-ripple[data-theme="dark"] {
+    --ripple-tint: #1b2430;
+    --ripple-hi: #b8d4ff;
+    --ripple-warm: #ffcb7a;
+    --ripple-shadow: #030812;
+  }
+  .theme-ripple--out {
+    opacity: 0;
+  }
+  .theme-ripple__lens,
+  .theme-ripple__sheen,
+  .theme-ripple__crest {
+    position: absolute;
+    inset: 0;
+    display: block;
     -webkit-mask-image: radial-gradient(
       circle at var(--wipe-x) var(--wipe-y),
-      #000 calc(var(--wipe-r) - 11vmax),
-      transparent calc(var(--wipe-r) + 1vmax)
+      transparent calc(var(--wipe-r) - 20vmax),
+      rgba(0, 0, 0, 0.3) calc(var(--wipe-r) - 14vmax),
+      #000 calc(var(--wipe-r) - 7vmax),
+      #000 calc(var(--wipe-r) - 0.5vmax),
+      transparent calc(var(--wipe-r) + 5vmax)
     );
     mask-image: radial-gradient(
       circle at var(--wipe-x) var(--wipe-y),
-      #000 calc(var(--wipe-r) - 11vmax),
-      transparent calc(var(--wipe-r) + 1vmax)
+      transparent calc(var(--wipe-r) - 20vmax),
+      rgba(0, 0, 0, 0.3) calc(var(--wipe-r) - 14vmax),
+      #000 calc(var(--wipe-r) - 7vmax),
+      #000 calc(var(--wipe-r) - 0.5vmax),
+      transparent calc(var(--wipe-r) + 5vmax)
     );
-    animation: vr-wipe-spread 820ms cubic-bezier(0.5, 0.05, 0.2, 1) both;
-    transition: opacity 320ms ease-out;
-    will-change: mask-image, opacity;
   }
-  .theme-wipe--clip {
-    -webkit-mask-image: none;
-    mask-image: none;
-    animation: none;
+  /* Frosted, tinted body of the glass band. The content underneath shows
+     through the blur and keeps changing colour. */
+  .theme-ripple__lens {
+    background:
+      radial-gradient(
+        circle at var(--wipe-x) var(--wipe-y),
+        transparent calc(var(--wipe-r) - 20vmax),
+        color-mix(in srgb, var(--ripple-warm) 34%, transparent) calc(var(--wipe-r) - 12vmax),
+        color-mix(in srgb, var(--ripple-hi) 38%, transparent) calc(var(--wipe-r) - 3vmax),
+        color-mix(in srgb, var(--ripple-tint) 44%, transparent) calc(var(--wipe-r) + 1vmax),
+        transparent calc(var(--wipe-r) + 6vmax)
+      ),
+      linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--ripple-tint) 22%, transparent),
+        transparent 48%,
+        color-mix(in srgb, var(--ripple-hi) 20%, transparent)
+      );
+    -webkit-backdrop-filter: blur(6px) saturate(1.22) brightness(1.04);
+    backdrop-filter: blur(6px) saturate(1.22) brightness(1.04);
+    opacity: 0.95;
   }
-  .theme-wipe--out {
-    opacity: 0;
+  /* Wavy caustics and specular streaks, warped by the SVG displacement map. */
+  .theme-ripple__sheen {
+    background:
+      repeating-radial-gradient(
+        circle at var(--wipe-x) var(--wipe-y),
+        transparent 0 2vmax,
+        color-mix(in srgb, var(--ripple-shadow) 24%, transparent) 2vmax 3vmax,
+        transparent 3vmax 4vmax,
+        color-mix(in srgb, var(--ripple-hi) 52%, transparent) 4vmax 5vmax,
+        transparent 5vmax 7.4vmax
+      ),
+      conic-gradient(
+        from 200deg at var(--wipe-x) var(--wipe-y),
+        transparent 0deg,
+        color-mix(in srgb, var(--ripple-hi) 68%, transparent) 38deg,
+        transparent 92deg,
+        color-mix(in srgb, var(--ripple-warm) 62%, transparent) 152deg,
+        transparent 208deg,
+        color-mix(in srgb, var(--ripple-hi) 56%, transparent) 264deg,
+        transparent 320deg
+      );
+    filter: url(#vr-glass-warp);
+    opacity: 0.9;
   }
-  .theme-wipe::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-    opacity: var(--grain-opacity);
-    mix-blend-mode: overlay;
-  }
-  .theme-wipe::after {
-    content: "";
-    position: absolute;
-    inset: 0;
+  /* Bright crest riding the leading edge of the wave. */
+  .theme-ripple__crest {
     background: radial-gradient(
       circle at var(--wipe-x) var(--wipe-y),
-      transparent calc(var(--wipe-r) - 18vmax),
-      color-mix(in srgb, var(--wipe-edge, #ffd27a) 42%, transparent) calc(var(--wipe-r) - 8vmax),
-      transparent calc(var(--wipe-r) + 1vmax)
+      transparent calc(var(--wipe-r) - 8vmax),
+      color-mix(in srgb, var(--ripple-hi) 72%, transparent) calc(var(--wipe-r) - 2vmax),
+      color-mix(in srgb, var(--ripple-warm) 56%, transparent) calc(var(--wipe-r) + 1.5vmax),
+      transparent calc(var(--wipe-r) + 6vmax)
     );
-    mix-blend-mode: soft-light;
+    filter: url(#vr-glass-warp) blur(0.4px);
+    opacity: 0.92;
   }
-  .theme-wipe[data-theme="dark"] {
-    --wipe-edge: #9fc4ff;
+  /* Fallback for engines without animatable custom properties: JS animates a
+     circular clip-path instead, while the glass layers stay full-strength. */
+  .theme-ripple--clip {
+    animation: none;
+    --wipe-r: 42vmax;
   }
-  .theme-wipe[data-theme="light"] {
-    --wipe-edge: #ffd27a;
+  .theme-ripple--clip .theme-ripple__lens,
+  .theme-ripple--clip .theme-ripple__sheen,
+  .theme-ripple--clip .theme-ripple__crest {
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   /* Live dot + equalizer */
@@ -940,12 +1120,12 @@
   }
 }
 
-@keyframes vr-wipe-spread {
+@keyframes vr-ripple-sweep {
   from {
     --wipe-r: 0px;
   }
   to {
-    --wipe-r: 170vmax;
+    --wipe-r: 128vmax;
   }
 }
 

@@ -10,8 +10,8 @@ export default function ThemeLamp({ className = '' }: { className?: string }) {
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   function handleToggle(event: MouseEvent<HTMLButtonElement>) {
-    // The paint flood starts at the glowing bulb (see the SVG: bulb at 20,25
-    // in a 40×44 viewBox), so the room's light literally pours from the lamp.
+    // The glass wave starts at the glowing bulb (see the SVG: bulb at 20,25
+    // in a 40×44 viewBox), so the new light ripples out from the lamp.
     const rect = event.currentTarget.getBoundingClientRect();
     toggle({
       x: rect.left + rect.width / 2,

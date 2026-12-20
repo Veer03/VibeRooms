@@ -16,7 +16,7 @@ const motionQuery = (matches: boolean) =>
 
 const originalAnimate = Element.prototype.animate;
 
-function dispatchAnimationEnd(element: Element, animationName = 'vr-wipe-spread') {
+function dispatchAnimationEnd(element: Element, animationName = 'vr-ripple-sweep') {
   const event = new Event('animationend');
   Object.defineProperty(event, 'animationName', { value: animationName });
   element.dispatchEvent(event);
@@ -53,38 +53,44 @@ describe('theme', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(localStorage.getItem('vr-theme')).toBe('light');
     expect(seen).toEqual(['light']);
-    expect(document.querySelector('.theme-wipe')).toBeNull();
+    expect(document.querySelector('.theme-ripple')).toBeNull();
   });
 
-  it('floods the incoming theme across the screen and flips under the cover', () => {
+  it('changes the palette right away and sweeps a wavy glass band across it', () => {
     vi.useFakeTimers();
     vi.stubGlobal('CSS', { registerProperty: vi.fn() });
     document.documentElement.dataset.theme = 'dark';
 
     toggleTheme({ x: 120, y: 240 });
-    const overlay = document.querySelector<HTMLElement>('.theme-wipe');
+    // The page morphs immediately instead of waiting behind an opaque cover.
+    expect(getTheme()).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(localStorage.getItem('vr-theme')).toBe('light');
+
+    const overlay = document.querySelector<HTMLElement>('.theme-ripple');
     expect(overlay).not.toBeNull();
     expect(overlay!.dataset.theme).toBe('light');
     expect(overlay!.getAttribute('aria-hidden')).toBe('true');
     expect(overlay!.style.getPropertyValue('--wipe-x')).toBe('120px');
     expect(overlay!.style.getPropertyValue('--wipe-y')).toBe('240px');
-    // The page stays on the old theme until the paint has covered it.
-    expect(getTheme()).toBe('dark');
+    expect(overlay!.querySelector('.theme-ripple__lens')).not.toBeNull();
+    expect(overlay!.querySelector('.theme-ripple__sheen')).not.toBeNull();
+    expect(overlay!.querySelector('.theme-ripple__crest')).not.toBeNull();
+    // The displacement filter that makes the highlights wavy is in the DOM.
+    expect(document.querySelector('#vr-glass-warp')).not.toBeNull();
 
-    // Unrelated animations ending on the overlay must not flip the theme early.
+    // Unrelated animations ending on the overlay must not end the wave early.
     dispatchAnimationEnd(overlay!, 'some-other-animation');
-    expect(getTheme()).toBe('dark');
+    expect(overlay!.classList.contains('theme-ripple--out')).toBe(false);
 
     dispatchAnimationEnd(overlay!);
-    expect(getTheme()).toBe('light');
-    expect(localStorage.getItem('vr-theme')).toBe('light');
-    expect(overlay!.classList.contains('theme-wipe--out')).toBe(true);
+    expect(overlay!.classList.contains('theme-ripple--out')).toBe(true);
 
     vi.advanceTimersByTime(450);
-    expect(document.querySelector('.theme-wipe')).toBeNull();
+    expect(document.querySelector('.theme-ripple')).toBeNull();
   });
 
-  it('falls back to a circular clip-path wipe when mask properties are unavailable', () => {
+  it('falls back to a circular clip-path sweep without animatable custom properties', () => {
     vi.useFakeTimers();
     vi.stubGlobal('CSS', {});
     document.documentElement.dataset.theme = 'dark';
@@ -98,21 +104,23 @@ describe('theme', () => {
     Element.prototype.animate = animate as unknown as typeof Element.prototype.animate;
 
     toggleTheme({ x: 40, y: 60 });
-    const overlay = document.querySelector<HTMLElement>('.theme-wipe');
+    expect(getTheme()).toBe('light');
+    const overlay = document.querySelector<HTMLElement>('.theme-ripple');
     expect(overlay).not.toBeNull();
-    expect(overlay!.classList.contains('theme-wipe--clip')).toBe(true);
+    expect(overlay!.classList.contains('theme-ripple--clip')).toBe(true);
     expect(animate).toHaveBeenCalledTimes(1);
     const keyframes = animate.mock.calls[0]![0];
     expect(keyframes[0]?.clipPath).toContain('circle(0px at 40px 60px)');
     expect(keyframes[1]?.clipPath).toContain('at 40px 60px)');
-    expect(getTheme()).toBe('dark');
+    expect(overlay!.classList.contains('theme-ripple--out')).toBe(false);
 
     finish!();
-    expect(getTheme()).toBe('light');
-    expect(overlay!.classList.contains('theme-wipe--out')).toBe(true);
+    expect(overlay!.classList.contains('theme-ripple--out')).toBe(true);
+    vi.advanceTimersByTime(450);
+    expect(document.querySelector('.theme-ripple')).toBeNull();
   });
 
-  it('lands an in-flight wipe before starting the next so rapid clicks toggle back', () => {
+  it('drops an in-flight wave on rapid clicks and starts the next from the new spot', () => {
     vi.useFakeTimers();
     vi.stubGlobal('CSS', { registerProperty: vi.fn() });
     document.documentElement.dataset.theme = 'dark';
@@ -120,17 +128,16 @@ describe('theme', () => {
     toggleTheme({ x: 10, y: 10 });
     toggleTheme({ x: 20, y: 20 });
 
-    // The first click landed immediately (dark -> light) and the second wipe
-    // targets dark, starting again from the new click position.
-    expect(getTheme()).toBe('light');
-    const wipes = [...document.querySelectorAll<HTMLElement>('.theme-wipe')];
-    expect(wipes).toHaveLength(2);
-    expect(wipes[0]!.classList.contains('theme-wipe--out')).toBe(true);
-    expect(wipes[1]!.dataset.theme).toBe('dark');
-    expect(wipes[1]!.style.getPropertyValue('--wipe-x')).toBe('20px');
-
-    dispatchAnimationEnd(wipes[1]!);
+    // The palette toggled twice (dark -> light -> dark) and only one wave runs.
     expect(getTheme()).toBe('dark');
+    const ripples = [...document.querySelectorAll<HTMLElement>('.theme-ripple')];
+    expect(ripples).toHaveLength(1);
+    expect(ripples[0]!.dataset.theme).toBe('dark');
+    expect(ripples[0]!.style.getPropertyValue('--wipe-x')).toBe('20px');
+    expect(ripples[0]!.style.getPropertyValue('--wipe-y')).toBe('20px');
+
+    dispatchAnimationEnd(ripples[0]!);
+    expect(ripples[0]!.classList.contains('theme-ripple--out')).toBe(true);
   });
 
   it('switches instantly when reduced motion is requested', () => {
@@ -140,7 +147,7 @@ describe('theme', () => {
 
     toggleTheme({ x: 10, y: 10 });
     expect(getTheme()).toBe('light');
-    expect(document.querySelector('.theme-wipe')).toBeNull();
+    expect(document.querySelector('.theme-ripple')).toBeNull();
   });
 
   it('switches instantly when matchMedia is unavailable', () => {
@@ -150,6 +157,6 @@ describe('theme', () => {
 
     toggleTheme({ x: 10, y: 10 });
     expect(getTheme()).toBe('light');
-    expect(document.querySelector('.theme-wipe')).toBeNull();
+    expect(document.querySelector('.theme-ripple')).toBeNull();
   });
 });

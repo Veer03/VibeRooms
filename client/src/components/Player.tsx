@@ -14,6 +14,13 @@ export type PlayerProps = {
   initialMode?: 'music' | 'video';
   /** Called whenever the viewer enters or leaves Theater mode. */
   onTheaterChange?: (active: boolean) => void;
+  /** Room playback controls, surfaced inside Theater so mods never have to leave it. */
+  canControlPlayback?: boolean;
+  skipState?: { votes: number; needed: number };
+  onPause?: () => void;
+  onResume?: () => void;
+  onSkipVote?: () => void;
+  onAddSong?: () => void;
 };
 
 type PlayerMode = 'music' | 'video' | 'theater';
@@ -33,6 +40,12 @@ export default function Player({
   onLocalControlBlocked,
   initialMode,
   onTheaterChange,
+  canControlPlayback,
+  skipState,
+  onPause,
+  onResume,
+  onSkipVote,
+  onAddSong,
 }: PlayerProps) {
   const source = playback.source;
   if (!source) {
@@ -52,6 +65,12 @@ export default function Player({
         onLocalControlBlocked={onLocalControlBlocked}
         initialMode={initialMode}
         onTheaterChange={onTheaterChange}
+        canControlPlayback={canControlPlayback}
+        skipState={skipState}
+        onPause={onPause}
+        onResume={onResume}
+        onSkipVote={onSkipVote}
+        onAddSong={onAddSong}
       />
     );
   }
@@ -74,6 +93,12 @@ function YouTubePlayer({
   onLocalControlBlocked,
   initialMode = 'video',
   onTheaterChange,
+  canControlPlayback = false,
+  skipState,
+  onPause,
+  onResume,
+  onSkipVote,
+  onAddSong,
 }: PlayerProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YTPlayer | null>(null);
@@ -245,10 +270,12 @@ function YouTubePlayer({
   const isTheater = mode === 'theater';
   const artworkUrl = playback.source?.thumbnailUrl;
 
-  // The iframe wrapper keeps the same React position in every mode so the
-  // mounted YouTube player is never hidden, remounted, or covered by overlays.
+  // One frame element, kept at the same React position and key in every mode.
+  // The mounted YouTube iframe therefore survives Music <-> Video <-> Theater
+  // instead of being torn down and left pointing at a detached DOM node.
   const frame = (
     <div
+      key="video"
       className={
         isTheater
           ? 'aspect-video min-h-[210px] w-full max-w-[min(100%,calc((100dvh-8rem)*16/9))] overflow-hidden rounded-2xl border border-line-strong bg-black shadow-2xl'
@@ -261,41 +288,41 @@ function YouTubePlayer({
     </div>
   );
 
-  if (isTheater) {
-    return (
-      <div className="fixed inset-0 z-[60] flex flex-col gap-3 overflow-y-auto bg-bg/97 p-4 text-ink backdrop-blur-sm sm:gap-4 sm:p-6">
-        <div className="flex items-center justify-between gap-4">
+  return (
+    <div
+      data-theater={isTheater ? 'true' : undefined}
+      className={
+        isTheater
+          ? 'fixed inset-0 z-[60] flex flex-col gap-3 overflow-y-auto bg-bg/97 p-4 text-ink backdrop-blur-sm sm:gap-4 sm:p-6'
+          : 'flex h-full w-full flex-col gap-1.5'
+      }
+    >
+      {isTheater && (
+        <div key="theater-header" className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="truncate font-display text-lg font-semibold sm:text-xl">
               {playback.song?.title}
             </p>
             <p className="truncate text-xs text-muted">{playback.song?.artist} · YouTube</p>
           </div>
-          <button type="button" onClick={() => setMode(lastNonTheaterModeRef.current)} className="btn btn-secondary btn-sm shrink-0">
+          <button
+            type="button"
+            onClick={() => setMode(lastNonTheaterModeRef.current)}
+            className="btn btn-secondary btn-sm shrink-0"
+          >
             Exit theater
           </button>
         </div>
-        <div className="flex min-h-0 flex-1 items-center justify-center">{frame}</div>
-        {loadError && <p className="text-xs text-danger">{loadError}</p>}
-        {blocked && (
-          <button
-            type="button"
-            onClick={() => {
-              playerRef.current?.playVideo();
-              setBlocked(false);
-            }}
-            className="btn btn-primary btn-sm self-start"
-          >
-            Tap to play
-          </button>
-        )}
-      </div>
-    );
-  }
+      )}
 
-  return (
-    <div className="flex h-full w-full flex-col gap-1.5">
-      <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-[1.1rem] bg-[#0c0e0b]">
+      <div
+        key="stage"
+        className={
+          isTheater
+            ? 'flex min-h-0 flex-1 items-center justify-center'
+            : 'relative flex min-h-0 flex-1 overflow-hidden rounded-[1.1rem] bg-[#0c0e0b]'
+        }
+      >
         {isMusic && (
           <>
             <div className="absolute inset-0 z-0" aria-hidden="true">
@@ -335,33 +362,71 @@ function YouTubePlayer({
         {frame}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-[0.64rem] font-bold uppercase tracking-[0.14em] text-faint">View</span>
-        {MODES.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => chooseMode(entry.id)}
-            aria-pressed={mode === entry.id}
-            className={`chip chip--button !py-1 ${mode === entry.id ? 'chip--active' : ''}`}
-          >
-            {entry.label}
-          </button>
-        ))}
-        {loadError && <span className="text-xs text-danger">{loadError}</span>}
-        {blocked && (
-          <button
-            type="button"
-            onClick={() => {
-              playerRef.current?.playVideo();
-              setBlocked(false);
-            }}
-            className="btn btn-primary btn-xs ml-auto"
-          >
-            Tap to play
-          </button>
-        )}
-      </div>
+      {isTheater ? (
+        <div key="theater-footer" className="flex flex-wrap items-center gap-2">
+          {canControlPlayback && playback.status === 'playing' && onPause && (
+            <button type="button" onClick={onPause} className="btn btn-primary btn-sm">
+              Pause for everyone
+            </button>
+          )}
+          {canControlPlayback && playback.status === 'paused' && onResume && (
+            <button type="button" onClick={onResume} className="btn btn-primary btn-sm">
+              Resume for everyone
+            </button>
+          )}
+          {onSkipVote && skipState && (
+            <button type="button" onClick={onSkipVote} className="btn btn-secondary btn-sm">
+              Skip ({skipState.votes}/{skipState.needed})
+            </button>
+          )}
+          {onAddSong && (
+            <button type="button" onClick={onAddSong} className="btn btn-secondary btn-sm">
+              Add to queue
+            </button>
+          )}
+          {loadError && <p className="text-xs text-danger">{loadError}</p>}
+          {blocked && (
+            <button
+              type="button"
+              onClick={() => {
+                playerRef.current?.playVideo();
+                setBlocked(false);
+              }}
+              className="btn btn-primary btn-sm self-start"
+            >
+              Tap to play
+            </button>
+          )}
+        </div>
+      ) : (
+        <div key="controls" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-[0.64rem] font-bold uppercase tracking-[0.14em] text-faint">View</span>
+          {MODES.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => chooseMode(entry.id)}
+              aria-pressed={mode === entry.id}
+              className={`chip chip--button !py-1 ${mode === entry.id ? 'chip--active' : ''}`}
+            >
+              {entry.label}
+            </button>
+          ))}
+          {loadError && <span className="text-xs text-danger">{loadError}</span>}
+          {blocked && (
+            <button
+              type="button"
+              onClick={() => {
+                playerRef.current?.playVideo();
+                setBlocked(false);
+              }}
+              className="btn btn-primary btn-xs ml-auto"
+            >
+              Tap to play
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

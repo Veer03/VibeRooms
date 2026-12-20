@@ -6,12 +6,14 @@ export type SetThemeOptions = { origin?: WipeOrigin; animate?: boolean };
 
 const STORAGE_KEY = 'vr-theme';
 const EVENT = 'vr-theme-change';
-const WIPE_ANIMATION = 'vr-wipe-spread';
-const WIPE_DURATION_MS = 820;
-const WIPE_FADE_MS = 320;
+const RIPPLE_ANIMATION = 'vr-ripple-sweep';
+const RIPPLE_DURATION_MS = 1000;
+const RIPPLE_FADE_MS = 240;
+const RIPPLE_EASING = 'cubic-bezier(0.4, 0.05, 0.3, 1)';
+const FILTER_ID = 'vr-glass-warp';
 
-/** Lands (commits + fades) the wipe that is currently spreading, if any. */
-let landActiveWipe: (() => void) | null = null;
+/** Removes the glass ripple that is currently playing, if any. */
+let stopActiveRipple: (() => void) | null = null;
 
 function currentTheme(): Theme {
   if (typeof document === 'undefined') return 'dark';
@@ -44,68 +46,115 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function supportsMaskWipe(): boolean {
-  // The feathered edge relies on an animatable registered custom property
-  // (`--wipe-r` in index.css), which ships alongside CSS.registerProperty.
+function supportsMaskRipple(): boolean {
+  // The glass ripple animates the registered `--wipe-r` radius that drives its
+  // masks and gradients, which ships alongside CSS.registerProperty.
   return typeof CSS !== 'undefined' && typeof CSS.registerProperty === 'function';
 }
 
-function shouldAnimateWipe(): boolean {
+function shouldAnimateRipple(): boolean {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false;
   if (document.visibilityState === 'hidden') return false;
   if (typeof window.matchMedia !== 'function') return false;
   if (prefersReducedMotion()) return false;
-  if (supportsMaskWipe()) return true;
-  // Older engines still get the flood with a crisp circular clip-path edge.
+  if (supportsMaskRipple()) return true;
+  // Older engines still get a glassy circular sweep through WAAPI clip-path.
   return typeof Element.prototype.animate === 'function';
 }
 
 /**
- * Floods the incoming theme across the viewport from `origin`, like paint
- * spreading over the screen. The theme flips while the flood fully covers the
- * page, then the paint dissolves to reveal it.
+ * Adds the SVG displacement map that warps the ripple's highlights into
+ * wavy glass. Created once and reused by every ripple.
  */
-function startWipe(target: Theme, origin: WipeOrigin): void {
-  // Land any wipe already spreading so rapid clicks start cleanly from the new
-  // lamp position. The old overlay keeps fading above the freshly applied
-  // theme, so there is no flash between floods.
-  landActiveWipe?.();
+function ensureWarpFilter(): void {
+  if (document.getElementById(FILTER_ID)) return;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.position = 'absolute';
+  svg.style.width = '0';
+  svg.style.height = '0';
+  svg.style.pointerEvents = 'none';
+  svg.innerHTML =
+    `<defs><filter id="${FILTER_ID}" x="-15%" y="-15%" width="130%" height="130%" ` +
+    'color-interpolation-filters="sRGB">' +
+    '<feTurbulence type="fractalNoise" baseFrequency="0.009 0.015" numOctaves="2" seed="11" result="noise"/>' +
+    '<feDisplacementMap in="SourceGraphic" in2="noise" scale="46" xChannelSelector="R" yChannelSelector="G"/>' +
+    '</filter></defs>';
+  document.body.appendChild(svg);
+}
+
+/**
+ * Sweeps a translucent band of wavy glass out from `origin` while the page
+ * underneath cross-fades to the new theme. Nothing is opaque, so the room,
+ * lobby, or landing page stays visible and its colours visibly change through
+ * the glass. The palette itself is already morphing via CSS transitions.
+ */
+function startRipple(target: Theme, origin: WipeOrigin): void {
+  // Rapid re-clicks drop the old wave and start fresh from the new lamp.
+  stopActiveRipple?.();
+  ensureWarpFilter();
 
   const overlay = document.createElement('div');
-  overlay.className = 'theme-wipe';
+  overlay.className = 'theme-ripple';
   overlay.dataset.theme = target;
   overlay.setAttribute('aria-hidden', 'true');
   overlay.style.setProperty('--wipe-x', `${origin.x}px`);
   overlay.style.setProperty('--wipe-y', `${origin.y}px`);
+
+  for (const layer of ['lens', 'sheen', 'crest']) {
+    const span = document.createElement('span');
+    span.className = `theme-ripple__${layer}`;
+    overlay.appendChild(span);
+  }
   document.body.appendChild(overlay);
 
-  let landed = false;
+  let cleaned = false;
+  let timeout = 0;
+  let fadeTimer = 0;
   let clipAnimation: Animation | null = null;
 
-  function land() {
-    if (landed) return;
-    landed = true;
+  function remove() {
+    if (cleaned) return;
+    cleaned = true;
     window.clearTimeout(timeout);
+    window.clearTimeout(fadeTimer);
     overlay.removeEventListener('animationend', onAnimationEnd);
-    clipAnimation?.removeEventListener('finish', land);
-    if (landActiveWipe === land) landActiveWipe = null;
-    applyTheme(target);
-    overlay.classList.add('theme-wipe--out');
-    window.setTimeout(() => overlay.remove(), WIPE_FADE_MS + 80);
+    clipAnimation?.removeEventListener('finish', finish);
+    clipAnimation?.removeEventListener('cancel', finish);
+    overlay.remove();
+    if (stopActiveRipple === stop) stopActiveRipple = null;
+  }
+
+  // Called once the wave has passed: ease out the last traces, then remove.
+  function finish() {
+    if (cleaned) return;
+    overlay.removeEventListener('animationend', onAnimationEnd);
+    clipAnimation?.removeEventListener('finish', finish);
+    clipAnimation?.removeEventListener('cancel', finish);
+    window.clearTimeout(timeout);
+    overlay.classList.add('theme-ripple--out');
+    fadeTimer = window.setTimeout(remove, RIPPLE_FADE_MS + 40);
+  }
+
+  function stop() {
+    // A new ripple supersedes this one immediately.
+    remove();
   }
 
   function onAnimationEnd(event: AnimationEvent) {
     if (event.target !== overlay) return;
-    if (event.animationName && event.animationName !== WIPE_ANIMATION) return;
-    land();
+    if (event.animationName && event.animationName !== RIPPLE_ANIMATION) return;
+    finish();
   }
 
-  landActiveWipe = land;
+  stopActiveRipple = stop;
 
-  if (supportsMaskWipe()) {
+  if (supportsMaskRipple()) {
     overlay.addEventListener('animationend', onAnimationEnd);
   } else {
-    overlay.classList.add('theme-wipe--clip');
+    overlay.classList.add('theme-ripple--clip');
     const w = window.innerWidth;
     const h = window.innerHeight;
     const radius =
@@ -116,32 +165,37 @@ function startWipe(target: Theme, origin: WipeOrigin): void {
         { clipPath: `circle(0px at ${origin.x}px ${origin.y}px)` },
         { clipPath: `circle(${radius}px at ${origin.x}px ${origin.y}px)` },
       ],
-      { duration: WIPE_DURATION_MS, easing: 'cubic-bezier(0.5, 0.05, 0.2, 1)', fill: 'forwards' },
+      {
+        duration: RIPPLE_DURATION_MS,
+        easing: RIPPLE_EASING,
+        fill: 'forwards',
+      },
     );
-    clipAnimation.addEventListener('finish', land);
-    clipAnimation.addEventListener('cancel', land);
+    clipAnimation.addEventListener('finish', finish);
+    clipAnimation.addEventListener('cancel', finish);
   }
 
   // Safety net in case the animation event never fires (throttled tab, etc.).
-  const timeout = window.setTimeout(land, WIPE_DURATION_MS + 160);
+  timeout = window.setTimeout(finish, RIPPLE_DURATION_MS + 160);
 }
 
 export function setTheme(theme: Theme, options: SetThemeOptions = {}): void {
   const { origin, animate = true } = options;
-  if (!animate || !origin || !shouldAnimateWipe()) {
-    // An instant switch supersedes any flood still in flight.
-    landActiveWipe?.();
-    applyTheme(theme);
+  if (currentTheme() === theme) {
+    stopActiveRipple?.();
     return;
   }
-  startWipe(theme, origin);
+  // Start the colour morph right away so the page itself visibly changes
+  // behind and around the glass wave.
+  applyTheme(theme);
+  if (!animate || !origin || !shouldAnimateRipple()) {
+    stopActiveRipple?.();
+    return;
+  }
+  startRipple(theme, origin);
 }
 
 export function toggleTheme(origin?: WipeOrigin): void {
-  // If a wipe is still spreading, land it first so the theme is already the
-  // target of that flood. A rapid second click should then toggle back from
-  // there rather than flood the same theme twice.
-  landActiveWipe?.();
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
   setTheme(next, origin ? { origin } : {});
 }

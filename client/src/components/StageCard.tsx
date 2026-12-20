@@ -182,6 +182,12 @@ export default function StageCard({
               onLocalControlBlocked={onLocalControlBlocked}
               initialMode={kindMeta.playerMode}
               onTheaterChange={onTheaterChange}
+              canControlPlayback={canControlPlayback}
+              skipState={skipState}
+              onPause={onPause}
+              onResume={onResume}
+              onSkipVote={onSkipVote}
+              onAddSong={onAddSong}
             />
           </div>
         )}
