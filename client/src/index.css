@@ -791,6 +791,178 @@
     width: min(100%, 42rem);
   }
 
+  /* Hidden love note overlay */
+  .love-note-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    overflow: hidden;
+    background:
+      radial-gradient(
+        55% 55% at 50% 42%,
+        color-mix(in srgb, var(--accent) 22%, transparent),
+        transparent 72%
+      ),
+      color-mix(in srgb, var(--bg) 76%, transparent);
+    backdrop-filter: blur(10px);
+    animation: vr-love-fade 0.3s ease both;
+  }
+  .love-note-hearts {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .love-note-heart {
+    position: absolute;
+    bottom: -4rem;
+    display: block;
+    color: color-mix(in srgb, var(--accent) 58%, #ff7aa2);
+    opacity: 0;
+    animation: vr-love-rise 14s linear 0s infinite;
+  }
+  .love-note-heart svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--accent) 35%, transparent));
+  }
+  .love-note-panel {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 33rem);
+    max-height: min(88dvh, 46rem);
+    overflow-y: auto;
+    padding: clamp(1.7rem, 5vw, 2.75rem) clamp(1.35rem, 5vw, 2.6rem)
+      clamp(1.5rem, 4vw, 2.25rem);
+    text-align: center;
+    color: var(--ink);
+    background:
+      radial-gradient(
+        120% 75% at 50% 0%,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        transparent 58%
+      ),
+      color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+    border-radius: 2rem;
+    box-shadow:
+      0 34px 90px -34px rgba(0, 0, 0, 0.6),
+      0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+    animation: vr-love-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.14) both;
+  }
+  .love-note-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0.55rem;
+    pointer-events: none;
+    border: 1px dashed color-mix(in srgb, var(--accent) 30%, transparent);
+    border-radius: 1.6rem;
+  }
+  .love-note-close {
+    position: absolute;
+    top: 0.95rem;
+    right: 0.95rem;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 2.15rem;
+    height: 2.15rem;
+    border-radius: 999px;
+    color: var(--ink-muted);
+    background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+    border: 1px solid var(--line);
+    transition:
+      color 0.2s ease,
+      border-color 0.2s ease,
+      transform 0.2s ease;
+  }
+  .love-note-close:hover,
+  .love-note-close:focus-visible {
+    color: var(--ink);
+    border-color: var(--line-strong);
+    transform: rotate(6deg);
+  }
+  .love-note-seal {
+    display: grid;
+    place-items: center;
+    width: 3.4rem;
+    height: 3.4rem;
+    margin: 0 auto 1rem;
+    border-radius: 999px;
+    color: #fff7f2;
+    background: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--accent) 72%, #ff7aa2),
+      color-mix(in srgb, var(--accent) 65%, #d6457a)
+    );
+    box-shadow: 0 12px 28px -12px color-mix(in srgb, var(--accent) 65%, transparent);
+    animation: vr-love-pulse 2.8s ease-in-out infinite;
+  }
+  .love-note-seal svg {
+    width: 1.65rem;
+    height: 1.65rem;
+  }
+  .love-note-eyebrow {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  }
+  .love-note-title {
+    margin-top: 0.45rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.9rem, 5.5vw, 2.7rem);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .love-note-body {
+    display: grid;
+    gap: 0.85rem;
+    margin-top: 1.1rem;
+    font-size: 0.95rem;
+    line-height: 1.72;
+    color: var(--ink-muted);
+  }
+  .love-note-body p:first-child {
+    color: var(--ink);
+  }
+  .love-note-signature {
+    margin-top: 1.35rem;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 1.05rem;
+    color: color-mix(in srgb, var(--accent) 72%, var(--ink));
+  }
+  .love-note-actions {
+    display: flex;
+    justify-content: center;
+    margin-top: 1.45rem;
+  }
+  .love-note-button {
+    padding-inline: 1.4rem;
+    border-radius: 999px;
+    border-color: transparent;
+    color: #fffaf5;
+    background: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--accent) 82%, #ffb199),
+      color-mix(in srgb, var(--accent) 88%, #e2557f)
+    );
+    box-shadow: 0 14px 30px -14px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  .love-note-button:hover,
+  .love-note-button:focus-visible {
+    filter: brightness(1.06);
+  }
+
   /* Room sleeve + vinyl */
   .sleeve-card {
     display: flex;
@@ -1181,6 +1353,53 @@
   }
 }
 
+@keyframes vr-love-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vr-love-pop {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vr-love-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes vr-love-rise {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-8deg) scale(0.7);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.65;
+  }
+  85% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(2.5rem, -118vh, 0) rotate(14deg) scale(1.04);
+    opacity: 0;
+  }
+}
+
 .vr-float {
   animation: vr-float 6s ease-in-out infinite;
 }
@@ -1217,5 +1436,14 @@
   }
   .reaction-bubble {
     animation: none !important;
+  }
+  .love-note-backdrop,
+  .love-note-panel,
+  .love-note-seal,
+  .love-note-heart {
+    animation: none !important;
+  }
+  .love-note-heart {
+    display: none;
   }
 }

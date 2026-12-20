@@ -768,3 +768,46 @@ test('watch rooms open as video, filter by kind, and pop chat above theater', as
   await guest.context.close();
   await host.context.close();
 });
+
+test('hidden love note opens after Ctrl+Shift then dumd and closes with Escape', async ({
+  browser,
+}) => {
+  const guest = await openGuest(browser, 'Secret Guest');
+  const page = guest.page;
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  // Plain typing (even the secret word) stays harmless.
+  await page.keyboard.type('dumd');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // A clean Ctrl+Shift tap arms the word for a few seconds.
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Shift');
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Control');
+  await page.keyboard.type('dumd');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.love-note-seal')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Keep this one ♥' })).toBeVisible();
+
+  // Escape closes it and the page behind stays usable.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  // Holding Ctrl+Shift while typing the word works too (and consumes the combo).
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Shift');
+  for (const code of ['KeyD', 'KeyU', 'KeyM', 'KeyD']) {
+    await page.keyboard.press(code, { delay: 40 });
+  }
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Control');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close love note' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await guest.context.close();
+});

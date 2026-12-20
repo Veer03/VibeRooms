@@ -12,3 +12,5 @@ test-results/
 playwright-report/
 blob-report/
 .playwright/
+# Private love-note easter egg content (keep on your machine only).
+client/src/lib/loveNote.local.ts

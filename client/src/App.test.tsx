@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { getLoveNote } from './lib/loveNote';
 import App from './App';
 import { apiUrl } from './lib/api';
 
@@ -245,5 +246,92 @@ describe('App lobby', () => {
     const payload = JSON.parse(String(postCall![1]!.body)) as Record<string, unknown>;
     expect(payload.name).toBe('Friday Movie Night');
     expect(payload.kind).toBe('watch');
+  });
+});
+
+describe('App hidden love note', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    mockFetch();
+  });
+
+  function renderApp() {
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+  }
+
+  function tapCtrlShift() {
+    fireEvent.keyDown(window, { key: 'Control', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'Shift', ctrlKey: true, shiftKey: true });
+    fireEvent.keyUp(window, { key: 'Shift' });
+    fireEvent.keyUp(window, { key: 'Control' });
+  }
+
+  function typeWord(target: Window | Element = window, word = 'dumd') {
+    for (const char of word) fireEvent.keyDown(target, { key: char });
+  }
+
+  it('opens the love note after Ctrl+Shift then dumd and closes with Escape', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    tapCtrlShift();
+    typeWord();
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    const note = getLoveNote();
+    expect(within(dialog).getByRole('heading', { name: note.title })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(note.message[0]!);
+    expect(dialog).toHaveTextContent(note.signature);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('opens while Ctrl+Shift is held and closes from the button', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+
+    fireEvent.keyDown(window, { key: 'Control', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'Shift', ctrlKey: true, shiftKey: true });
+    for (const char of 'dumd') {
+      fireEvent.keyDown(window, { key: char, ctrlKey: true, shiftKey: true });
+    }
+    fireEvent.keyUp(window, { key: 'Shift' });
+    fireEvent.keyUp(window, { key: 'Control' });
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close love note' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('ignores the sequence while typing in an editable field or after a wrong word', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+    const search = screen.getByLabelText('Search rooms');
+
+    fireEvent.keyDown(search, { key: 'Control', ctrlKey: true });
+    fireEvent.keyDown(search, { key: 'Shift', ctrlKey: true, shiftKey: true });
+    fireEvent.keyUp(search, { key: 'Shift' });
+    fireEvent.keyUp(search, { key: 'Control' });
+    typeWord(search);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    tapCtrlShift();
+    typeWord(window, 'dump');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('');
+
+    // A wrong letter restarts the word; retyping it reveals the note.
+    typeWord(window, 'dumd');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
