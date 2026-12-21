@@ -10,10 +10,16 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
+  /** Express trust proxy setting (e.g. "1" behind Koyeb/Render). Defaults to 1 in production, false in dev. */
+  TRUST_PROXY: optionalString,
+  /** Maximum number of rooms kept in memory / persisted at once. */
+  MAX_ROOMS: z.coerce.number().int().positive().max(2000).default(300),
   /** Empty rooms are deleted from memory + Supabase after this many minutes. */
   ROOM_EMPTY_TTL_MINUTES: z.coerce.number().int().positive().default(120),
   /** Newly created empty rooms stay visible in the lobby for this many minutes. */
   ROOM_LOBBY_EMPTY_GRACE_MINUTES: z.coerce.number().nonnegative().default(5),
+  /** Snapshots untouched for this many days are removed from Supabase at boot. */
+  ROOM_SNAPSHOT_MAX_AGE_DAYS: z.coerce.number().int().positive().default(30),
 
   YOUTUBE_API_KEY: optionalString,
   LASTFM_API_KEY: optionalString,
@@ -27,6 +33,32 @@ const envSchema = z.object({
 });
 
 export type Config = z.infer<typeof envSchema>;
+
+/** Parse a comma-separated CLIENT_ORIGIN list (e.g. preview + production Vercel URLs). */
+export function parseClientOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+export function isOriginAllowed(origin: string | undefined, allowed: string[]): boolean {
+  // Same-origin, server-to-server, and non-browser clients send no Origin.
+  if (!origin) return true;
+  if (allowed.includes('*')) return true;
+  const normalized = origin.trim().replace(/\/+$/, '');
+  return allowed.includes(normalized);
+}
+
+/** Convert TRUST_PROXY env text into the value Express expects. */
+export function resolveTrustProxy(cfg: Pick<Config, 'TRUST_PROXY' | 'NODE_ENV'>): boolean | number | string {
+  if (cfg.TRUST_PROXY === undefined) return cfg.NODE_ENV === 'production' ? 1 : false;
+  const raw = cfg.TRUST_PROXY.trim().toLowerCase();
+  if (raw === 'true' || raw === 'yes') return true;
+  if (raw === 'false' || raw === 'no') return false;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return cfg.TRUST_PROXY;
+}
 
 export function loadConfig(raw: NodeJS.ProcessEnv = process.env): Config {
   const parsed = envSchema.safeParse(raw);

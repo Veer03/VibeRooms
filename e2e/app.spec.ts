@@ -53,10 +53,10 @@ async function createRoom(page: Page, options: CreateRoomOptions): Promise<strin
   if (options.kind) {
     await dialog.getByText(KIND_LABELS[options.kind], { exact: true }).click();
   }
-  const placeholder = options.kind === 'watch' ? 'Friday movie night' : 'Friday Punjabi night';
+  const placeholder = options.kind === 'watch' ? 'Friday movie night' : 'Friday pop night';
   await dialog.getByPlaceholder(placeholder).fill(options.name);
-  if (options.genre) await dialog.getByPlaceholder('Punjabi', { exact: true }).fill(options.genre);
-  if (options.language) await dialog.getByPlaceholder('Hindi', { exact: true }).fill(options.language);
+  if (options.genre) await dialog.getByPlaceholder('English Pop', { exact: true }).fill(options.genre);
+  if (options.language) await dialog.getByPlaceholder('English', { exact: true }).fill(options.language);
   if (options.isPublic === false) {
     await dialog.getByLabel(/Public room/).uncheck();
   }
@@ -212,7 +212,7 @@ test('landing story scrolls to live rooms and the lobby supports create, filter,
   // Private rooms can be opened by link but do not show up in the public lobby.
   const privateName = `Secret Room ${suffix}`;
   await host.page.getByRole('button', { name: 'Create a room' }).click();
-  await host.page.getByPlaceholder('Friday Punjabi night').fill(privateName);
+  await host.page.getByPlaceholder('Friday pop night').fill(privateName);
   await host.page.getByLabel(/Public room/).uncheck();
   await host.page.getByRole('button', { name: 'Create and open room' }).click();
   await expect(host.page).toHaveURL(/\/room\/[^/]+$/);
@@ -804,7 +804,8 @@ test('fresh visits open on cream paper and legal pages share the frosted footer'
 
   // The landing story keeps its tactile scroll thread, centered hero emblem, and headline.
   await expect(page.locator('.scroll-thread')).toBeVisible();
-  await expect(page.locator('.vr-hero-art')).toBeVisible();
+  await expect(page.locator('.vr-hero-art--phones')).toBeVisible();
+  await expect(page.locator('.vr-hero-art--disc')).toBeVisible();
   await expect(page.locator('.vr-page-light')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/same moment/i);
 

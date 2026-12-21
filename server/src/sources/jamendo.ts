@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ResolvedSong } from './youtube.js';
 import { config } from '../config.js';
 import { cacheGet, cacheSet, clearSearchStoreForTests } from './searchStore.js';
+import { httpsUrl, isHttpsDomainUrl } from './urls.js';
 
 /**
  * Optional Jamendo source. Uses the official Jamendo API v3.0
@@ -56,38 +57,24 @@ export function clearJamendoCache(): void {
 }
 
 export function isJamendoLink(input: string): boolean {
-  const raw = input.trim();
-  if (!raw) return false;
-  try {
-    const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    return host === 'jamendo.com' || host.endsWith('.jamendo.com');
-  } catch {
-    return false;
-  }
+  return Boolean(isHttpsDomainUrl(input, 'jamendo.com'));
 }
 
 export function extractJamendoTrackId(input: string): string | null {
-  const raw = input.trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
-    const match = url.pathname.match(/\/track\/(\d+)/i);
-    if (match?.[1]) return match[1];
-    if (url.hostname.toLowerCase().endsWith('jamendo.com')) {
-      const id = url.searchParams.get('id');
-      if (id && /^\d+$/.test(id)) return id;
-    }
-  } catch {
-    return null;
-  }
+  const url = isHttpsDomainUrl(input, 'jamendo.com');
+  if (!url) return null;
+  const match = url.pathname.match(/\/track\/(\d+)/i);
+  if (match?.[1]) return match[1];
+  const id = url.searchParams.get('id');
+  if (id && /^\d+$/.test(id)) return id;
   return null;
 }
 
 function toResult(track: JamendoTrack): JamendoSearchResult | null {
   const id = track.id === undefined || track.id === null ? '' : String(track.id);
-  const streamUrl = track.audio || track.audiodownload || '';
-  if (!id || !track.name || !streamUrl) return null;
+  if (!/^\d+$/.test(id) || !track.name) return null;
+  const streamUrl = httpsUrl(track.audio) ?? httpsUrl(track.audiodownload);
+  if (!streamUrl) return null;
   const durationMs = Math.round((track.duration ?? 0) * 1000);
   if (!Number.isFinite(durationMs) || durationMs <= 0) return null;
   return {
@@ -95,8 +82,8 @@ function toResult(track: JamendoTrack): JamendoSearchResult | null {
     title: track.name,
     artist: track.artist_name?.trim() || 'Unknown artist',
     durationMs,
-    thumbnailUrl: track.image || null,
-    url: track.shareurl || `https://www.jamendo.com/track/${id}`,
+    thumbnailUrl: httpsUrl(track.image),
+    url: httpsUrl(track.shareurl) ?? `https://www.jamendo.com/track/${id}`,
     streamUrl,
   };
 }
@@ -127,7 +114,7 @@ async function jamendoGet<T>(
     throw new JamendoError('Could not reach Jamendo right now', 'api_error');
   }
   if (!res.ok) {
-    throw new JamendoError(`Jamendo request failed (${res.status})`, 'api_error');
+    throw new JamendoError('Could not reach Jamendo right now', 'api_error');
   }
   try {
     return (await res.json()) as T;

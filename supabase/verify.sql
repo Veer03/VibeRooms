@@ -145,6 +145,18 @@ snapshot_policies_check as (
   where schemaname = 'public'
     and tablename = 'room_snapshots'
 ),
+service_tables_policies_check as (
+  select
+    'search_cache + quota_log have no client policies (service_role only)'::text as check_name,
+    (count(*) = 0) as passed,
+    (
+      count(*)::text || ' policies found' ||
+      coalesce(': ' || string_agg(tablename || '.' || policyname, ', ' order by tablename, policyname), '')
+    ) as details
+  from pg_policies
+  where schemaname = 'public'
+    and tablename in ('search_cache', 'quota_log')
+),
 grants_check as (
   select
     'service_role can read/write room_snapshots'::text as check_name,
@@ -221,6 +233,7 @@ from (
   union all select * from policies_check
   union all select * from columns_check
   union all select * from snapshot_policies_check
+  union all select * from service_tables_policies_check
   union all select * from grants_check
   union all select * from search_grants_check
   union all select * from index_check

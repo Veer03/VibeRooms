@@ -1,10 +1,12 @@
 /**
  * Love-note content for the hidden overlay.
  *
- * The generic fallback below is safe to commit. The personal note lives in
- * `loveNote.local.ts`, which is gitignored and loaded automatically at build
- * time when present on the machine (so the deployed site still shows it, but
- * it never lands in the repository).
+ * The generic fallback below is safe to commit. Personal wording can come from
+ * two places, both of which stay out of git:
+ *  - `loveNote.local.ts` (gitignored) for local builds, or
+ *  - `VITE_LOVE_NOTE_*` environment variables for hosted builds (e.g. Vercel),
+ *    where the build runs from GitHub and cannot see the local file.
+ * Environment variables win when both are present.
  */
 export type LoveNoteContent = {
   eyebrow: string;
@@ -26,24 +28,54 @@ export const FALLBACK_LOVE_NOTE: LoveNoteContent = {
 };
 
 type LocalLoveNote = Partial<LoveNoteContent>;
+type LoveNoteEnv = Record<string, string | undefined>;
 
-/** Merge a local override over the fallback, ignoring blank fields. */
-export function resolveLoveNote(local?: LocalLoveNote | null): LoveNoteContent {
-  if (!local) return FALLBACK_LOVE_NOTE;
+/** Split an env message into paragraphs; supports `\n`, real newlines, and blank-line blocks. */
+export function parseLoveNoteMessage(raw?: string | null): string[] {
+  const normalized = raw?.replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').trim();
+  if (!normalized) return [];
 
-  const eyebrow = local.eyebrow?.trim();
-  const title = local.title?.trim();
-  const signature = local.signature?.trim();
-  const message = Array.isArray(local.message)
-    ? local.message.map((paragraph) => paragraph.trim()).filter(Boolean)
+  const blocks = /\n\s*\n/.test(normalized)
+    ? normalized.split(/\n\s*\n/)
+    : normalized.split('\n');
+
+  return blocks.map((block) => block.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+}
+
+/** Build a partial note from `VITE_LOVE_NOTE_*` values (blank values are ignored later). */
+export function loveNoteFromEnv(env: LoveNoteEnv = import.meta.env as LoveNoteEnv): LocalLoveNote {
+  return {
+    eyebrow: env.VITE_LOVE_NOTE_EYEBROW,
+    title: env.VITE_LOVE_NOTE_TITLE,
+    message: parseLoveNoteMessage(env.VITE_LOVE_NOTE_MESSAGE),
+    signature: env.VITE_LOVE_NOTE_SIGNATURE,
+  };
+}
+
+function mergeLoveNote(base: LoveNoteContent, override?: LocalLoveNote | null): LoveNoteContent {
+  if (!override) return base;
+
+  const eyebrow = override.eyebrow?.trim();
+  const title = override.title?.trim();
+  const signature = override.signature?.trim();
+  const message = Array.isArray(override.message)
+    ? override.message.map((paragraph) => paragraph.trim()).filter(Boolean)
     : [];
 
   return {
-    eyebrow: eyebrow || FALLBACK_LOVE_NOTE.eyebrow,
-    title: title || FALLBACK_LOVE_NOTE.title,
-    message: message.length > 0 ? message : FALLBACK_LOVE_NOTE.message,
-    signature: signature || FALLBACK_LOVE_NOTE.signature,
+    eyebrow: eyebrow || base.eyebrow,
+    title: title || base.title,
+    message: message.length > 0 ? message : base.message,
+    signature: signature || base.signature,
   };
+}
+
+/** Merge overrides over the fallback, ignoring blank fields. Local file first, env wins. */
+export function resolveLoveNote(
+  local?: LocalLoveNote | null,
+  env?: LocalLoveNote | null,
+): LoveNoteContent {
+  return mergeLoveNote(mergeLoveNote(FALLBACK_LOVE_NOTE, local), env);
 }
 
 const localModules = import.meta.glob<{ default: LocalLoveNote }>('./loveNote.local.ts', {
@@ -52,5 +84,5 @@ const localModules = import.meta.glob<{ default: LocalLoveNote }>('./loveNote.lo
 
 export function getLoveNote(): LoveNoteContent {
   const local = Object.values(localModules)[0]?.default;
-  return resolveLoveNote(local);
+  return resolveLoveNote(local, loveNoteFromEnv());
 }

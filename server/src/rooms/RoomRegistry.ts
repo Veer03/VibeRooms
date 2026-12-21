@@ -3,6 +3,7 @@ import { DEFAULT_ROOM_KIND, RoomEngine } from '../engine/RoomEngine.js';
 import type { PublicRoom, RoomKind } from '@viberooms/shared';
 import { config } from '../config.js';
 import { createRoomStore, NoopRoomStore, type RoomStore } from '../db/roomStore.js';
+import { hashGuestSecret } from '../auth/guestCredential.js';
 
 export type CreateRoomInput = {
   name: string;
@@ -11,8 +12,17 @@ export type CreateRoomInput = {
   language?: string | null;
   isPublic?: boolean;
   hostId?: string | null;
+  /** Private guest secret that binds the host id to its owner. */
+  hostSecret?: string | null;
   maxMembers?: number;
 };
+
+export class RoomLimitError extends Error {
+  constructor() {
+    super('Room limit reached. Try again later.');
+    this.name = 'RoomLimitError';
+  }
+}
 
 function slugify(name: string): string {
   const base = name
@@ -38,8 +48,10 @@ export class RoomRegistry {
   constructor(private readonly store: RoomStore = new NoopRoomStore()) {}
 
   create(input: CreateRoomInput, now = Date.now()): PublicRoom {
+    if (this.rooms.size >= config.MAX_ROOMS) throw new RoomLimitError();
     const id = randomUUID();
     const slug = `${slugify(input.name)}-${id.slice(0, 6)}`;
+    const hostId = input.hostId?.trim() || null;
     const engine = new RoomEngine({
       id,
       name: input.name.trim().replace(/\s+/g, ' ').slice(0, 60),
@@ -50,7 +62,9 @@ export class RoomRegistry {
       isPublic: input.isPublic ?? true,
       maxMembers: input.maxMembers ?? 50,
       createdAt: now,
-      hostId: input.hostId ?? null,
+      hostId,
+      hostCredentialHash:
+        hostId && input.hostSecret ? hashGuestSecret(input.hostSecret) : null,
     });
     this.rooms.set(id, engine);
     void this.persist(engine);
@@ -59,9 +73,18 @@ export class RoomRegistry {
 
   /** Load persisted rooms on boot. Returns how many were restored. */
   async load(): Promise<number> {
+    // Remove snapshots nobody has touched in a long time so abandoned rooms
+    // cannot accumulate in Supabase forever.
+    try {
+      const cutoff = new Date(Date.now() - config.ROOM_SNAPSHOT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
+      await this.store.removeStale(cutoff);
+    } catch (error) {
+      console.error('[persistence] could not prune stale snapshots', error);
+    }
     const snapshots = await this.store.loadAll();
     let restored = 0;
     for (const snapshot of snapshots) {
+      if (this.rooms.size >= config.MAX_ROOMS) break;
       if (this.rooms.has(snapshot.config.id)) continue;
       this.rooms.set(snapshot.config.id, RoomEngine.fromSnapshot(snapshot));
       restored += 1;

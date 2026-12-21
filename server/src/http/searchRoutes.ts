@@ -88,6 +88,10 @@ export function createSearchRouter(): Router {
       res.status(400).json({ error: 'Missing search query' });
       return;
     }
+    if (q.length > 200) {
+      res.status(400).json({ error: 'Search query is too long' });
+      return;
+    }
     const source = parseSource(req.query.source);
     if (!source) {
       res.status(400).json({ error: 'Unknown search source' });

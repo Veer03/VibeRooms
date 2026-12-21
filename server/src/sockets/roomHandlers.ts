@@ -3,16 +3,22 @@ import type { Socket } from 'socket.io';
 import type { QueueItem } from '@viberooms/shared';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
-import { HOST_HANDOFF_GRACE_MS, type RoomEngine } from '../engine/RoomEngine.js';
+import { HOST_HANDOFF_GRACE_MS, QUEUE_ADD_RATE_LIMIT, type RoomEngine } from '../engine/RoomEngine.js';
+import { MAX_QUEUE_LENGTH } from '../engine/QueueEngine.js';
 import type { ResolvedSong } from '../sources/youtube.js';
+import { YouTubeError } from '../sources/youtube.js';
+import { AudiusError } from '../sources/audius.js';
+import { JamendoError } from '../sources/jamendo.js';
 import {
   resolveSongFromLinkWithFallback,
   resolveSongFromQueryWithFallback,
 } from '../sources/musicResolver.js';
+import { hashGuestSecret } from '../auth/guestCredential.js';
 
 const joinSchema = z.object({
   roomId: z.string().trim().min(1).max(80),
   guestId: z.string().trim().min(1).max(80),
+  guestSecret: z.string().trim().min(8).max(200),
   nickname: z.string().trim().min(1).max(40),
 });
 
@@ -97,11 +103,30 @@ const reportDismissSchema = z.object({
 });
 
 type RoomSocketData = {
-  joinedRooms?: Set<string>;
-  guestId?: string;
+  /** roomId -> guestId this socket joined that room as (identity is per-room). */
+  joinedRooms?: Map<string, string>;
   lastReactionAt?: number;
   lastReportAt?: number;
+  addTimes?: number[];
 };
+
+function joinedIdentity(data: RoomSocketData, roomId: string): string | undefined {
+  return data.joinedRooms?.get(roomId);
+}
+
+/** Limit provider lookups per socket before we hit YouTube/Audius/Jamendo. */
+function allowAddAttempt(data: RoomSocketData, now = Date.now()): boolean {
+  const recent = (data.addTimes ?? []).filter(
+    (time) => now - time < QUEUE_ADD_RATE_LIMIT.windowMs,
+  );
+  if (recent.length >= QUEUE_ADD_RATE_LIMIT.maxAdds) {
+    data.addTimes = recent;
+    return false;
+  }
+  recent.push(now);
+  data.addTimes = recent;
+  return true;
+}
 
 export type RoomHandlerDeps = {
   resolveLink: (link: string) => Promise<ResolvedSong>;
@@ -120,7 +145,7 @@ export function attachRoomHandlers(
 ) {
   io.on('connection', (socket) => {
     const data = socket.data as RoomSocketData;
-    if (!data.joinedRooms) data.joinedRooms = new Set();
+    if (!data.joinedRooms) data.joinedRooms = new Map();
 
     socket.on('room:join', (payload, ack) => {
       const parsed = joinSchema.safeParse(payload);
@@ -137,15 +162,23 @@ export function attachRoomHandlers(
         return;
       }
 
-      const result = engine.join({ userId: parsed.data.guestId, nickname: parsed.data.nickname });
+      const previousIdentity = joinedIdentity(data, parsed.data.roomId);
+      if (previousIdentity && previousIdentity !== parsed.data.guestId) {
+        leaveRoom(io, registry, socket, parsed.data.roomId);
+      }
+
+      const result = engine.join({
+        userId: parsed.data.guestId,
+        nickname: parsed.data.nickname,
+        credentialHash: hashGuestSecret(parsed.data.guestSecret),
+      });
       if (!result.ok) {
         socket.emit('notice', { text: result.error });
         ack?.(null);
         return;
       }
 
-      data.guestId = parsed.data.guestId;
-      data.joinedRooms!.add(parsed.data.roomId);
+      data.joinedRooms!.set(parsed.data.roomId, parsed.data.guestId);
       socket.join(parsed.data.roomId);
 
       const lastMessage = engine.getMessages().at(-1);
@@ -175,7 +208,7 @@ export function attachRoomHandlers(
         return;
       }
 
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!guestId) {
         ack?.({ ok: false, error: 'Join the room before chatting' });
         return;
@@ -197,6 +230,10 @@ export function attachRoomHandlers(
         ack?.({ ok: false, error: 'Paste a valid YouTube link' });
         return;
       }
+      if (!allowAddAttempt(data)) {
+        ack?.({ ok: false, error: 'You are adding songs too fast' });
+        return;
+      }
       await resolveAndQueue(io, registry, data, deps.resolveLink, parsed.data.link, parsed.data.roomId, ack);
     });
 
@@ -206,13 +243,17 @@ export function attachRoomHandlers(
         ack?.({ ok: false, error: 'Pick a song to add' });
         return;
       }
+      if (!allowAddAttempt(data)) {
+        ack?.({ ok: false, error: 'You are adding songs too fast' });
+        return;
+      }
       await resolveAndQueue(io, registry, data, deps.searchSong, parsed.data.query, parsed.data.roomId, ack);
     });
 
     socket.on('queue:vote', (payload, ack) => {
       const parsed = voteSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not vote' });
         return;
@@ -234,7 +275,7 @@ export function attachRoomHandlers(
     socket.on('queue:remove', (payload, ack) => {
       const parsed = removeSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not remove that song' });
         return;
@@ -252,7 +293,7 @@ export function attachRoomHandlers(
     socket.on('playback:skipVote', (payload, ack) => {
       const parsed = roomActionSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not vote to skip' });
         return;
@@ -277,7 +318,7 @@ export function attachRoomHandlers(
     socket.on('playback:pause', (payload, ack) => {
       const parsed = roomActionSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not pause' });
         return;
@@ -294,7 +335,7 @@ export function attachRoomHandlers(
     socket.on('playback:resume', (payload, ack) => {
       const parsed = roomActionSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not resume' });
         return;
@@ -311,7 +352,7 @@ export function attachRoomHandlers(
     socket.on('reaction:send', (payload) => {
       const parsed = reactionSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) return;
       const now = Date.now();
       if (now - (data.lastReactionAt ?? 0) < 1_200) return;
@@ -333,7 +374,7 @@ export function attachRoomHandlers(
     socket.on('mod:unban', (payload, ack) => {
       const parsed = modSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not unban that person' });
         return;
@@ -353,7 +394,7 @@ export function attachRoomHandlers(
     socket.on('mod:role', (payload, ack) => {
       const parsed = roleSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not change that role' });
         return;
@@ -378,7 +419,7 @@ export function attachRoomHandlers(
     socket.on('mod:transferHost', (payload, ack) => {
       const parsed = modSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not transfer host' });
         return;
@@ -398,7 +439,7 @@ export function attachRoomHandlers(
     socket.on('mod:inbox', (payload, ack) => {
       const parsed = roomActionSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId || !engine.isMod(guestId)) {
         ack?.({ ok: false, error: 'Only hosts and mods can view reports' });
         return;
@@ -409,7 +450,7 @@ export function attachRoomHandlers(
     socket.on('chat:delete', (payload, ack) => {
       const parsed = chatDeleteSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not delete that message' });
         return;
@@ -429,7 +470,7 @@ export function attachRoomHandlers(
     socket.on('report:dismiss', (payload, ack) => {
       const parsed = reportDismissSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not dismiss that report' });
         return;
@@ -447,7 +488,7 @@ export function attachRoomHandlers(
       return (payload: unknown, ack?: (result: { ok: boolean; error?: string }) => void) => {
         const parsed = modSchema.safeParse(payload);
         const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-        const guestId = data.guestId;
+        const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
         if (!parsed.success || !engine || !guestId) {
           ack?.({ ok: false, error: 'Could not update that person' });
           return;
@@ -479,7 +520,7 @@ export function attachRoomHandlers(
     socket.on('room:settings', (payload, ack) => {
       const parsed = settingsSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not update settings' });
         return;
@@ -499,7 +540,7 @@ export function attachRoomHandlers(
     socket.on('report:create', (payload, ack) => {
       const parsed = reportSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
-      const guestId = data.guestId;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
         ack?.({ ok: false, error: 'Could not send that report' });
         return;
@@ -534,6 +575,8 @@ export function attachRoomHandlers(
       if (!parsed.success) return;
       const engine = registry.get(parsed.data.roomId);
       if (!engine) return;
+      const guestId = joinedIdentity(data, parsed.data.roomId);
+      if (!guestId || !engine.getMembers().some((member) => member.userId === guestId)) return;
 
       console.warn(`[playback] broken video ${parsed.data.songId} code ${parsed.data.code}`);
       if (engine.reportBroken(parsed.data.songId)) {
@@ -544,7 +587,7 @@ export function attachRoomHandlers(
     });
 
     socket.on('disconnect', () => {
-      for (const roomId of data.joinedRooms ?? []) {
+      for (const roomId of [...(data.joinedRooms?.keys() ?? [])]) {
         leaveRoom(io, registry, socket, roomId);
       }
       data.joinedRooms?.clear();
@@ -562,7 +605,7 @@ async function resolveAndQueue(
   ack?: (result: { ok: boolean; error?: string }) => void,
 ) {
   const engine = registry.get(roomId);
-  const guestId = data.guestId;
+  const guestId = joinedIdentity(data, roomId);
   if (!engine) {
     ack?.({ ok: false, error: 'Room not found' });
     return;
@@ -574,6 +617,25 @@ async function resolveAndQueue(
   const member = engine.getMembers().find((m) => m.userId === guestId);
   if (!member) {
     ack?.({ ok: false, error: 'Join the room before adding songs' });
+    return;
+  }
+  // Cheap checks before calling an external provider, so a full queue or a
+  // blocked listener cannot burn YouTube/Audius quota.
+  const settings = engine.getSettings();
+  if (settings.whoCanAdd === 'host' && member.role !== 'host') {
+    ack?.({ ok: false, error: 'Only the host can add songs right now' });
+    return;
+  }
+  if (engine.getQueue().length >= MAX_QUEUE_LENGTH) {
+    ack?.({ ok: false, error: 'The queue is full' });
+    return;
+  }
+  const mine = engine.getQueue().filter((item) => item.addedBy === guestId).length;
+  if (mine >= settings.maxSongsPerUser) {
+    ack?.({
+      ok: false,
+      error: `You can only have ${settings.maxSongsPerUser} songs in the queue at once`,
+    });
     return;
   }
 
@@ -595,8 +657,9 @@ async function resolveAndQueue(
     io.to(roomId).emit('notice', { text: `${member.nickname} added ${resolved.song.title}` });
     ack?.({ ok: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not add that song';
-    ack?.({ ok: false, error: message });
+    const known =
+      error instanceof YouTubeError || error instanceof AudiusError || error instanceof JamendoError;
+    ack?.({ ok: false, error: known ? error.message : 'Could not add that song' });
   }
 }
 
@@ -604,7 +667,7 @@ async function resolveAndQueue(
 function forceLeave(io: VibeSocketServer, _registry: RoomRegistry, roomId: string, userId: string) {
   for (const target of io.sockets.sockets.values()) {
     const targetData = target.data as RoomSocketData;
-    if (targetData.guestId !== userId) continue;
+    if (joinedIdentity(targetData, roomId) !== userId) continue;
     if (target.rooms.has(roomId)) target.leave(roomId);
     targetData.joinedRooms?.delete(roomId);
   }
@@ -620,11 +683,8 @@ function notifyMods(io: VibeSocketServer, engine: RoomEngine, text: string) {
   let delivered = false;
   for (const target of io.sockets.sockets.values()) {
     const targetData = target.data as RoomSocketData;
-    if (
-      targetData.guestId &&
-      engine.isMod(targetData.guestId) &&
-      target.rooms.has(engine.id)
-    ) {
+    const targetGuestId = joinedIdentity(targetData, engine.id);
+    if (targetGuestId && engine.isMod(targetGuestId) && target.rooms.has(engine.id)) {
       delivered = true;
       target.emit('notice', { roomId: engine.id, text });
     }
@@ -644,9 +704,17 @@ function leaveRoom(
 ) {
   if (!roomId) return;
   const data = socket.data as RoomSocketData;
-  const guestId = data.guestId;
+  const guestId = joinedIdentity(data, roomId);
   const engine = registry.get(roomId);
-  if (!engine || !guestId) return;
+  if (!guestId) {
+    socket.leave(roomId);
+    return;
+  }
+  if (!engine) {
+    data.joinedRooms?.delete(roomId);
+    socket.leave(roomId);
+    return;
+  }
 
   const wasHost = engine.getConfig().hostId === guestId;
   engine.leave(guestId);

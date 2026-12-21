@@ -1448,6 +1448,10 @@
       drop-shadow(0 4px 0 color-mix(in srgb, var(--ink) 10%, transparent));
     will-change: transform;
   }
+  /* Band and cups sit behind the headline, so let them recede and keep words crisp. */
+  .vr-hero-art--phones {
+    opacity: 0.55;
+  }
   .vr-hero-art__halo {
     background: radial-gradient(
       circle at 50% 48%,

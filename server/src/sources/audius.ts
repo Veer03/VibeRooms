@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ResolvedSong } from './youtube.js';
 import { config } from '../config.js';
 import { cacheGet, cacheSet, clearSearchStoreForTests } from './searchStore.js';
+import { httpsUrl, isHttpsDomainUrl } from './urls.js';
 
 /**
  * Audius fallback source. We only use the official public API gateway
@@ -55,15 +56,7 @@ export function audiusStreamUrl(trackId: string, appName = AUDIUS_APP_NAME): str
 }
 
 export function isAudiusLink(input: string): boolean {
-  const raw = input.trim();
-  if (!raw) return false;
-  try {
-    const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    return host === 'audius.co' || host.endsWith('.audius.co');
-  } catch {
-    return false;
-  }
+  return Boolean(isHttpsDomainUrl(input, 'audius.co'));
 }
 
 function toResult(track: AudiusTrack): AudiusSearchResult | null {
@@ -72,13 +65,17 @@ function toResult(track: AudiusTrack): AudiusSearchResult | null {
   }
   const durationMs = Math.round((track.duration ?? 0) * 1000);
   if (!Number.isFinite(durationMs) || durationMs <= 0) return null;
+  const permalink =
+    typeof track.permalink === 'string' && /^\/[A-Za-z0-9/_-]*$/.test(track.permalink)
+      ? track.permalink
+      : `/tracks/${encodeURIComponent(track.id)}`;
   return {
     id: track.id,
     title: track.title,
     artist: track.user?.name?.trim() || 'Unknown artist',
     durationMs,
-    thumbnailUrl: track.artwork?.['150x150'] ?? track.artwork?.['480x480'] ?? null,
-    url: `https://audius.co${track.permalink ?? ''}`,
+    thumbnailUrl: httpsUrl(track.artwork?.['150x150']) ?? httpsUrl(track.artwork?.['480x480']),
+    url: `https://audius.co${permalink}`,
   };
 }
 
@@ -96,7 +93,7 @@ async function audiusGet<T>(path: string, params: Record<string, string>): Promi
     throw new AudiusError('Could not reach Audius right now', 'api_error');
   }
   if (!res.ok) {
-    throw new AudiusError(`Audius request failed (${res.status})`, 'api_error');
+    throw new AudiusError('Could not reach Audius right now', 'api_error');
   }
   try {
     return (await res.json()) as T;
@@ -195,10 +192,11 @@ export async function resolveAudiusFromLink(
   appName = AUDIUS_APP_NAME,
 ): Promise<ResolvedSong> {
   const raw = input.trim();
-  if (!isAudiusLink(raw)) {
+  const parsed = isHttpsDomainUrl(raw, 'audius.co');
+  if (!parsed) {
     throw new AudiusError('That does not look like an Audius link', 'invalid_url');
   }
-  const normalized = raw.startsWith('http') ? raw : `https://${raw}`;
+  const normalized = `https://${parsed.hostname.toLowerCase().replace(/^www\./, '')}${parsed.pathname}${parsed.search}`;
   const body = await audiusGet<{ data?: AudiusTrack }>('/resolve', {
     url: normalized,
     app_name: appName,

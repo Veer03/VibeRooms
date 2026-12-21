@@ -97,6 +97,34 @@ describe('rooms REST API', () => {
     expect(personal.body.suggestions).toHaveLength(6);
   });
 
+  it('rejects a hostId without its private hostSecret', async () => {
+    const app = createApp(new RoomRegistry());
+    await request(app).post('/api/rooms').send({ name: 'Spoofed', hostId: 'victim' }).expect(400);
+  });
+
+  it('binds the host role to the secret supplied at creation', async () => {
+    const registry = new RoomRegistry();
+    const app = createApp(registry);
+    const created = await request(app)
+      .post('/api/rooms')
+      .send({ name: 'Owned Room', hostId: 'host-1', hostSecret: 'host-secret-123' })
+      .expect(201);
+    const engine = registry.get(created.body.room.id as string)!;
+    expect(engine.getConfig().hostId).toBe('host-1');
+    expect(engine.getConfig().hostCredentialHash).toBeTruthy();
+    expect(JSON.stringify(created.body)).not.toContain('host-secret-123');
+  });
+
+  it('rate limits room creation per IP', async () => {
+    const app = createApp(new RoomRegistry());
+    for (let i = 0; i < 20; i += 1) {
+      await request(app).post('/api/rooms').send({ name: `Room ${i}` }).expect(201);
+    }
+    const limited = await request(app).post('/api/rooms').send({ name: 'Too many' }).expect(429);
+    expect(limited.body.error).toMatch(/Too many rooms/);
+    expect(limited.headers['retry-after']).toBeTruthy();
+  });
+
   it('returns a random public room or 404 when none exist', async () => {
     const app = createApp(new RoomRegistry());
     await request(app).get('/api/rooms/random').expect(404);

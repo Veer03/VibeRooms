@@ -21,7 +21,7 @@ cp .env.example client/.env   # Windows: copy .env.example client\.env
 npm run dev
 ```
 
-For persistence and persistent search cache/quota, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`). Details: `docs/persistence.md`.
+For persistence and persistent search cache/quota, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`).
 
 Optional: add a free `JAMENDO_CLIENT_ID` in `server/.env` to enable the Jamendo search tab/fallback. Without it, Jamendo stays hidden and YouTube → Audius fallback still works.
 
@@ -49,17 +49,52 @@ npx playwright install chromium
 ## Tests & checks
 ```bash
 npm run typecheck    # shared + server + client + e2e typecheck
-npm test             # server 139 tests + client 17 tests
+npm test             # server 159 tests + client 82 tests
 npm run build        # production build
-npm run test:e2e     # 5 offline Playwright tests (ports 4100/5174)
+npm run test:e2e     # offline Playwright tests (ports 4100/5174)
 ```
 
 E2E runs against `e2e/harness.ts`: real `RoomRegistry`, `RoomEngine`, Socket.io handlers, REST routes, and ticker, with a fake music catalog, local WAV audio, and mocked `/api/search` (+ `/api/search/providers`). It never calls YouTube, Audius, Jamendo, or Supabase.
 
 ## Manual testing
 - `docs/v1-user-testing.md` — full v1 manual user-test script (every feature in one pass)
-- `docs/moderation.md` — moderation details and focused manual steps
-- `docs/persistence.md` — Supabase setup, migrations 0001–0004, and restart verification
+
+## Deploying (Vercel + Koyeb)
+
+The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewrite to `/index.html` for `/rooms`, `/room/:id`, and legal pages) and is ready for a Koyeb web service.
+
+**Frontend → Vercel**
+1. Import the GitHub repo in Vercel with **Root Directory = repo root**. The root `vercel.json` runs `npm run build:shared && npm run build -w @viberooms/client` and serves `client/dist`.
+2. Add environment variables (Production + Preview) and redeploy (Vite inlines `VITE_*` at build time):
+   - `VITE_SERVER_URL` = `https://<your-koyeb-service>.koyeb.app` (no trailing slash)
+   - Optional: `VITE_LOVE_NOTE_EYEBROW`, `VITE_LOVE_NOTE_TITLE`, `VITE_LOVE_NOTE_MESSAGE`, `VITE_LOVE_NOTE_SIGNATURE` (see **Hidden love note** below)
+3. Do **not** add `SUPABASE_SERVICE_KEY` to Vercel — it is server-only.
+
+**Server → Koyeb**
+1. Create a Web Service from the repo, build command `npm run build`, run command `npm run start -w @viberooms/server`, port `4000` (or let Koyeb inject `PORT`), health check path `/health`.
+2. Environment variables:
+   - `NODE_ENV=production`
+   - `CLIENT_ORIGIN=https://<your-vercel-app>.vercel.app` — comma-separated list if you also want Vercel preview URLs, e.g. `https://viberooms.vercel.app,https://viberooms-git-veer.vercel.app`
+   - `TRUST_PROXY=1` (default in production; keeps per-IP rate limits correct behind Koyeb's proxy)
+   - `MAX_ROOMS=300`, `ROOM_EMPTY_TTL_MINUTES=120`, `ROOM_LOBBY_EMPTY_GRACE_MINUTES=5`, `ROOM_SNAPSHOT_MAX_AGE_DAYS=30`
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (service role key, server-only; `SUPABASE_ANON_KEY` is optional)
+   - Optional providers: `YOUTUBE_API_KEY`, `AUDIUS_APP_NAME`, `JAMENDO_CLIENT_ID`, `LASTFM_API_KEY`, `MUSICBRAINZ_USER_AGENT`
+3. After deploy, open `https://<koyeb-app>/health` and check the logs for `[server] supabase configured: yes` and `restored N room(s) from Supabase`.
+
+## Supabase free-tier capacity & cleanup
+
+VibeRooms stores only JSON room snapshots (`room_snapshots`), cached provider lookups (`search_cache`), and YouTube daily quota counters (`quota_log`). There are no file uploads, so Supabase Storage is not used; artwork/audio are remote provider URLs. The unused Phase 0 tables from `0001_init.sql` stay empty.
+
+- Measured usage at the time of writing: ~26 MB database on a 500 MB free-tier database (mostly the 112 MB WAL / 168 MB system disk, ~15% of the 15 GB disk), ~2% CPU, ~56% memory, ~7/60 connections — comfortable headroom.
+- Built-in guards keep it bounded: `MAX_ROOMS=300` caps in-memory/persisted rooms, empty rooms are deleted after `ROOM_EMPTY_TTL_MINUTES=120`, snapshots untouched for `ROOM_SNAPSHOT_MAX_AGE_DAYS=30` are deleted from Supabase at boot, snapshots are sanitized and capped on load (queue 100, chat 50, bans 500, reports 200), and `search_cache` entries older than 7 days are pruned at boot and daily.
+- Manual cleanup anytime (Supabase SQL editor):
+  ```sql
+  delete from public.room_snapshots where updated_at < now() - interval '30 days';
+  delete from public.search_cache where created_at < now() - interval '7 days';
+  delete from public.quota_log where day < current_date - 30;
+  ```
+  The server already prunes stale room snapshots at boot and old `search_cache` rows at boot + daily; these statements are only for an immediate manual cleanup.
+- Re-run `supabase/verify.sql` after migrations to confirm every check is `PASS` (including that `room_snapshots`, `search_cache`, and `quota_log` have no client policies).
 
 ## Scripts
 - `npm run dev` — run server + client together
@@ -70,15 +105,14 @@ E2E runs against `e2e/harness.ts`: real `RoomRegistry`, `RoomEngine`, Socket.io 
 
 ## Docs
 - `viberooms-blueprint.md` — full product/tech blueprint
-- `docs/decisions.md` — locked decisions and v1 scope
 - `docs/v1-user-testing.md` — full v1 manual user-test script
-- `docs/moderation.md` — host controls, reports, filters, and rate limits
-- `docs/persistence.md` — Supabase room persistence setup and verification
-- `docs/phase-0-testing.md` — Phase 0 test steps
-- `docs/phase-1-testing.md` — Phase 1 rooms + chat test steps
-- `docs/phase-2-testing.md` — Phase 2 playback, search, queue, and vote test steps
-- `docs/phase-3-testing.md` — seed catalog + suggestions test steps
-- `C:\Users\veerp\.opencode\plan\viberooms-plan.md` — phase-by-phase implementation plan and progress
 
 ## Env vars
 See `.env.example`. Never commit `.env` files. `SUPABASE_SERVICE_KEY` must stay server-side only.
+
+## Hidden love note
+Unlock the secret overlay with **Ctrl+Shift**, then type `dumd`.
+
+- **Locally**: write your own wording in `client/src/lib/loveNote.local.ts` (gitignored, never pushed). Blank fields fall back to the generic note in `client/src/lib/loveNote.ts`.
+- **Deployed**: because the local file is not in GitHub, a host that builds from the repo (Vercel) cannot see it. Set `VITE_LOVE_NOTE_EYEBROW`, `VITE_LOVE_NOTE_TITLE`, `VITE_LOVE_NOTE_MESSAGE`, and `VITE_LOVE_NOTE_SIGNATURE` in the host's Environment Variables settings, then redeploy. `VITE_LOVE_NOTE_MESSAGE` takes one paragraph per line, blank lines between paragraphs, or literal `\n` escapes. Env values override the local file.
+- `VITE_*` values are inlined into the client bundle at build time, so the note stays hidden behind the key sequence but is not encrypted — don't put anything in it you wouldn't want a determined visitor to find.

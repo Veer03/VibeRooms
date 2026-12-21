@@ -274,6 +274,108 @@ describe('App lobby', () => {
     expect(payload.name).toBe('Friday Movie Night');
     expect(payload.kind).toBe('watch');
   });
+
+  it('shows curated and custom tags canonically, with overflow tags behind a toggle', async () => {
+    const room = (overrides: Record<string, unknown>) => ({
+      slug: null,
+      kind: 'listen',
+      genre: null,
+      language: null,
+      isPublic: true,
+      maxMembers: 50,
+      createdAt: new Date().toISOString(),
+      listenerCount: 1,
+      ...overrides,
+    });
+    const rooms = [
+      room({ id: 'r1', name: 'Punjabi Night', genre: 'punjabi', language: 'eng' }),
+      room({ id: 'r2', name: 'Pop Party', genre: 'english pop', language: 'english' }),
+      ...Array.from({ length: 7 }, (_, index) =>
+        room({
+          id: `extra-${index}`,
+          name: `Extra ${index}`,
+          genre: `Zeta Tag ${index}`,
+          listenerCount: 2,
+        }),
+      ),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ rooms }),
+      })),
+    );
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+    // Stored variants render as canonical labels on cards.
+    expect(screen.getByRole('button', { name: /Join Punjabi Night/ })).toHaveTextContent(
+      'Punjabi · English',
+    );
+    const tagGroup = screen.getByRole('group', { name: 'Filter rooms by tag' });
+    expect(within(tagGroup).getByRole('button', { name: 'English' })).toBeInTheDocument();
+    expect(within(tagGroup).getByRole('button', { name: 'English Pop' })).toBeInTheDocument();
+    expect(within(tagGroup).queryByRole('button', { name: 'eng' })).not.toBeInTheDocument();
+
+    // Filtering by a merged tag matches both rooms that used different spellings.
+    fireEvent.click(within(tagGroup).getByRole('button', { name: 'English' }));
+    await waitFor(() => expect(screen.queryByText('Extra 0')).not.toBeInTheDocument());
+    expect(screen.getByText('Punjabi Night')).toBeInTheDocument();
+    expect(screen.getByText('Pop Party')).toBeInTheDocument();
+
+    // Overflow tags are hidden until the toggle is used.
+    const moreButton = screen.getByRole('button', { name: /More tags \(\d+\)/ });
+    expect(within(tagGroup).queryByRole('button', { name: 'Zeta Tag 6' })).not.toBeInTheDocument();
+    fireEvent.click(moreButton);
+    expect(within(tagGroup).getByRole('button', { name: 'Zeta Tag 6' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show fewer tags' })).toBeInTheDocument();
+  });
+
+  it('offers English and Punjabi quick tags and submits canonical values', async () => {
+    const fetchMock = vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return { ok: false, status: 500, json: async () => ({ error: 'nope' }) };
+      }
+      return { ok: true, json: async () => ({ rooms: [] }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText('No public rooms yet.')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Open the first room' }));
+    const dialog = screen.getByRole('dialog');
+
+    const genreGroup = within(dialog).getByRole('group', { name: 'Quick genre tags' });
+    expect(within(genreGroup).getByRole('button', { name: 'English Pop' })).toBeInTheDocument();
+    expect(within(genreGroup).getByRole('button', { name: 'Punjabi' })).toBeInTheDocument();
+    const languageGroup = within(dialog).getByRole('group', { name: 'Quick language tags' });
+    expect(within(languageGroup).getByRole('button', { name: 'English' })).toBeInTheDocument();
+    expect(within(languageGroup).getByRole('button', { name: 'Punjabi' })).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText('Room name'), {
+      target: { value: 'Friday Night' },
+    });
+    fireEvent.click(within(genreGroup).getByRole('button', { name: 'English Pop' }));
+    fireEvent.change(within(dialog).getByLabelText('Language (optional)'), {
+      target: { value: 'eng' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Create and open room/ }));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('nope'));
+
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(postCall).toBeTruthy();
+    const payload = JSON.parse(String(postCall![1]!.body)) as Record<string, unknown>;
+    expect(payload.genre).toBe('English Pop');
+    expect(payload.language).toBe('English');
+  });
 });
 
 describe('App legal pages', () => {

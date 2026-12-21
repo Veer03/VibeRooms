@@ -1,24 +1,13 @@
 import type { RoomSnapshot } from '../engine/RoomEngine.js';
 import { getSupabaseAdmin, isSupabaseConfigured } from './supabase.js';
+import { sanitizeSnapshot } from '../rooms/snapshotSchema.js';
 
 export interface RoomStore {
   loadAll(): Promise<RoomSnapshot[]>;
   save(snapshot: RoomSnapshot): Promise<void>;
   remove(id: string): Promise<void>;
-}
-
-function isSnapshot(value: unknown): value is RoomSnapshot {
-  if (!value || typeof value !== 'object') return false;
-  const snapshot = value as Partial<RoomSnapshot>;
-  return (
-    snapshot.version === 1 &&
-    typeof snapshot.config === 'object' &&
-    snapshot.config !== null &&
-    typeof snapshot.config.id === 'string' &&
-    typeof snapshot.config.name === 'string' &&
-    Array.isArray(snapshot.queue) &&
-    Array.isArray(snapshot.messages)
-  );
+  /** Delete snapshots older than the cutoff. Returns how many rows were removed. */
+  removeStale(olderThan: Date): Promise<number>;
 }
 
 /** Used in tests and when Supabase is not configured. */
@@ -36,6 +25,17 @@ export class MemoryRoomStore implements RoomStore {
   async remove(id: string): Promise<void> {
     this.snapshots.delete(id);
   }
+
+  async removeStale(olderThan: Date): Promise<number> {
+    let removed = 0;
+    for (const [id, snapshot] of this.snapshots) {
+      if (snapshot.savedAt < olderThan.getTime()) {
+        this.snapshots.delete(id);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
 }
 
 export class NoopRoomStore implements RoomStore {
@@ -48,6 +48,9 @@ export class NoopRoomStore implements RoomStore {
   async remove(): Promise<void> {
     // nothing to do
   }
+  async removeStale(): Promise<number> {
+    return 0;
+  }
 }
 
 export class SupabaseRoomStore implements RoomStore {
@@ -58,9 +61,12 @@ export class SupabaseRoomStore implements RoomStore {
       .order('updated_at', { ascending: false })
       .limit(500);
     if (error) throw new Error(`Could not load rooms: ${error.message}`);
-    return (data ?? [])
-      .map((row) => (row as { state: unknown }).state)
-      .filter(isSnapshot);
+    const snapshots: RoomSnapshot[] = [];
+    for (const row of data ?? []) {
+      const sanitized = sanitizeSnapshot((row as { state: unknown }).state);
+      if (sanitized) snapshots.push(sanitized);
+    }
+    return snapshots;
   }
 
   async save(snapshot: RoomSnapshot): Promise<void> {
@@ -77,6 +83,16 @@ export class SupabaseRoomStore implements RoomStore {
   async remove(id: string): Promise<void> {
     const { error } = await getSupabaseAdmin().from('room_snapshots').delete().eq('id', id);
     if (error) throw new Error(`Could not delete room: ${error.message}`);
+  }
+
+  async removeStale(olderThan: Date): Promise<number> {
+    const { data, error } = await getSupabaseAdmin()
+      .from('room_snapshots')
+      .delete()
+      .lt('updated_at', olderThan.toISOString())
+      .select('id');
+    if (error) throw new Error(`Could not prune stale rooms: ${error.message}`);
+    return data?.length ?? 0;
   }
 }
 

@@ -26,6 +26,7 @@ import NicknameSheet from '../components/NicknameSheet';
 import {
   HeadphonesArt,
   HeroPhonesArt,
+  HeroPlayDiscArt,
   RoomPulseArt,
   ScreenArt,
   VinylArt,
@@ -244,14 +245,33 @@ export default function LandingPage() {
             </MaskReveal>
 
             <div className="relative mt-5 w-full">
-              <MaskReveal delay={0.08} y={28}>
-                <h1 className="relative z-10 text-balance font-display text-[clamp(2.8rem,8.4vw,6.6rem)] font-semibold leading-[0.92] tracking-[-0.045em]">
+              <MaskReveal delay={0.08} y={28} className="relative z-10">
+                <h1 className="text-balance font-display text-[clamp(2.8rem,8.4vw,6.6rem)] font-semibold leading-[0.92] tracking-[-0.045em]">
                   The same moment,
                   <span className="block italic text-accent">played together.</span>
                 </h1>
               </MaskReveal>
 
-              {/* Headphones emblem layered in front of the headline */}
+              {/* Headphone band and cups sit behind the headline so every word reads cleanly */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center"
+              >
+                <motion.div
+                  initial={reduced ? false : { y: -48, opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 68, damping: 14, delay: 0.12 }}
+                  style={{ x: parallaxX, y: parallaxY }}
+                  className="relative w-[min(72vw,17rem)] sm:w-[min(44vw,22rem)]"
+                >
+                  <span className="vr-hero-art__halo absolute inset-[10%] rounded-full" />
+                  <div className="vr-hero-art vr-hero-art--phones relative">
+                    <HeroPhonesArt className="h-auto w-full" />
+                  </div>
+                </motion.div>
+              </div>
+
+              {/* Play disc stays in front of the center words for the layered 3D feel */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
@@ -263,9 +283,8 @@ export default function LandingPage() {
                   style={{ x: parallaxX, y: parallaxY }}
                   className="relative w-[min(72vw,17rem)] sm:w-[min(44vw,22rem)]"
                 >
-                  <span className="vr-hero-art__halo absolute inset-[10%] rounded-full" />
-                  <div className="vr-hero-art relative">
-                    <HeroPhonesArt className="h-auto w-full" />
+                  <div className="vr-hero-art vr-hero-art--disc relative">
+                    <HeroPlayDiscArt className="h-auto w-full" />
                   </div>
                 </motion.div>
               </div>

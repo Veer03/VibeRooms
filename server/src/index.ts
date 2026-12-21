@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { Server } from 'socket.io';
-import { config } from './config.js';
+import { config, isOriginAllowed, parseClientOrigins } from './config.js';
 import { createApp } from './app.js';
 import { attachSocketHandlers, type VibeSocketServer } from './sockets/index.js';
 import { isSupabaseConfigured } from './db/supabase.js';
@@ -12,11 +12,15 @@ import { pruneSearchCache } from './sources/searchStore.js';
 const app = createApp();
 const httpServer = http.createServer(app);
 
+const allowedOrigins = parseClientOrigins(config.CLIENT_ORIGIN);
 const io: VibeSocketServer = new Server(httpServer, {
   cors: {
-    origin: config.CLIENT_ORIGIN,
+    origin(origin, callback) {
+      callback(null, isOriginAllowed(origin, allowedOrigins));
+    },
     credentials: true,
   },
+  maxHttpBufferSize: 64 * 1024,
 });
 
 function bootstrap() {
@@ -37,11 +41,15 @@ function bootstrap() {
       .then((restored) => console.log(`[server] restored ${restored} room(s) from Supabase`))
       .catch((error: unknown) => console.error('[server] could not load rooms from Supabase', error));
     // Best-effort cleanup of stale cache rows; failures are logged once and ignored.
-    void pruneSearchCache()
-      .then((removed) => {
-        if (removed > 0) console.log(`[server] pruned ${removed} stale search cache row(s)`);
-      })
-      .catch(() => undefined);
+    const pruneCache = () =>
+      pruneSearchCache()
+        .then((removed) => {
+          if (removed > 0) console.log(`[server] pruned ${removed} stale search cache row(s)`);
+        })
+        .catch(() => undefined);
+    void pruneCache();
+    const cacheCleanupTimer = setInterval(() => void pruneCache(), 24 * 60 * 60 * 1000);
+    cacheCleanupTimer.unref?.();
   }
 
   let shuttingDown = false;

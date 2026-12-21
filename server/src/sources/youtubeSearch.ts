@@ -85,7 +85,15 @@ export async function searchYouTubeSongs(
   searchUrl.searchParams.set('q', query);
   searchUrl.searchParams.set('key', apiKey);
 
-  const searchRes = await fetch(searchUrl, { headers: { Accept: 'application/json' } });
+  let searchRes: Response;
+  try {
+    searchRes = await fetch(searchUrl, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new YouTubeError('Could not reach YouTube right now', 'api_error');
+  }
   if (!searchRes.ok) {
     if (searchRes.status === 403) {
       throw new YouTubeError(
@@ -93,10 +101,15 @@ export async function searchYouTubeSongs(
         'api_error',
       );
     }
-    throw new YouTubeError(`YouTube search failed (${searchRes.status})`, 'api_error');
+    throw new YouTubeError('YouTube search failed', 'api_error');
   }
 
-  const searchBody = (await searchRes.json()) as { items?: SearchApiItem[] };
+  let searchBody: { items?: SearchApiItem[] };
+  try {
+    searchBody = (await searchRes.json()) as { items?: SearchApiItem[] };
+  } catch {
+    throw new YouTubeError('YouTube returned an invalid response', 'api_error');
+  }
   const items = (searchBody.items ?? []).filter((item) => item.id?.videoId);
   if (items.length === 0) {
     await cacheSet(cacheKey, []);
@@ -110,10 +123,23 @@ export async function searchYouTubeSongs(
   videosUrl.searchParams.set('fields', 'items(id,contentDetails(duration),status(embeddable,privacyStatus))');
   videosUrl.searchParams.set('key', apiKey);
 
-  const videosRes = await fetch(videosUrl, { headers: { Accept: 'application/json' } });
-  const videosBody = videosRes.ok
-    ? ((await videosRes.json()) as { items?: VideosApiItem[] })
-    : { items: [] as VideosApiItem[] };
+  let videosRes: Response | null = null;
+  try {
+    videosRes = await fetch(videosUrl, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    videosRes = null;
+  }
+  let videosBody: { items?: VideosApiItem[] } = { items: [] };
+  if (videosRes?.ok) {
+    try {
+      videosBody = (await videosRes.json()) as { items?: VideosApiItem[] };
+    } catch {
+      videosBody = { items: [] };
+    }
+  }
   const details = new Map((videosBody.items ?? []).map((item) => [item.id, item]));
 
   const results: SearchResult[] = [];

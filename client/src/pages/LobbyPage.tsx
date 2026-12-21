@@ -5,6 +5,18 @@ import { apiGet, apiPost } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
 import { useLibrary } from '../lib/library';
 import { DEFAULT_ROOM_KIND, ROOM_KINDS, roomKindMeta } from '../lib/roomKind';
+import {
+  GENRE_TAGS,
+  LANGUAGE_TAGS,
+  QUICK_GENRE_TAGS,
+  QUICK_LANGUAGE_TAGS,
+  ROOM_GENRE_PLACEHOLDER,
+  ROOM_LANGUAGE_PLACEHOLDER,
+  canonicalTag,
+  collectRoomTags,
+  normalizeTag,
+  roomTagLabels,
+} from '../lib/roomTags';
 import { initialsFor } from '../lib/visual';
 import Brand from '../components/ui/Brand';
 import Dialog from '../components/ui/Dialog';
@@ -45,6 +57,7 @@ export default function LobbyPage() {
   const [joiningRandom, setJoiningRandom] = useState(false);
   const [search, setSearch] = useState('');
   const [tag, setTag] = useState('all');
+  const [showAllTags, setShowAllTags] = useState(false);
   const [kindFilter, setKindFilter] = useState<'all' | RoomKind>('all');
   const [sort, setSort] = useState<'people' | 'newest' | 'name'>('people');
   const scrolled = useScrolled(8);
@@ -81,27 +94,34 @@ export default function LobbyPage() {
     }
   }, [searchParams, setSearchParams]);
 
-  const tags = useMemo(() => {
-    const set = new Set<string>();
-    for (const room of rooms) {
-      if (room.genre) set.add(room.genre);
-      if (room.language) set.add(room.language);
-    }
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [rooms]);
+  const tagSummaries = useMemo(() => collectRoomTags(rooms), [rooms]);
+  const activeTag =
+    tag !== 'all' && tagSummaries.some((entry) => entry.key === tag) ? tag : 'all';
 
-  const activeTag = tag !== 'all' && tags.includes(tag) ? tag : 'all';
+  const MAX_VISIBLE_TAG_FILTERS = 8;
+  const visibleTagSummaries = useMemo(() => {
+    if (showAllTags || tagSummaries.length <= MAX_VISIBLE_TAG_FILTERS) return tagSummaries;
+    const top = tagSummaries.slice(0, MAX_VISIBLE_TAG_FILTERS);
+    if (activeTag !== 'all' && !top.some((entry) => entry.key === activeTag)) {
+      const activeEntry = tagSummaries.find((entry) => entry.key === activeTag);
+      if (activeEntry) return [...top, activeEntry];
+    }
+    return top;
+  }, [showAllTags, tagSummaries, activeTag]);
 
   const visibleRooms = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = rooms.filter((room) => {
       if (kindFilter !== 'all' && room.kind !== kindFilter) return false;
-      if (activeTag !== 'all' && room.genre !== activeTag && room.language !== activeTag) {
+      if (
+        activeTag !== 'all' &&
+        !roomTagLabels(room).some((label) => normalizeTag(label) === activeTag)
+      ) {
         return false;
       }
       if (!q) return true;
       const kindLabel = roomKindMeta(room.kind);
-      return `${room.name} ${kindLabel.badge} ${room.genre ?? ''} ${room.language ?? ''} ${room.nowPlaying?.title ?? ''} ${room.nowPlaying?.artist ?? ''}`
+      return `${room.name} ${kindLabel.badge} ${roomTagLabels(room).join(' ')} ${room.nowPlaying?.title ?? ''} ${room.nowPlaying?.artist ?? ''}`
         .toLowerCase()
         .includes(q);
     });
@@ -133,13 +153,15 @@ export default function LobbyPage() {
     setCreating(true);
     setCreateError(null);
     try {
+      const guest = getGuest();
       const data = await apiPost<{ room: PublicRoom }>('/api/rooms', {
         name: name.trim(),
         kind,
-        genre: genre.trim() || null,
-        language: language.trim() || null,
+        genre: canonicalTag(genre) || null,
+        language: canonicalTag(language) || null,
         isPublic,
-        hostId: getGuest().id,
+        hostId: guest.id,
+        hostSecret: guest.secret,
       });
       setShowCreate(false);
       setName('');
@@ -202,7 +224,7 @@ export default function LobbyPage() {
 
   const tagFilterItems: SegmentItem<string>[] = [
     { id: 'all', label: 'All tags' },
-    ...tags.map((option) => ({ id: option, label: option })),
+    ...visibleTagSummaries.map((option) => ({ id: option.key, label: option.label })),
   ];
 
   return (
@@ -391,14 +413,28 @@ export default function LobbyPage() {
             />
           )}
 
-          {rooms.length > 0 && tags.length > 0 && (
-            <SegmentedControl
-              items={tagFilterItems}
-              value={activeTag}
-              onChange={(option) => setTag(option)}
-              ariaLabel="Filter rooms by tag"
-              className="vr-seg--wrap mt-3"
-            />
+          {rooms.length > 0 && tagSummaries.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <SegmentedControl
+                items={tagFilterItems}
+                value={activeTag}
+                onChange={(option) => setTag(option)}
+                ariaLabel="Filter rooms by tag"
+                className="vr-seg--wrap"
+              />
+              {tagSummaries.length > MAX_VISIBLE_TAG_FILTERS && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTags((prev) => !prev)}
+                  aria-expanded={showAllTags}
+                  className="btn btn-ghost btn-xs"
+                >
+                  {showAllTags
+                    ? 'Show fewer tags'
+                    : `More tags (${tagSummaries.length - MAX_VISIBLE_TAG_FILTERS})`}
+                </button>
+              )}
+            </div>
           )}
 
           <div className="mt-6">
@@ -545,12 +581,34 @@ export default function LobbyPage() {
             </label>
             <input
               id="room-genre"
+              list="room-genre-options"
               value={genre}
               onChange={(e) => setGenre(e.target.value)}
               maxLength={30}
-              placeholder="Punjabi"
+              placeholder={ROOM_GENRE_PLACEHOLDER}
               className="input"
             />
+            <datalist id="room-genre-options">
+              {GENRE_TAGS.map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
+            <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Quick genre tags">
+              {QUICK_GENRE_TAGS.map((tag) => {
+                const active = canonicalTag(genre) === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setGenre(active ? '' : tag)}
+                    className={`chip chip--button ${active ? 'chip--active' : ''}`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div>
             <label htmlFor="room-language" className="vr-label">
@@ -558,12 +616,34 @@ export default function LobbyPage() {
             </label>
             <input
               id="room-language"
+              list="room-language-options"
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
               maxLength={30}
-              placeholder="Hindi"
+              placeholder={ROOM_LANGUAGE_PLACEHOLDER}
               className="input"
             />
+            <datalist id="room-language-options">
+              {LANGUAGE_TAGS.map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
+            <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Quick language tags">
+              {QUICK_LANGUAGE_TAGS.map((tag) => {
+                const active = canonicalTag(language) === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setLanguage(active ? '' : tag)}
+                    className={`chip chip--button ${active ? 'chip--active' : ''}`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <label className="flex items-start gap-3 rounded-2xl border border-line bg-bg/50 p-3.5 text-sm sm:col-span-2">

@@ -98,6 +98,31 @@ describe('room persistence', () => {
     expect(engine.isDirty()).toBe(false);
   });
 
+  it('keeps the host bound to its secret across a restart', async () => {
+    const store = new MemoryRoomStore();
+    const registry = new RoomRegistry(store);
+    const room = registry.create({
+      name: 'Bound Room',
+      hostId: 'host-1',
+      hostSecret: 'host-secret-123',
+    });
+    await registry.flush();
+
+    const restarted = new RoomRegistry(store);
+    expect(await restarted.load()).toBe(1);
+    const restored = restarted.get(room.id)!;
+    expect(restored.join({ userId: 'host-1', nickname: 'Fake', credentialHash: 'b'.repeat(64) }).ok).toBe(
+      false,
+    );
+    const hostJoin = restored.join({
+      userId: 'host-1',
+      nickname: 'Host',
+      credentialHash: restored.getConfig().hostCredentialHash!,
+    });
+    expect(hostJoin.ok).toBe(true);
+    expect(restored.isHost('host-1')).toBe(true);
+  });
+
   it('survives an empty store', async () => {
     const registry = new RoomRegistry(new MemoryRoomStore());
     expect(await registry.load()).toBe(0);

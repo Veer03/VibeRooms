@@ -47,7 +47,7 @@ export function HeadphonesArt({ className = '' }: { className?: string }) {
   );
 }
 
-/** Hero emblem: chunky headphones with a play disc in the middle, built to sit over the headline. */
+/** Headphone band and cups — layered behind the headline so words stay readable. */
 export function HeroPhonesArt({ className = '' }: { className?: string }) {
   return (
     <svg viewBox="0 0 360 310" fill="none" className={className} aria-hidden="true">
@@ -65,7 +65,7 @@ export function HeroPhonesArt({ className = '' }: { className?: string }) {
       {/* headband */}
       <path
         d="M48 216C48 62 312 62 312 216"
-        stroke="var(--ink)"
+        stroke="var(--teal)"
         strokeWidth="26"
         strokeLinecap="round"
       />
@@ -88,22 +88,28 @@ export function HeroPhonesArt({ className = '' }: { className?: string }) {
       <rect x="254" y="176" width="98" height="126" rx="46" fill="url(#vr-hero-cup-r)" />
       <rect x="276" y="198" width="54" height="82" rx="27" fill="var(--bg)" opacity="0.26" />
       <path d="M285 214c10-9 27-9 37 0" stroke="var(--ink)" strokeWidth="4" strokeLinecap="round" opacity="0.3" />
+    </svg>
+  );
+}
 
-      {/* center play disc */}
-      <circle cx="180" cy="196" r="67" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="2.5" />
-      <circle cx="180" cy="196" r="56" fill="var(--btn-bg)" />
+/** Center play disc — layered in front of the headline's middle words. */
+export function HeroPlayDiscArt({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 360 310" fill="none" className={className} aria-hidden="true">
+      <circle cx="180" cy="196" r="54" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="2.5" />
+      <circle cx="180" cy="196" r="45" fill="var(--btn-bg)" />
       <g className="vr-hero-art__spin">
         <circle
           cx="180"
           cy="196"
-          r="47"
+          r="37"
           stroke="var(--btn-ink)"
           strokeWidth="2"
-          strokeDasharray="4 11"
+          strokeDasharray="3.5 9.5"
           opacity="0.45"
         />
       </g>
-      <path d="M169 176l30 20-30 20v-40z" fill="var(--btn-ink)" />
+      <path d="M171 180l24 16-24 16v-32z" fill="var(--btn-ink)" />
     </svg>
   );
 }

@@ -13,7 +13,10 @@ import type {
 } from './types.js';
 
 export type ClientToServerEvents = {
-  'room:join': (payload: { roomId: string; guestId: string; nickname: string }, ack?: (state: RoomState | null) => void) => void;
+  'room:join': (
+    payload: { roomId: string; guestId: string; guestSecret: string; nickname: string },
+    ack?: (state: RoomState | null) => void,
+  ) => void;
   'room:leave': (payload: { roomId: string }) => void;
   'chat:send': (payload: { roomId: string; body: string }, ack?: (result: { ok: boolean; error?: string }) => void) => void;
   'queue:add': (

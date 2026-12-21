@@ -128,12 +128,25 @@ export async function fetchVideoDetails(
   url.searchParams.set('fields', 'items(id,snippet(title,channelTitle,thumbnails),contentDetails(duration),status(embeddable,privacyStatus))');
   url.searchParams.set('key', apiKey);
 
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new YouTubeError('Could not reach YouTube right now', 'api_error');
+  }
   if (!res.ok) {
-    throw new YouTubeError(`YouTube API error (${res.status})`, 'api_error');
+    throw new YouTubeError('YouTube API request failed', 'api_error');
   }
 
-  const body = (await res.json()) as { items?: YouTubeVideoItem[] };
+  let body: { items?: YouTubeVideoItem[] };
+  try {
+    body = (await res.json()) as { items?: YouTubeVideoItem[] };
+  } catch {
+    throw new YouTubeError('YouTube returned an invalid response', 'api_error');
+  }
   const item = body.items?.[0];
   if (!item) throw new YouTubeError('Video not found or removed', 'not_found');
 

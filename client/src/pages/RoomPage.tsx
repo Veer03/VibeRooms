@@ -34,6 +34,7 @@ import {
   useLibrary,
 } from '../lib/library';
 import { roomKindMeta } from '../lib/roomKind';
+import { roomTagLabels } from '../lib/roomTags';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -103,7 +104,10 @@ export default function RoomPage() {
 
     function joinRoom() {
       lastNotice.current = null;
-      socket.emit('room:join', { roomId, guestId: guest.id, nickname: guest.nickname }, (next) => {
+      socket.emit(
+        'room:join',
+        { roomId, guestId: guest.id, guestSecret: guest.secret, nickname: guest.nickname },
+        (next) => {
         if (!active) return;
         if (!next) {
           setFatalError(
@@ -553,7 +557,7 @@ export default function RoomPage() {
     />
   );
 
-  const tags = [state.room.genre, state.room.language].filter(Boolean) as string[];
+  const tags = roomTagLabels(state.room);
   const kindMeta = roomKindMeta(state.room.kind);
   const panelTabs: SegmentItem<RightTab>[] = [
     { id: 'chat', label: 'Chat', ariaLabel: 'Chat', icon: <Icon name="send" size={14} /> },

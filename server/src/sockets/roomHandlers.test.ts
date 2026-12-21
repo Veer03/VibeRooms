@@ -73,9 +73,15 @@ describe('room socket handlers', () => {
     });
   }
 
-  function join(client: TestClient, roomId: string, guestId: string, nickname: string) {
+  function join(
+    client: TestClient,
+    roomId: string,
+    guestId: string,
+    nickname: string,
+    guestSecret = `secret-${guestId}`,
+  ) {
     return new Promise<RoomState | null>((resolve) => {
-      client.emit('room:join', { roomId, guestId, nickname }, resolve);
+      client.emit('room:join', { roomId, guestId, guestSecret, nickname }, resolve);
     });
   }
 
@@ -188,7 +194,7 @@ describe('room socket handlers', () => {
   });
 
   it('lets the host kick and ban members', async () => {
-    const room = registry.create({ name: 'Mod Room', hostId: 'guest-a' });
+    const room = registry.create({ name: 'Mod Room', hostId: 'guest-a', hostSecret: 'secret-guest-a' });
     const [a, b] = await Promise.all([connect(), connect()]);
     await join(a, room.id, 'guest-a', 'Host');
     await join(b, room.id, 'guest-b', 'Sam');
@@ -212,7 +218,7 @@ describe('room socket handlers', () => {
   });
 
   it('accepts a report from a member', async () => {
-    const room = registry.create({ name: 'Report Room', hostId: 'guest-a' });
+    const room = registry.create({ name: 'Report Room', hostId: 'guest-a', hostSecret: 'secret-guest-a' });
     const client = await connect();
     await join(client, room.id, 'guest-a', 'Host');
 
@@ -228,7 +234,7 @@ describe('room socket handlers', () => {
   });
 
   it('promotes mods, exposes the moderation inbox, and deletes messages', async () => {
-    const room = registry.create({ name: 'Mod Room', hostId: 'guest-a' });
+    const room = registry.create({ name: 'Mod Room', hostId: 'guest-a', hostSecret: 'secret-guest-a' });
     const [a, b] = await Promise.all([connect(), connect()]);
     await join(a, room.id, 'guest-a', 'Host');
     await join(b, room.id, 'guest-b', 'Sam');
@@ -276,6 +282,69 @@ describe('room socket handlers', () => {
     });
     expect(dismissAck.ok).toBe(true);
     expect(registry.get(room.id)?.getReports()).toHaveLength(0);
+  });
+
+  it('blocks host and mod impersonation without the private guest secret', async () => {
+    const room = registry.create({
+      name: 'Secure Room',
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, attacker, mod] = await Promise.all([connect(), connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(mod, room.id, 'guest-b', 'Mod');
+    const promote = await new Promise<{ ok: boolean }>((resolve) => {
+      host.emit('mod:role', { roomId: room.id, userId: 'guest-b', role: 'mod' }, resolve);
+    });
+    expect(promote.ok).toBe(true);
+
+    // Knowing the public ids is not enough: a different secret is rejected.
+    await expect(join(attacker, room.id, 'guest-a', 'Fake Host', 'wrong-secret')).resolves.toBeNull();
+    await expect(join(attacker, room.id, 'guest-b', 'Fake Mod', 'wrong-secret')).resolves.toBeNull();
+
+    // The same guest id with the right secret (e.g. another tab) still works.
+    const state = await join(attacker, room.id, 'guest-a', 'Host', 'secret-guest-a');
+    expect(state?.members.find((m) => m.userId === 'guest-a')?.role).toBe('host');
+    expect(registry.get(room.id)?.getMembers()).toHaveLength(2);
+  });
+
+  it('keeps socket identity per room when one socket joins multiple rooms', async () => {
+    const roomA = registry.create({ name: 'Room A' });
+    const roomB = registry.create({ name: 'Room B' });
+    const client = await connect();
+    await join(client, roomA.id, 'guest-a', 'Aman', 'secret-a');
+    await join(client, roomB.id, 'guest-b', 'Bela', 'secret-b');
+
+    const chatA = await new Promise<{ ok: boolean }>((resolve) => {
+      client.emit('chat:send', { roomId: roomA.id, body: 'hi from A' }, resolve);
+    });
+    const chatB = await new Promise<{ ok: boolean }>((resolve) => {
+      client.emit('chat:send', { roomId: roomB.id, body: 'hi from B' }, resolve);
+    });
+    expect(chatA.ok).toBe(true);
+    expect(chatB.ok).toBe(true);
+    expect(registry.get(roomA.id)?.getMessages().at(-1)).toMatchObject({
+      userId: 'guest-a',
+      body: 'hi from A',
+    });
+    expect(registry.get(roomB.id)?.getMessages().at(-1)).toMatchObject({
+      userId: 'guest-b',
+      body: 'hi from B',
+    });
+  });
+
+  it('only lets members report a broken video for the room they joined', async () => {
+    const room = registry.create({ name: 'Test Room' });
+    const [member, outsider] = await Promise.all([connect(), connect()]);
+    await join(member, room.id, 'guest-a', 'Aman');
+    await new Promise<void>((resolve) => {
+      member.emit('queue:add', { roomId: room.id, link: 'https://youtu.be/dQw4w9WgXcQ' }, () => resolve());
+    });
+    expect(registry.get(room.id)?.getPlayback().status).toBe('playing');
+
+    outsider.emit('playback:broken', { roomId: room.id, songId: 'song-1', code: 101 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(registry.get(room.id)?.getPlayback().status).toBe('playing');
   });
 
   it('broadcasts a leave and updates members on disconnect', async () => {

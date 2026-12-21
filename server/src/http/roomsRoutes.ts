@@ -1,35 +1,66 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { RoomRegistry, roomRegistry } from '../rooms/RoomRegistry.js';
+import { RoomLimitError, RoomRegistry, roomRegistry } from '../rooms/RoomRegistry.js';
 import { recommendSongs, songKey } from '../catalog/recommend.js';
+import { createRateLimiter } from './rateLimit.js';
 
-const createRoomSchema = z.object({
-  name: z.string().trim().min(1).max(60),
-  kind: z.enum(['listen', 'watch', 'mix']).optional(),
-  genre: z.string().trim().max(30).optional().nullable(),
-  language: z.string().trim().max(30).optional().nullable(),
-  isPublic: z.boolean().optional(),
-  hostId: z.string().trim().max(80).optional().nullable(),
-});
+const createRoomSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    kind: z.enum(['listen', 'watch', 'mix']).optional(),
+    genre: z.string().trim().max(30).optional().nullable(),
+    language: z.string().trim().max(30).optional().nullable(),
+    isPublic: z.boolean().optional(),
+    hostId: z.string().trim().min(1).max(80).optional().nullable(),
+    /** Private guest secret that binds the host id to its owner. */
+    hostSecret: z.string().trim().min(8).max(200).optional().nullable(),
+  })
+  .refine((data) => !data.hostId || Boolean(data.hostSecret), {
+    message: 'hostSecret is required when hostId is provided',
+    path: ['hostSecret'],
+  });
 
 export function createRoomsRouter(registry: RoomRegistry = roomRegistry): Router {
   const router = Router();
+  const createLimiter = createRateLimiter({
+    max: 20,
+    windowMs: 10 * 60_000,
+    message: 'Too many rooms created. Wait a few minutes and try again.',
+  });
+  const readLimiter = createRateLimiter({
+    max: 300,
+    windowMs: 60_000,
+    message: 'Too many room requests. Please slow down.',
+  });
+  const suggestionLimiter = createRateLimiter({
+    max: 120,
+    windowMs: 60_000,
+    message: 'Too many suggestion requests. Please slow down.',
+  });
 
-  router.get('/', (_req, res) => {
+  router.get('/', readLimiter, (_req, res) => {
     res.json({ rooms: registry.listPublic() });
   });
 
-  router.post('/', (req, res) => {
+  router.post('/', createLimiter, (req, res) => {
     const parsed = createRoomSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid room details', issues: parsed.error.issues });
       return;
     }
-    const room = registry.create(parsed.data);
-    res.status(201).json({ room });
+    try {
+      const room = registry.create(parsed.data);
+      res.status(201).json({ room });
+    } catch (error) {
+      if (error instanceof RoomLimitError) {
+        res.status(429).json({ error: error.message });
+        return;
+      }
+      throw error;
+    }
   });
 
-  router.get('/random', (_req, res) => {
+  router.get('/random', readLimiter, (_req, res) => {
     const room = registry.randomPublic();
     if (!room) {
       res.status(404).json({ error: 'No public rooms yet' });
@@ -38,8 +69,9 @@ export function createRoomsRouter(registry: RoomRegistry = roomRegistry): Router
     res.json({ room });
   });
 
-  router.get('/:roomId', (req, res) => {
-    const engine = registry.get(req.params.roomId);
+  router.get('/:roomId', readLimiter, (req, res) => {
+    const roomId = Array.isArray(req.params.roomId) ? (req.params.roomId[0] ?? '') : req.params.roomId;
+    const engine = registry.get(roomId);
     if (!engine) {
       res.status(404).json({ error: 'Room not found' });
       return;
@@ -47,8 +79,9 @@ export function createRoomsRouter(registry: RoomRegistry = roomRegistry): Router
     res.json({ room: engine.toPublicRoom() });
   });
 
-  router.get('/:roomId/suggestions', (req, res) => {
-    const engine = registry.get(req.params.roomId);
+  router.get('/:roomId/suggestions', suggestionLimiter, (req, res) => {
+    const roomId = Array.isArray(req.params.roomId) ? (req.params.roomId[0] ?? '') : req.params.roomId;
+    const engine = registry.get(roomId);
     if (!engine) {
       res.status(404).json({ error: 'Room not found' });
       return;

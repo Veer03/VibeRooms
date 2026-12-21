@@ -16,6 +16,7 @@ import type {
 } from '@viberooms/shared';
 import { QueueEngine, MAX_QUEUE_LENGTH } from './QueueEngine.js';
 import { isFinished } from './PlaybackClock.js';
+import { credentialHashesMatch } from '../auth/guestCredential.js';
 
 export const CHAT_HISTORY_LIMIT = 50;
 export const MAX_CHAT_LENGTH = 500;
@@ -25,6 +26,7 @@ export const QUEUE_ADD_RATE_LIMIT = { maxAdds: 8, windowMs: 60_000 };
 export const HOST_HANDOFF_GRACE_MS = 60_000;
 const MATURE_WORDS = ['porn', 'xxx', 'nude', 'nsfw', 'sex tape', 'fuck'];
 const REPORT_LIMIT = 200;
+const BAN_LIMIT = 500;
 
 export type HostHandoffResult =
   | { action: 'promoted'; member: RoomMember }
@@ -42,6 +44,8 @@ export type RoomConfig = {
   maxMembers: number;
   createdAt: number;
   hostId: string | null;
+  /** SHA-256 of the host's private guest secret. Never exposed to clients. */
+  hostCredentialHash?: string | null;
   settings?: Partial<RoomSettings>;
 };
 
@@ -96,6 +100,8 @@ function isMature(song: Song): boolean {
 export class RoomEngine {
   private readonly config: RoomConfig;
   private readonly members = new Map<string, RoomMember>();
+  /** userId -> SHA-256 of that member's private guest secret. Never serialized. */
+  private readonly credentials = new Map<string, string>();
   private readonly messages: ChatMessage[] = [];
   private readonly chatTimes = new Map<string, number[]>();
   private readonly addTimes = new Map<string, number[]>();
@@ -205,23 +211,45 @@ export class RoomEngine {
     return this.config.id;
   }
 
-  join(params: { userId: string; nickname: string; now?: number }): EngineResult<RoomMember> {
+  join(params: {
+    userId: string;
+    nickname: string;
+    /** SHA-256 of the caller's private guest secret (computed by the server). */
+    credentialHash?: string;
+    now?: number;
+  }): EngineResult<RoomMember> {
     const userId = params.userId.trim();
     const nickname = clampName(params.nickname);
+    const credentialHash = params.credentialHash?.trim() || undefined;
     if (!userId) return { ok: false, error: 'Missing user id' };
     if (!nickname) return { ok: false, error: 'Pick a nickname first' };
     if (this.banned.has(userId)) return { ok: false, error: 'You are banned from this room' };
 
     const existing = this.members.get(userId);
     if (existing) {
+      const stored = this.credentials.get(userId);
+      if (stored && credentialHash !== stored) {
+        return { ok: false, error: 'That identity is already in use' };
+      }
+      if (this.config.hostId === userId && this.config.hostCredentialHash) {
+        if (!credentialHashesMatch(this.config.hostCredentialHash, credentialHash)) {
+          return { ok: false, error: 'That identity belongs to the host' };
+        }
+      }
+      if (!stored && credentialHash) this.credentials.set(userId, credentialHash);
       existing.nickname = nickname;
       this.emptySince = null;
       if (!this.config.hostId) {
         this.config.hostId = userId;
         existing.role = 'host';
+        this.config.hostCredentialHash = credentialHash ?? stored ?? null;
         this.hostGraceUntil = null;
         this.markDirty();
       } else if (this.config.hostId === userId) {
+        if (!this.config.hostCredentialHash && credentialHash) {
+          this.config.hostCredentialHash = credentialHash;
+          this.markDirty();
+        }
         this.hostGraceUntil = null;
       }
       return { ok: true, value: existing };
@@ -231,10 +259,23 @@ export class RoomEngine {
       return { ok: false, error: 'This room is full' };
     }
 
-    // A room created without an explicit host (legacy or API-created rooms)
-    // belongs to the first person who joins it.
-    if (!this.config.hostId) {
+    if (this.config.hostId === userId) {
+      // The host slot is bound to a secret. A caller who only knows the public
+      // userId cannot take over the host role.
+      if (this.config.hostCredentialHash) {
+        if (!credentialHashesMatch(this.config.hostCredentialHash, credentialHash)) {
+          return { ok: false, error: 'That identity belongs to the host' };
+        }
+      } else if (credentialHash) {
+        // Legacy rooms saved before host credentials existed: bind on first join.
+        this.config.hostCredentialHash = credentialHash;
+        this.markDirty();
+      }
+    } else if (!this.config.hostId) {
+      // A room created without an explicit host (legacy or API-created rooms)
+      // belongs to the first person who joins it.
       this.config.hostId = userId;
+      this.config.hostCredentialHash = credentialHash ?? null;
       this.hostGraceUntil = null;
       this.markDirty();
     }
@@ -246,6 +287,7 @@ export class RoomEngine {
       joinedAt: params.now ?? Date.now(),
     };
     this.members.set(userId, member);
+    if (credentialHash) this.credentials.set(userId, credentialHash);
     this.emptySince = null;
     // The host came back during the handoff grace period: keep them in charge.
     if (this.config.hostId === userId) this.hostGraceUntil = null;
@@ -266,11 +308,13 @@ export class RoomEngine {
     const member = this.members.get(userId);
     if (!member) return;
     this.members.delete(userId);
+    this.credentials.delete(userId);
     this.chatTimes.delete(userId);
     if (this.members.size === 0) this.emptySince = now;
     if (this.config.hostId === userId) {
       // Give the host a short grace period to reconnect (e.g. refresh or a
-      // network blip) before promoting someone else.
+      // network blip) before promoting someone else. The host credential hash
+      // stays on the config so only the real host can reclaim the role.
       this.hostGraceUntil = now + HOST_HANDOFF_GRACE_MS;
     }
     this.pushMessage({
@@ -295,6 +339,7 @@ export class RoomEngine {
     if (this.members.size === 0) {
       if (!this.config.hostId) return null;
       this.config.hostId = null;
+      this.config.hostCredentialHash = null;
       this.markDirty();
       return { action: 'cleared' };
     }
@@ -303,6 +348,7 @@ export class RoomEngine {
     const next = candidates.find((member) => member.role === 'mod') ?? candidates[0];
     if (!next) return null;
     this.config.hostId = next.userId;
+    this.config.hostCredentialHash = this.credentials.get(next.userId) ?? null;
     next.role = 'host';
     this.markDirty();
     return { action: 'promoted', member: next };
@@ -585,6 +631,10 @@ export class RoomEngine {
       nickname: target?.nickname ?? 'Guest',
       bannedAt: now,
     });
+    if (this.banned.size > BAN_LIMIT) {
+      const oldest = [...this.banned.values()].sort((a, b) => a.bannedAt - b.bannedAt)[0];
+      if (oldest && oldest.userId !== userId) this.banned.delete(oldest.userId);
+    }
     this.markDirty();
     if (!target) return { ok: true, value: { userId, nickname: 'Guest', role: 'member', joinedAt: now } };
     this.removeMember(userId, now, 'banned from the room');
@@ -629,6 +679,7 @@ export class RoomEngine {
 
     const previous = this.members.get(byUserId);
     this.config.hostId = userId;
+    this.config.hostCredentialHash = this.credentials.get(userId) ?? null;
     target.role = 'host';
     this.hostGraceUntil = null;
     if (previous && previous.userId !== userId) previous.role = 'mod';
@@ -699,6 +750,7 @@ export class RoomEngine {
     const member = this.members.get(userId);
     if (!member) return;
     this.members.delete(userId);
+    this.credentials.delete(userId);
     this.chatTimes.delete(userId);
     if (this.members.size === 0) this.emptySince = now;
     this.pushMessage({
@@ -780,6 +832,7 @@ export class RoomEngine {
       this.playback = emptyPlayback();
       return false;
     }
+    this.votes.delete(next.id);
     this.playback = {
       status: 'playing',
       song: next.song,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import type { PublicRoom } from '@viberooms/shared';
 import { useReducedMotion } from 'motion/react';
 import { roomKindMeta } from '../lib/roomKind';
+import { canonicalTag, roomTagLabels } from '../lib/roomTags';
 import { hueFor, initialsFor } from '../lib/visual';
 import EqBars from './ui/EqBars';
 import Icon from './ui/Icon';
@@ -81,7 +82,9 @@ export default function RoomCard({ room, onOpen }: Props) {
   const live = room.listenerCount > 0;
   const now = room.nowPlaying ?? null;
   const thumb = now?.thumbnailUrl && !imageFailed ? now.thumbnailUrl : null;
-  const hue = hueFor(room.genre || room.name);
+  const hue = hueFor(canonicalTag(room.genre) || room.name);
+  const genreLabel = canonicalTag(room.genre) || 'Open format';
+  const tagLine = roomTagLabels(room).join(' · ') || 'Open format';
   const artVars = {
     '--art-hue': hue,
     '--disc-label': `hsl(${hue} 58% 48%)`,
@@ -133,7 +136,7 @@ export default function RoomCard({ room, onOpen }: Props) {
             ) : (
               <div className="room-art__fallback" aria-hidden="true">
                 <span className="text-[0.65rem] font-bold uppercase tracking-[0.16em] opacity-80">
-                  {room.genre || 'Open format'}
+                  {genreLabel}
                 </span>
                 <span className="room-art__play">
                   <Icon name="play" size={15} className="translate-x-[1px]" />
@@ -163,7 +166,7 @@ export default function RoomCard({ room, onOpen }: Props) {
             ) : (
               <div className="room-art__fallback" aria-hidden="true">
                 <span className="text-[0.65rem] font-bold uppercase tracking-[0.16em] opacity-80">
-                  {room.genre || 'Open format'}
+                  {genreLabel}
                 </span>
                 <span className="relative z-10 font-display text-5xl font-semibold leading-none opacity-90">
                   {initialsFor(room.name, 1)}
@@ -184,9 +187,7 @@ export default function RoomCard({ room, onOpen }: Props) {
             <Icon name="arrowRight" size={15} />
           </span>
         </div>
-        <p className="mt-0.5 truncate text-[0.78rem] text-muted">
-          {[room.genre, room.language].filter(Boolean).join(' · ') || 'Open format'}
-        </p>
+        <p className="mt-0.5 truncate text-[0.78rem] text-muted">{tagLine}</p>
 
         <p className="mt-2.5 flex items-center gap-1.5 truncate text-[0.8rem] text-muted">
           {now ? (
