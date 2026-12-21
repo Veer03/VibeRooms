@@ -14,6 +14,13 @@ import Brand from '../components/ui/Brand';
 import Icon from '../components/ui/Icon';
 import ThemeLamp from '../components/ui/ThemeLamp';
 import EqBars from '../components/ui/EqBars';
+import Magnetic from '../components/ui/Magnetic';
+import MaskReveal from '../components/ui/MaskReveal';
+import Ribbon from '../components/ui/Ribbon';
+import ScrollThread from '../components/ui/ScrollThread';
+import SiteFooter from '../components/ui/SiteFooter';
+import TactileButton from '../components/ui/TactileButton';
+import RoomCardSkeleton from '../components/ui/RoomCardSkeleton';
 import RoomCard from '../components/RoomCard';
 import NicknameSheet from '../components/NicknameSheet';
 import {
@@ -24,6 +31,7 @@ import {
 } from '../components/landing/LandingArt';
 import { apiGet } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
+import { useDelayedLoading, useScrolled } from '../lib/hooks';
 
 type RoomsResponse = { rooms: PublicRoom[] };
 
@@ -105,6 +113,8 @@ export default function LandingPage() {
   const [rooms, setRooms] = useState<PublicRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState(false);
+  const scrolled = useScrolled(8);
+  const skeletonVisible = useDelayedLoading(roomsLoading, 180);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,7 +169,10 @@ export default function LandingPage() {
       </a>
 
       {/* Top navigation */}
-      <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/80 backdrop-blur-md">
+      <header
+        className="site-header sticky top-0 z-40 border-b border-line/70"
+        data-scrolled={scrolled}
+      >
         <nav
           aria-label="Main navigation"
           className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6"
@@ -178,13 +191,17 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-1.5">
             <ThemeLamp />
-            <button type="button" onClick={() => openEntry('/rooms')} className="btn btn-secondary btn-sm hidden sm:inline-flex">
+            <TactileButton
+              type="button"
+              onClick={() => openEntry('/rooms')}
+              className="btn btn-secondary btn-sm hidden sm:inline-flex"
+            >
               Browse rooms
-            </button>
-            <button type="button" onClick={() => openEntry('/rooms')} className="btn btn-primary btn-sm">
+            </TactileButton>
+            <TactileButton type="button" onClick={() => openEntry('/rooms')} className="btn btn-primary btn-sm">
               Enter
               <Icon name="arrowRight" size={15} />
-            </button>
+            </TactileButton>
           </div>
         </nav>
       </header>
@@ -194,7 +211,7 @@ export default function LandingPage() {
         <section className="relative isolate overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_60%_at_75%_15%,var(--accent-soft),transparent_65%),radial-gradient(55%_50%_at_10%_85%,var(--live-soft),transparent_60%)]"
+            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_60%_at_78%_12%,var(--accent-soft),transparent_65%),radial-gradient(52%_48%_at_8%_82%,var(--teal-soft),transparent_62%),radial-gradient(32%_30%_at_88%_78%,var(--pink-soft),transparent_70%)]"
           />
           <div
             aria-hidden="true"
@@ -202,81 +219,68 @@ export default function LandingPage() {
           />
           <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pb-24 sm:pt-20 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8">
             <div className="relative z-10 max-w-xl">
-              <motion.p
-                initial={reduced ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-                className="vr-eyebrow inline-flex items-center gap-2"
-              >
-                <EqBars playing className="text-live" />
-                Listen &amp; watch together
-              </motion.p>
-              <motion.h1
-                initial={reduced ? false : { opacity: 0, y: 22 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65, delay: 0.06, ease: [0.2, 0.8, 0.2, 1] }}
-                className="mt-5 text-balance font-display text-[clamp(2.6rem,6.2vw,4.6rem)] font-semibold leading-[0.98] tracking-[-0.035em]"
-              >
-                A room where the
-                <span className="relative mx-2 inline-block italic text-accent">
-                  same moment
-                  <svg
-                    viewBox="0 0 220 14"
-                    fill="none"
-                    aria-hidden="true"
-                    className="absolute -bottom-1.5 left-0 h-3 w-full text-accent/70"
-                    preserveAspectRatio="none"
-                  >
-                    <path d="M4 9C45 3 100 2 216 6" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
-                  </svg>
-                </span>
-                plays for everyone.
-              </motion.h1>
-              <motion.p
-                initial={reduced ? false : { opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.16, ease: 'easeOut' }}
-                className="mt-6 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted"
-              >
-                VibeRooms is a shared living room for music and watch parties. Step in with
-                friends or friendly strangers, queue songs and videos, chat, react — and share
-                every beat and scene at the same moment.
-              </motion.p>
-              <motion.div
-                initial={reduced ? false : { opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.24, ease: 'easeOut' }}
-                className="mt-8 flex flex-wrap items-center gap-3"
-              >
-                <button
-                  type="button"
-                  onClick={() => openEntry('/rooms?create=1')}
-                  className="btn btn-primary px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--accent)]"
-                >
-                  Start a room
-                  <Icon name="arrowRight" size={17} />
-                </button>
-                <a href="#rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
-                  <span className="live-dot" aria-hidden="true" />
-                  See who&apos;s live
-                </a>
-              </motion.div>
-              <motion.p
-                initial={reduced ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.6, delay: 0.36 }}
-                className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.78rem] text-faint"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="check" size={13} /> No account needed
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="check" size={13} /> Just pick a nickname
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="check" size={13} /> Works on your phone
-                </span>
-              </motion.p>
+              <MaskReveal>
+                <p className="vr-eyebrow inline-flex items-center gap-2">
+                  <EqBars playing className="text-live" />
+                  Listen &amp; watch together
+                </p>
+              </MaskReveal>
+              <MaskReveal delay={0.08} y={28}>
+                <h1 className="mt-5 text-balance font-display text-[clamp(2.6rem,6.2vw,4.6rem)] font-semibold leading-[0.98] tracking-[-0.035em]">
+                  A room where the
+                  <span className="relative mx-2 inline-block italic text-accent">
+                    same moment
+                    <svg
+                      viewBox="0 0 220 14"
+                      fill="none"
+                      aria-hidden="true"
+                      className="absolute -bottom-1.5 left-0 h-3 w-full text-accent/70"
+                      preserveAspectRatio="none"
+                    >
+                      <path d="M4 9C45 3 100 2 216 6" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+                    </svg>
+                  </span>
+                  plays for everyone.
+                </h1>
+              </MaskReveal>
+              <MaskReveal delay={0.18}>
+                <p className="mt-6 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted">
+                  VibeRooms is a shared living room for music and watch parties. Step in with
+                  friends or friendly strangers, queue songs and videos, chat, react — and share
+                  every beat and scene at the same moment.
+                </p>
+              </MaskReveal>
+              <MaskReveal delay={0.26}>
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <Magnetic>
+                    <TactileButton
+                      type="button"
+                      onClick={() => openEntry('/rooms?create=1')}
+                      className="btn btn-primary px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--btn-bg)]"
+                    >
+                      Start a room
+                      <Icon name="arrowRight" size={17} />
+                    </TactileButton>
+                  </Magnetic>
+                  <a href="#rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
+                    <span className="live-dot" aria-hidden="true" />
+                    See who&apos;s live
+                  </a>
+                </div>
+              </MaskReveal>
+              <MaskReveal delay={0.34}>
+                <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.78rem] text-faint">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon name="check" size={13} /> No account needed
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon name="check" size={13} /> Just pick a nickname
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon name="check" size={13} /> Works on your phone
+                  </span>
+                </p>
+              </MaskReveal>
             </div>
 
             {/* Hanging headphones */}
@@ -304,7 +308,7 @@ export default function LandingPage() {
                   className="absolute left-0 top-[18%] hidden -rotate-6 sm:block"
                 >
                   <div className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur">
-                    <span className="grid h-7 w-7 place-items-center rounded-full bg-[hsl(160_40%_34%)] text-[0.62rem] font-bold text-white">
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-teal text-[0.62rem] font-bold text-[var(--on-teal)]">
                       B
                     </span>
                     <span>
@@ -345,18 +349,22 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="mx-auto flex max-w-6xl items-center justify-center pb-10">
-            <a
-              href="#story"
-              className="group inline-flex flex-col items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-faint transition-colors hover:text-ink"
-            >
-              Scroll — see how it feels
-              <span className="grid h-8 w-5 place-items-start rounded-full border border-line-strong pt-1.5">
-                <span className="mx-auto h-1.5 w-1.5 animate-bounce rounded-full bg-accent" />
-              </span>
-            </a>
+          <div className="mx-auto flex max-w-6xl items-center justify-center pb-8">
+            <ScrollThread />
           </div>
         </section>
+
+        <Ribbon
+          phrases={[
+            'Listen together',
+            'Watch parties',
+            'Same second, every screen',
+            'No account needed',
+            'Queue it · vote it · feel it',
+          ]}
+          tone="accent"
+          speed={42}
+        />
 
         {/* Scroll-driven story */}
         <section id="story" aria-label="How VibeRooms feels" className="relative border-y border-line bg-surface/40">
@@ -369,12 +377,12 @@ export default function LandingPage() {
 
         {/* Use cases */}
         <section id="together" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
-          <div className="max-w-2xl">
+          <MaskReveal className="max-w-2xl">
             <p className="vr-eyebrow">Built for every kind of together</p>
             <h2 className="mt-3 text-balance text-[clamp(2rem,4.2vw,3.1rem)] font-semibold leading-[1.05] tracking-[-0.03em]">
               However you hang out, there&apos;s a seat for you.
             </h2>
-          </div>
+          </MaskReveal>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {USE_CASES.map((item, index) => (
               <motion.article
@@ -408,7 +416,7 @@ export default function LandingPage() {
         <section id="rooms" className="relative border-y border-line bg-surface/50">
           <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="max-w-xl">
+              <MaskReveal className="max-w-xl">
                 <p className="vr-eyebrow inline-flex items-center gap-2">
                   <span className="live-dot" aria-hidden="true" />
                   Live right now
@@ -420,7 +428,7 @@ export default function LandingPage() {
                   These rooms are open to anyone. See what&apos;s playing, step in, and say hi —
                   or open your own and see who wanders in.
                 </p>
-              </div>
+              </MaskReveal>
               <div className="flex items-center gap-2">
                 <Link to="/rooms" className="btn btn-secondary btn-sm">
                   Open the lobby
@@ -434,16 +442,15 @@ export default function LandingPage() {
 
             <div className="mt-9">
               {roomsLoading ? (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {Array.from({ length: 3 }, (_, index) => (
-                    <div key={index} className="card p-3">
-                      <div className="skeleton aspect-[16/10] w-full" />
-                      <div className="skeleton mt-4 h-5 w-2/3" />
-                      <div className="skeleton mt-2 h-3.5 w-1/2" />
-                      <div className="skeleton mt-4 h-5 w-24 rounded-full" />
-                    </div>
-                  ))}
-                </div>
+                skeletonVisible ? (
+                  <div className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+                    {Array.from({ length: 3 }, (_, index) => (
+                      <RoomCardSkeleton key={index} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="min-h-[19rem]" aria-hidden="true" />
+                )
               ) : roomsError && liveRooms.length === 0 ? (
                 <div className="card-soft flex flex-col items-center gap-2 px-6 py-12 text-center">
                   <p className="font-display text-xl font-semibold">The lobby is taking a breather.</p>
@@ -476,7 +483,7 @@ export default function LandingPage() {
                   </Link>
                 </div>
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {liveRooms.map((room) => (
                     <RoomCard key={room.id} room={room} onOpen={openRoom} />
                   ))}
@@ -490,14 +497,16 @@ export default function LandingPage() {
         <section id="how" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
           <div className="grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
             <div>
-              <p className="vr-eyebrow">How it works</p>
-              <h2 className="mt-3 text-balance text-[clamp(2rem,4vw,2.9rem)] font-semibold leading-[1.05] tracking-[-0.03em]">
-                Three small steps to a full room.
-              </h2>
-              <p className="mt-4 max-w-md text-muted">
-                No sign-up, no downloads, no playlists to migrate. VibeRooms meets you where
-                you already listen — and makes it shared.
-              </p>
+              <MaskReveal>
+                <p className="vr-eyebrow">How it works</p>
+                <h2 className="mt-3 text-balance text-[clamp(2rem,4vw,2.9rem)] font-semibold leading-[1.05] tracking-[-0.03em]">
+                  Three small steps to a full room.
+                </h2>
+                <p className="mt-4 max-w-md text-muted">
+                  No sign-up, no downloads, no playlists to migrate. VibeRooms meets you where
+                  you already listen — and makes it shared.
+                </p>
+              </MaskReveal>
               <div className="mt-8 hidden max-w-xs sm:block">
                 <RoomPulseArt className="h-56" />
               </div>
@@ -525,12 +534,25 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <Ribbon
+          phrases={[
+            'Pick a name',
+            'Open a room',
+            'Send the link',
+            'Press play together',
+            'Stay for the chat',
+          ]}
+          tone="teal"
+          reverse
+          speed={48}
+        />
+
         {/* Closing CTA */}
-        <section className="px-4 pb-16 sm:px-6 sm:pb-24">
+        <section className="px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-20">
           <div className="relative mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] border border-line bg-surface px-6 py-14 text-center shadow-[var(--shadow)] sm:px-12 sm:py-20">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_90%_at_50%_0%,var(--accent-soft),transparent_65%)]"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_90%_at_50%_0%,var(--accent-soft),transparent_65%),radial-gradient(45%_60%_at_88%_100%,var(--pink-soft),transparent_70%)]"
             />
             <div
               aria-hidden="true"
@@ -540,25 +562,29 @@ export default function LandingPage() {
               aria-hidden="true"
               className="pointer-events-none absolute -bottom-20 -left-16 h-72 w-72 rounded-full border border-dashed border-line-strong/50"
             />
-            <p className="vr-eyebrow relative inline-flex items-center gap-2">
-              <Icon name="sparkles" size={14} /> The room is warm
-            </p>
-            <h2 className="relative mx-auto mt-4 max-w-2xl text-balance font-display text-[clamp(2.2rem,5vw,3.8rem)] font-semibold leading-[1] tracking-[-0.035em]">
-              Somebody should be playing <em className="italic text-accent">your</em> favourite.
-            </h2>
-            <p className="relative mx-auto mt-4 max-w-lg text-muted">
-              Pick a name, open a room, and send the link. It takes about a minute to feel like
-              everyone is in the same room.
-            </p>
+            <MaskReveal className="relative">
+              <p className="vr-eyebrow inline-flex items-center gap-2">
+                <Icon name="sparkles" size={14} /> The room is warm
+              </p>
+              <h2 className="mx-auto mt-4 max-w-2xl text-balance font-display text-[clamp(2.2rem,5vw,3.8rem)] font-semibold leading-[1] tracking-[-0.035em]">
+                Somebody should be playing <em className="italic text-accent">your</em> favourite.
+              </h2>
+              <p className="mx-auto mt-4 max-w-lg text-muted">
+                Pick a name, open a room, and send the link. It takes about a minute to feel like
+                everyone is in the same room.
+              </p>
+            </MaskReveal>
             <div className="relative mt-8 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => openEntry('/rooms?create=1')}
-                className="btn btn-primary px-6 py-3.5 text-[0.95rem]"
-              >
-                Start a room
-                <Icon name="arrowRight" size={17} />
-              </button>
+              <Magnetic>
+                <TactileButton
+                  type="button"
+                  onClick={() => openEntry('/rooms?create=1')}
+                  className="btn btn-primary px-6 py-3.5 text-[0.95rem]"
+                >
+                  Start a room
+                  <Icon name="arrowRight" size={17} />
+                </TactileButton>
+              </Magnetic>
               <Link to="/rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
                 Browse live rooms
               </Link>
@@ -567,28 +593,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-6 px-4 py-10 sm:flex-row sm:items-center sm:px-6">
-          <div className="max-w-sm">
-            <Brand to="/" />
-            <p className="mt-3 text-sm text-muted">
-              A shared room for music and watch parties. Guest-first, browser-based, and best
-              enjoyed with other people.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
-            <a href="#story" className="hover:text-ink">The idea</a>
-            <a href="#rooms" className="hover:text-ink">Live rooms</a>
-            <a href="#how" className="hover:text-ink">How it works</a>
-            <Link to="/rooms" className="hover:text-ink">Lobby</Link>
-            <ThemeLamp />
-          </div>
-        </div>
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 border-t border-line px-4 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {new Date().getFullYear()} VibeRooms. Built for watching and listening together.</p>
-          <p>Music &amp; video stay on their original sources.</p>
-        </div>
-      </footer>
+      <SiteFooter />
 
       <NicknameSheet
         open={entryOpen}

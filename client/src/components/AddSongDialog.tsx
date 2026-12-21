@@ -3,6 +3,7 @@ import type { RoomKind } from '@viberooms/shared';
 import { roomKindMeta } from '../lib/roomKind';
 import Dialog from './ui/Dialog';
 import Icon from './ui/Icon';
+import SegmentedControl, { type SegmentItem } from './ui/SegmentedControl';
 import SongSearch from './SongSearch';
 import AddSongLink from './AddSongLink';
 import Suggestions from './Suggestions';
@@ -63,6 +64,25 @@ export default function AddSongDialog({
     return outcome;
   }
 
+  const tabItems: SegmentItem<TabId>[] = TABS.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    icon: (
+      <Icon
+        name={
+          entry.id === 'search'
+            ? 'search'
+            : entry.id === 'link'
+              ? 'link'
+              : entry.id === 'suggested'
+                ? 'sparkles'
+                : 'star'
+        }
+        size={13}
+      />
+    ),
+  }));
+
   return (
     <Dialog
       open={open}
@@ -71,42 +91,15 @@ export default function AddSongDialog({
       subtitle="Search, paste a link, or pick something from your library. Songs and videos land in the queue right away."
       wide
     >
-      <div
+      <SegmentedControl<TabId>
         role="tablist"
-        aria-label="Add to queue methods"
-        className="mb-4 flex flex-wrap gap-1 rounded-full border border-line bg-bg/60 p-1"
-      >
-        {TABS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            role="tab"
-            id={`add-tab-${entry.id}`}
-            aria-selected={tab === entry.id}
-            aria-controls={`add-panel-${entry.id}`}
-            onClick={() => setTab(entry.id)}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[0.78rem] font-semibold transition-colors ${
-              tab === entry.id
-                ? 'bg-accent text-[var(--on-accent)] shadow-sm'
-                : 'text-muted hover:bg-surface-2 hover:text-ink'
-            }`}
-          >
-            <Icon
-              name={
-                entry.id === 'search'
-                  ? 'search'
-                  : entry.id === 'link'
-                    ? 'link'
-                    : entry.id === 'suggested'
-                      ? 'sparkles'
-                      : 'star'
-              }
-              size={13}
-            />
-            {entry.label}
-          </button>
-        ))}
-      </div>
+        ariaLabel="Add to queue methods"
+        idPrefix="add"
+        items={tabItems}
+        value={tab}
+        onChange={setTab}
+        className="vr-seg--wrap mb-4"
+      />
 
       <div role="tabpanel" id={`add-panel-${tab}`} aria-labelledby={`add-tab-${tab}`}>
         {tab === 'search' && (

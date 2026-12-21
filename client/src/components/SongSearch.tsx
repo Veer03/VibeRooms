@@ -3,6 +3,8 @@ import type { MusicSourceId } from '@viberooms/shared';
 import { apiGet } from '../lib/api';
 import { sourceLabel } from '../lib/sources';
 import Icon from './ui/Icon';
+import SegmentedControl, { type SegmentItem } from './ui/SegmentedControl';
+import TactileButton from './ui/TactileButton';
 
 export type SearchResult = {
   source: MusicSourceId;
@@ -93,6 +95,11 @@ export default function SongSearch({
     return providers[entry.id] !== false;
   });
 
+  const sourceItems: SegmentItem<SourceTab>[] = visibleTabs.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+  }));
+
   function chooseTab(next: SourceTab) {
     if (next === tab) return;
     setTab(next);
@@ -158,20 +165,14 @@ export default function SongSearch({
         )}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Search source">
-        {visibleTabs.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => chooseTab(entry.id)}
-            aria-pressed={tab === entry.id}
-            disabled={disabled || busy}
-            className={`chip chip--button ${tab === entry.id ? 'chip--active' : ''}`}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl<SourceTab>
+        ariaLabel="Search source"
+        className="vr-seg--wrap mt-3"
+        items={sourceItems}
+        value={tab}
+        onChange={chooseTab}
+        disabled={Boolean(disabled || busy)}
+      />
 
       <form onSubmit={search} className="mt-3 flex gap-2">
         <div className="relative min-w-0 flex-1">
@@ -188,13 +189,14 @@ export default function SongSearch({
             className="input py-2 pl-9 text-sm"
           />
         </div>
-        <button
+        <TactileButton
           type="submit"
           disabled={disabled || busy || !query.trim()}
+          pulse={error ? 'error' : null}
           className="btn btn-primary btn-sm shrink-0 !px-4"
         >
           {busy ? 'Searching…' : 'Search'}
-        </button>
+        </TactileButton>
       </form>
 
       {error && <p className="mt-2.5 text-xs text-danger">{error}</p>}
@@ -232,14 +234,14 @@ export default function SongSearch({
                     {result.artist} · {formatDuration(result.durationMs)} · {sourceLabel(result.source)}
                   </p>
                 </div>
-                <button
+                <TactileButton
                   type="button"
                   onClick={() => void add(result)}
                   disabled={disabled || adding !== null}
                   className="btn btn-secondary btn-xs shrink-0"
                 >
                   {adding === key ? 'Adding…' : 'Add'}
-                </button>
+                </TactileButton>
               </li>
             );
           })}

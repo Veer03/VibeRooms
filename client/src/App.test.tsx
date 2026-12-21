@@ -249,6 +249,67 @@ describe('App lobby', () => {
   });
 });
 
+describe('App legal pages', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    mockFetch();
+  });
+
+  it.each([
+    ['/privacy', 'Privacy & Storage'],
+    ['/terms', 'Terms of Use'],
+    ['/guidelines', 'Community Guidelines'],
+    ['/cookies', 'Cookies & Storage'],
+    ['/copyright', 'Copyright & Content Removal'],
+    ['/contact', 'Contact'],
+  ])('renders %s with the shared footer and honest template note', (path, title) => {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(screen.getByText(/This is a template.*not legal advice/i)).toBeInTheDocument();
+
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByRole('heading', { name: 'Explore' })).toBeInTheDocument();
+    expect(within(footer).getByRole('heading', { name: 'Legal' })).toBeInTheDocument();
+    expect(within(footer).getByRole('heading', { name: 'Community' })).toBeInTheDocument();
+    expect(within(footer).getByRole('link', { name: 'Contact' })).toBeInTheDocument();
+    expect(within(footer).getByText(/plain-language templates/i)).toBeInTheDocument();
+  });
+
+  it('navigates between legal pages from the footer', () => {
+    render(
+      <MemoryRouter initialEntries={['/privacy']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    const footer = screen.getByRole('contentinfo');
+    fireEvent.click(within(footer).getByRole('link', { name: 'Terms of Use' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeInTheDocument();
+    const legalNav = screen.getByRole('navigation', { name: 'Legal pages' });
+    expect(within(legalNav).getByRole('link', { name: 'Terms of Use' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('keeps the footer on the redesigned 404 page', () => {
+    render(
+      <MemoryRouter initialEntries={['/missing-room']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('404')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to rooms' })).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+  });
+});
+
 describe('App hidden love note', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -311,6 +372,30 @@ describe('App hidden love note', () => {
     expect(dialog).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close love note' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('gives the first open a full flourish and calms the next one down', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+
+    tapCtrlShift();
+    typeWord();
+    const first = screen.getByRole('dialog');
+    expect(first).toHaveAttribute('data-tier', 'fresh');
+    expect(document.querySelectorAll('.love-note-heart')).toHaveLength(10);
+    expect(document.querySelectorAll('.love-note-star')).toHaveLength(8);
+    expect(first.querySelectorAll('.love-note-burst span')).toHaveLength(10);
+
+    fireEvent.click(within(first).getByRole('button', { name: 'Close love note' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    tapCtrlShift();
+    typeWord();
+    const second = screen.getByRole('dialog');
+    await waitFor(() => expect(second).toHaveAttribute('data-tier', 'familiar'));
+    expect(document.querySelectorAll('.love-note-heart')).toHaveLength(6);
+    expect(document.querySelectorAll('.love-note-star')).toHaveLength(5);
+    expect(second.querySelectorAll('.love-note-burst span')).toHaveLength(6);
   });
 
   it('ignores the sequence while typing in an editable field or after a wrong word', async () => {

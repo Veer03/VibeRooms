@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Report } from '@viberooms/shared';
 import Icon from './ui/Icon';
+import TactileButton from './ui/TactileButton';
 
 type Props = {
   reports: Report[];
@@ -52,13 +53,13 @@ export default function ReportInbox({ reports, onDismiss }: Props) {
                         {timeLabel(report.createdAt)} · id {report.targetId.slice(0, 10)}
                       </p>
                     </div>
-                    <button
+                    <TactileButton
                       type="button"
                       onClick={() => onDismiss(report.id)}
                       className="btn btn-secondary btn-xs shrink-0"
                     >
                       Dismiss
-                    </button>
+                    </TactileButton>
                   </div>
                 </li>
               ))}

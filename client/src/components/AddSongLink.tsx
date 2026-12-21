@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Icon from './ui/Icon';
+import TactileButton from './ui/TactileButton';
 
 type Props = {
   onAdd: (link: string) => Promise<{ ok: boolean; error?: string }>;
@@ -44,9 +45,14 @@ export default function AddSongLink({ onAdd, disabled }: Props) {
             className="input py-2 pl-9 text-sm"
           />
         </div>
-        <button type="submit" disabled={disabled || busy || !link.trim()} className="btn btn-primary btn-sm shrink-0 !px-4">
+        <TactileButton
+          type="submit"
+          disabled={disabled || busy || !link.trim()}
+          pulse={error ? 'error' : null}
+          className="btn btn-primary btn-sm shrink-0 !px-4"
+        >
           {busy ? 'Adding…' : 'Add'}
-        </button>
+        </TactileButton>
       </div>
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
       <p className="mt-2.5 text-xs leading-relaxed text-faint">

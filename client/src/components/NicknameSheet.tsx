@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { avatarColor, initialsFor } from '../lib/visual';
 import Dialog from './ui/Dialog';
 import Icon from './ui/Icon';
+import TactileButton from './ui/TactileButton';
 
 type Props = {
   open: boolean;
@@ -77,13 +78,13 @@ export default function NicknameSheet({ open, onClose, initialNickname, onEnter 
         </div>
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} className="btn btn-ghost">
+          <TactileButton type="button" onClick={onClose} className="btn btn-ghost">
             Not yet
-          </button>
-          <button type="submit" disabled={!trimmed} className="btn btn-primary">
+          </TactileButton>
+          <TactileButton type="submit" disabled={!trimmed} className="btn btn-primary">
             Step inside
             <Icon name="arrowRight" size={16} />
-          </button>
+          </TactileButton>
         </div>
       </form>
     </Dialog>

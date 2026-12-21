@@ -4,6 +4,8 @@ import { roomKindMeta } from '../lib/roomKind';
 import { sourceLabel } from '../lib/sources';
 import Icon from './ui/Icon';
 import EqBars from './ui/EqBars';
+import SwapIcon from './ui/SwapIcon';
+import TactileButton from './ui/TactileButton';
 import Player from './Player';
 
 type Props = {
@@ -129,7 +131,7 @@ export default function StageCard({
 
         <div className="flex shrink-0 items-center gap-1">
           {hasSong && onToggleFavorite && (
-            <button
+            <TactileButton
               type="button"
               onClick={onToggleFavorite}
               aria-pressed={isFavorite}
@@ -143,8 +145,8 @@ export default function StageCard({
                 isFavorite ? '!text-[var(--favorite)]' : ''
               }`}
             >
-              <Icon name="star" size={19} filled={isFavorite} />
-            </button>
+              <SwapIcon name="star" active={Boolean(isFavorite)} size={19} />
+            </TactileButton>
           )}
         </div>
       </div>
@@ -168,10 +170,10 @@ export default function StageCard({
                 starts playing for the room right away.
               </p>
             </div>
-            <button type="button" onClick={onAddSong} className="btn btn-primary">
+            <TactileButton type="button" onClick={onAddSong} className="btn btn-primary">
               <Icon name="plus" size={16} />
               Add to queue
-            </button>
+            </TactileButton>
           </div>
         ) : (
           <div className="stage-frame max-lg:!w-full max-lg:!max-h-none max-lg:min-h-[212px]">
@@ -224,7 +226,7 @@ export default function StageCard({
             {canControlPlayback && (
               <>
                 {playingNow(playback) ? (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={onPause}
                     aria-label="Pause"
@@ -232,9 +234,9 @@ export default function StageCard({
                     className="btn btn-primary btn-icon !h-10 !w-10"
                   >
                     <Icon name="pause" size={17} />
-                  </button>
+                  </TactileButton>
                 ) : (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={onResume}
                     disabled={paused === false}
@@ -243,23 +245,23 @@ export default function StageCard({
                     className="btn btn-primary btn-icon !h-10 !w-10"
                   >
                     <Icon name="play" size={17} className="translate-x-[1px]" />
-                  </button>
+                  </TactileButton>
                 )}
               </>
             )}
-            <button type="button" onClick={onSkipVote} className="btn btn-secondary btn-sm">
+            <TactileButton type="button" onClick={onSkipVote} className="btn btn-secondary btn-sm">
               Skip ({skipState.votes}/{skipState.needed})
-            </button>
-            <button type="button" onClick={onAddSong} className="btn btn-secondary btn-sm">
+            </TactileButton>
+            <TactileButton type="button" onClick={onAddSong} className="btn btn-secondary btn-sm">
               <Icon name="plus" size={14} />
               Add to queue
-            </button>
+            </TactileButton>
           </>
         ) : null}
 
         <div className="ml-auto flex items-center gap-0.5">
           {REACTIONS.map((emoji) => (
-            <button
+            <TactileButton
               key={emoji}
               type="button"
               onClick={() => onReaction(emoji)}
@@ -267,7 +269,7 @@ export default function StageCard({
               className="grid h-8 w-8 place-items-center rounded-full text-[1.05rem] transition-transform duration-150 hover:scale-125 hover:bg-surface-2 active:scale-95"
             >
               {emoji}
-            </button>
+            </TactileButton>
           ))}
         </div>
       </div>

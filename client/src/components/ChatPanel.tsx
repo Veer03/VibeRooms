@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '@viberooms/shared';
 import { avatarColor, hueFor, initialsFor } from '../lib/visual';
 import Icon from './ui/Icon';
+import TactileButton from './ui/TactileButton';
 
 type Props = {
   messages: ChatMessage[];
@@ -65,7 +66,7 @@ export default function ChatPanel({ messages, onSend, onReport, onDelete, disabl
                 </span>
                 <span>{message.body}</span>
                 {onReport && (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={() => onReport(message)}
                     title="Report this message"
@@ -73,10 +74,10 @@ export default function ChatPanel({ messages, onSend, onReport, onDelete, disabl
                     className="ml-1 inline-grid h-6 w-6 place-items-center rounded-md align-middle text-faint opacity-0 transition hover:bg-surface-2 hover:text-[var(--warn)] focus-visible:opacity-100 group-hover:opacity-100"
                   >
                     <Icon name="flag" size={12} />
-                  </button>
+                  </TactileButton>
                 )}
                 {onDelete && (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={() => onDelete(message.id)}
                     title="Delete this message"
@@ -84,7 +85,7 @@ export default function ChatPanel({ messages, onSend, onReport, onDelete, disabl
                     className="ml-0.5 inline-grid h-6 w-6 place-items-center rounded-md align-middle text-faint opacity-0 transition hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
                   >
                     <Icon name="trash" size={12} />
-                  </button>
+                  </TactileButton>
                 )}
               </p>
             </div>
@@ -103,14 +104,14 @@ export default function ChatPanel({ messages, onSend, onReport, onDelete, disabl
           placeholder="Message the room…"
           className="input min-w-0 flex-1 py-2 text-sm"
         />
-        <button
+        <TactileButton
           type="submit"
           disabled={disabled || !body.trim()}
           className="btn btn-primary btn-sm shrink-0 !px-3.5"
         >
           Send
           <Icon name="send" size={13} />
-        </button>
+        </TactileButton>
       </form>
     </section>
   );

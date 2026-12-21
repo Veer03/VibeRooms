@@ -9,7 +9,14 @@ import Brand from '../components/ui/Brand';
 import Dialog from '../components/ui/Dialog';
 import Icon from '../components/ui/Icon';
 import ThemeLamp from '../components/ui/ThemeLamp';
+import Magnetic from '../components/ui/Magnetic';
+import MaskReveal from '../components/ui/MaskReveal';
+import SegmentedControl, { type SegmentItem } from '../components/ui/SegmentedControl';
+import SiteFooter from '../components/ui/SiteFooter';
+import TactileButton from '../components/ui/TactileButton';
+import RoomCardSkeleton from '../components/ui/RoomCardSkeleton';
 import RoomCard from '../components/RoomCard';
+import { useDelayedLoading, useScrolled } from '../lib/hooks';
 
 type RoomsResponse = { rooms: PublicRoom[] };
 
@@ -37,6 +44,11 @@ export default function LobbyPage() {
   const [tag, setTag] = useState('all');
   const [kindFilter, setKindFilter] = useState<'all' | RoomKind>('all');
   const [sort, setSort] = useState<'people' | 'newest' | 'name'>('people');
+  const scrolled = useScrolled(8);
+  const skeletonVisible = useDelayedLoading(loading, 160);
+  const [createPulse, setCreatePulse] = useState<'error' | null>(null);
+  const [joinPulse, setJoinPulse] = useState<'error' | null>(null);
+  const [randomPulse, setRandomPulse] = useState<'error' | null>(null);
 
   const loadRooms = useCallback(async () => {
     try {
@@ -135,6 +147,8 @@ export default function LobbyPage() {
       enterRoom(data.room.id);
     } catch (e) {
       setCreateError(e instanceof Error ? e.message : 'Could not create room');
+      setCreatePulse('error');
+      window.setTimeout(() => setCreatePulse(null), 620);
     } finally {
       setCreating(false);
     }
@@ -148,6 +162,8 @@ export default function LobbyPage() {
     const id = match?.[1] ?? raw;
     if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
       setJoinError('That does not look like a room link or id.');
+      setJoinPulse('error');
+      window.setTimeout(() => setJoinPulse(null), 620);
       return;
     }
     setJoinError(null);
@@ -165,10 +181,26 @@ export default function LobbyPage() {
       enterRoom(data.room.id);
     } catch {
       setError('No public rooms yet. Create the first one!');
+      setRandomPulse('error');
+      window.setTimeout(() => setRandomPulse(null), 620);
     } finally {
       setJoiningRandom(false);
     }
   }
+
+  const kindFilterItems: SegmentItem<'all' | RoomKind>[] = [
+    { id: 'all', label: 'All types' },
+    ...ROOM_KINDS.map((entry) => ({
+      id: entry.id,
+      label: entry.filterLabel,
+      icon: <Icon name={entry.icon} size={13} />,
+    })),
+  ];
+
+  const tagFilterItems: SegmentItem<string>[] = [
+    { id: 'all', label: 'All tags' },
+    ...tags.map((option) => ({ id: option, label: option })),
+  ];
 
   return (
     <div className="relative min-h-dvh overflow-x-clip bg-bg text-ink">
@@ -181,7 +213,10 @@ export default function LobbyPage() {
         className="vr-grain pointer-events-none absolute inset-x-0 top-0 -z-0 h-[26rem] mix-blend-overlay"
       />
 
-      <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/80 backdrop-blur-md">
+      <header
+        className="site-header sticky top-0 z-40 border-b border-line/70"
+        data-scrolled={scrolled}
+      >
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Brand to="/" />
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
@@ -204,7 +239,7 @@ export default function LobbyPage() {
       <main className="relative mx-auto w-full max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
         {/* Hero */}
         <section className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
+          <MaskReveal className="max-w-2xl">
             <p className="vr-eyebrow inline-flex items-center gap-2">
               <span className="live-dot" aria-hidden="true" />
               The lobby
@@ -231,27 +266,30 @@ export default function LobbyPage() {
                 )}
               </p>
             )}
-          </div>
+          </MaskReveal>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={openCreate}
-              className="btn btn-primary px-5 py-3"
-            >
-              <Icon name="plus" size={16} />
-              Create a room
-            </button>
-            <button
+            <Magnetic>
+              <TactileButton
+                type="button"
+                onClick={openCreate}
+                className="btn btn-primary px-5 py-3"
+              >
+                <Icon name="plus" size={16} />
+                Create a room
+              </TactileButton>
+            </Magnetic>
+            <TactileButton
               type="button"
               onClick={() => void joinRandom()}
               disabled={joiningRandom}
+              pulse={randomPulse}
               className="btn btn-secondary px-4 py-3"
             >
               <Icon name="sparkles" size={15} />
               {joiningRandom ? 'Finding a room…' : 'Join a random room'}
-            </button>
-            <button
+            </TactileButton>
+            <TactileButton
               type="button"
               onClick={() => {
                 setJoinError(null);
@@ -261,7 +299,7 @@ export default function LobbyPage() {
             >
               <Icon name="link" size={15} />
               Join with a link
-            </button>
+            </TactileButton>
           </div>
         </section>
 
@@ -321,74 +359,39 @@ export default function LobbyPage() {
           </div>
 
           {rooms.length > 0 && (
-            <div
-              role="group"
-              aria-label="Filter rooms by type"
-              className="mt-4 flex flex-wrap items-center gap-1.5"
-            >
-              <button
-                type="button"
-                onClick={() => setKindFilter('all')}
-                aria-pressed={kindFilter === 'all'}
-                className={`chip chip--button ${kindFilter === 'all' ? 'chip--active' : ''}`}
-              >
-                All types
-              </button>
-              {ROOM_KINDS.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => setKindFilter(entry.id)}
-                  aria-pressed={kindFilter === entry.id}
-                  className={`chip chip--button ${kindFilter === entry.id ? 'chip--active' : ''}`}
-                >
-                  <Icon name={entry.icon} size={13} />
-                  {entry.filterLabel}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              items={kindFilterItems}
+              value={kindFilter}
+              onChange={setKindFilter}
+              ariaLabel="Filter rooms by type"
+              className="vr-seg--wrap mt-4"
+            />
           )}
 
           {rooms.length > 0 && tags.length > 0 && (
-            <div
-              role="group"
-              aria-label="Filter rooms by tag"
-              className="mt-3 flex flex-wrap items-center gap-1.5"
-            >
-              <button
-                type="button"
-                onClick={() => setTag('all')}
-                aria-pressed={activeTag === 'all'}
-                className={`chip chip--button ${activeTag === 'all' ? 'chip--active' : ''}`}
-              >
-                All tags
-              </button>
-              {tags.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setTag(option)}
-                  aria-pressed={activeTag === option}
-                  className={`chip chip--button ${activeTag === option ? 'chip--active' : ''}`}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              items={tagFilterItems}
+              value={activeTag}
+              onChange={(option) => setTag(option)}
+              ariaLabel="Filter rooms by tag"
+              className="vr-seg--wrap mt-3"
+            />
           )}
 
           <div className="mt-6">
             {loading ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {Array.from({ length: 6 }, (_, index) => (
-                  <div key={index} className="card p-3">
-                    <div className="skeleton aspect-[16/10] w-full" />
-                    <div className="skeleton mt-4 h-5 w-2/3" />
-                    <div className="skeleton mt-2 h-3.5 w-1/2" />
-                    <div className="skeleton mt-4 h-5 w-24 rounded-full" />
-                  </div>
-                ))}
-              </div>
+              skeletonVisible ? (
+                <div
+                  className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  aria-hidden="true"
+                >
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <RoomCardSkeleton key={index} />
+                  ))}
+                </div>
+              ) : (
+                <div className="min-h-[20rem]" aria-hidden="true" />
+              )
             ) : rooms.length === 0 ? (
               <div className="card-soft flex flex-col items-center gap-3 px-6 py-16 text-center">
                 <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-accent">
@@ -422,7 +425,7 @@ export default function LobbyPage() {
                 </button>
               </div>
             ) : (
-              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {visibleRooms.map((room) => (
                   <li key={room.id}>
                     <RoomCard room={room} onOpen={(next) => enterRoom(next.id)} />
@@ -440,6 +443,8 @@ export default function LobbyPage() {
           </Link>
         </p>
       </main>
+
+      <SiteFooter />
 
       {/* Create room sheet */}
       <Dialog
@@ -459,7 +464,7 @@ export default function LobbyPage() {
                     key={entry.id}
                     className={`relative flex cursor-pointer flex-col gap-1 rounded-2xl border p-3 transition-colors ${
                       active
-                        ? 'border-accent bg-accent-soft/60'
+                        ? 'border-teal bg-teal-soft/70 shadow-[0_8px_20px_-14px_var(--teal)]'
                         : 'border-line bg-bg/50 hover:border-line-strong'
                     }`}
                   >
@@ -475,7 +480,7 @@ export default function LobbyPage() {
                       <Icon
                         name={entry.icon}
                         size={15}
-                        className={active ? 'text-accent' : 'text-muted'}
+                        className={active ? 'text-teal' : 'text-muted'}
                       />
                       {entry.label}
                     </span>
@@ -549,13 +554,18 @@ export default function LobbyPage() {
           )}
 
           <div className="flex flex-col-reverse gap-2 pt-1 sm:col-span-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => setShowCreate(false)} className="btn btn-ghost">
+            <TactileButton type="button" onClick={() => setShowCreate(false)} className="btn btn-ghost">
               Cancel
-            </button>
-            <button type="submit" disabled={creating || !name.trim()} className="btn btn-primary">
+            </TactileButton>
+            <TactileButton
+              type="submit"
+              disabled={creating || !name.trim()}
+              pulse={createPulse}
+              className="btn btn-primary"
+            >
               {creating ? 'Creating…' : 'Create and open room'}
               {!creating && <Icon name="arrowRight" size={16} />}
-            </button>
+            </TactileButton>
           </div>
         </form>
       </Dialog>
@@ -581,15 +591,24 @@ export default function LobbyPage() {
               autoFocus
             />
           </div>
-          {joinError && <p className="text-sm text-danger">{joinError}</p>}
+          {joinError && (
+            <p role="alert" className="text-sm text-danger">
+              {joinError}
+            </p>
+          )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => setShowJoinLink(false)} className="btn btn-ghost">
+            <TactileButton type="button" onClick={() => setShowJoinLink(false)} className="btn btn-ghost">
               Cancel
-            </button>
-            <button type="submit" disabled={!joinCode.trim()} className="btn btn-primary">
+            </TactileButton>
+            <TactileButton
+              type="submit"
+              disabled={!joinCode.trim()}
+              pulse={joinPulse}
+              className="btn btn-primary"
+            >
               Join
               <Icon name="arrowRight" size={16} />
-            </button>
+            </TactileButton>
           </div>
         </form>
       </Dialog>

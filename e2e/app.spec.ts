@@ -538,7 +538,10 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
   await expect(host.page.getByRole('heading', { name: 'Room settings' })).toHaveCount(0);
   await openHostTools(host.page);
   await expect(host.page.getByRole('button', { name: 'Reports (0)' })).toBeVisible();
+  // The open dialogs keep the page behind them inert, so close Bela's first.
+  await closeDialog(mod.page);
   await expect(memberRow(mod.page, 'Aman Host')).toContainText('mod');
+  await closeDialog(host.page);
 
   await guest.context.close();
   await mod.context.close();
@@ -769,6 +772,55 @@ test('watch rooms open as video, filter by kind, and pop chat above theater', as
   await host.context.close();
 });
 
+test('fresh visits open on cream paper and legal pages share the frosted footer', async ({
+  browser,
+}) => {
+  const guest = await openGuest(browser, 'Paper Guest');
+  const page = guest.page;
+  const root = page.locator('html');
+
+  await page.goto('/');
+  // No saved choice means the cream-paper palette, not an after-hours flash.
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  const dayBg = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase(),
+  );
+  expect(dayBg).toBe('rgb(244, 237, 223)');
+
+  // The landing story keeps its tactile scroll thread and marquee ribbons.
+  await expect(page.locator('.scroll-thread')).toBeVisible();
+  await expect(page.locator('.vr-ribbon').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/same moment/i);
+
+  const footer = page.getByRole('contentinfo');
+  await expect(footer).toContainText('Built for watching and listening together');
+  await footer.getByRole('link', { name: 'Community Guidelines', exact: true }).first().click();
+  await expect(page).toHaveURL('/guidelines');
+  await expect(page.getByRole('heading', { level: 1, name: 'Community Guidelines' })).toBeVisible();
+  await expect(page.getByText(/not legal advice/i)).toBeVisible();
+
+  // The shared footer reaches every legal page.
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Contact', exact: true }).click();
+  await expect(page).toHaveURL('/contact');
+  await expect(page.getByRole('heading', { level: 1, name: 'Contact' })).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toContainText('plain-language templates');
+
+  // A chosen night palette survives a reload; the first impression stays light.
+  await page.getByRole('switch', { name: 'Night lights' }).first().click();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('.theme-ripple')).toHaveCount(0, { timeout: 4_000 });
+  const nightBg = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase(),
+  );
+  expect(nightBg).toBe('rgb(14, 25, 24)');
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Contact' })).toBeVisible();
+  await expect(root).toHaveAttribute('data-theme', 'dark');
+
+  await guest.context.close();
+});
+
 test('hidden love note opens after Ctrl+Shift then dumd and closes with Escape', async ({
   browser,
 }) => {
@@ -789,6 +841,10 @@ test('hidden love note opens after Ctrl+Shift then dumd and closes with Escape',
   await page.keyboard.type('dumd');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-tier', 'fresh');
+  await expect(page.locator('.love-note-heart')).toHaveCount(10);
+  await expect(page.locator('.love-note-star')).toHaveCount(8);
+  await expect(dialog.locator('.love-note-burst span')).toHaveCount(10);
   await expect(dialog.locator('.love-note-seal')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Keep this one ♥' })).toBeVisible();
 
@@ -806,6 +862,10 @@ test('hidden love note opens after Ctrl+Shift then dumd and closes with Escape',
   await page.keyboard.up('Shift');
   await page.keyboard.up('Control');
   await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-tier', 'familiar');
+  await expect(page.locator('.love-note-heart')).toHaveCount(6);
+  await expect(page.locator('.love-note-star')).toHaveCount(5);
+  await expect(dialog.locator('.love-note-burst span')).toHaveCount(6);
   await dialog.getByRole('button', { name: 'Close love note' }).click();
   await expect(dialog).toHaveCount(0);
 

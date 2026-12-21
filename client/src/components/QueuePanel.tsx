@@ -2,6 +2,8 @@ import type { QueueItem, Song } from '@viberooms/shared';
 import { libraryKey } from '../lib/library';
 import { sourceLabel } from '../lib/sources';
 import Icon from './ui/Icon';
+import SwapIcon from './ui/SwapIcon';
+import TactileButton from './ui/TactileButton';
 
 function formatDuration(ms: number): string {
   const total = Math.round(ms / 1000);
@@ -36,10 +38,10 @@ export default function QueuePanel({
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <h2 className="vr-panel-title">Up next ({queue.length})</h2>
         {onAdd ? (
-          <button type="button" onClick={onAdd} className="btn btn-secondary btn-xs">
+          <TactileButton type="button" onClick={onAdd} className="btn btn-secondary btn-xs">
             <Icon name="plus" size={12} />
             Add to queue
-          </button>
+          </TactileButton>
         ) : null}
       </div>
 
@@ -47,9 +49,9 @@ export default function QueuePanel({
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center">
           <p className="text-sm text-muted">Queue is empty. Add a song or video.</p>
           {onAdd && (
-            <button type="button" onClick={onAdd} className="btn btn-ghost btn-xs">
+            <TactileButton type="button" onClick={onAdd} className="btn btn-ghost btn-xs">
               Browse suggestions
-            </button>
+            </TactileButton>
           )}
         </div>
       ) : (
@@ -69,14 +71,14 @@ export default function QueuePanel({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={() => onVote(item.id, 1)}
                     aria-label="Upvote"
                     className="grid h-7 w-6 place-items-center rounded-md text-faint transition-colors hover:bg-live-soft hover:text-live"
                   >
                     <Icon name="arrowUp" size={14} />
-                  </button>
+                  </TactileButton>
                   <span
                     className={`w-6 text-center text-xs font-bold tabular-nums ${
                       item.score > 0 ? 'text-live' : item.score < 0 ? 'text-danger' : 'text-faint'
@@ -84,20 +86,20 @@ export default function QueuePanel({
                   >
                     {item.score}
                   </span>
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={() => onVote(item.id, -1)}
                     aria-label="Downvote"
                     className="grid h-7 w-6 place-items-center rounded-md text-faint transition-colors hover:bg-danger-soft hover:text-danger"
                   >
                     <Icon name="arrowDown" size={14} />
-                  </button>
+                  </TactileButton>
                 </div>
                 <span className="hidden shrink-0 font-mono text-[0.68rem] text-faint sm:inline">
                   {formatDuration(item.source.durationMs)}
                 </span>
                 {onToggleFavorite && (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={() => onToggleFavorite(item.song)}
                     aria-pressed={favorite}
@@ -107,11 +109,11 @@ export default function QueuePanel({
                       favorite ? 'text-[var(--favorite)]' : 'text-faint hover:text-[var(--favorite)]'
                     }`}
                   >
-                    <Icon name="star" size={14} filled={favorite} />
-                  </button>
+                    <SwapIcon name="star" active={favorite} size={14} />
+                  </TactileButton>
                 )}
                 {canRemove && (
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={() => onRemove(item.id)}
                     aria-label="Remove from queue"
@@ -119,7 +121,7 @@ export default function QueuePanel({
                     className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-faint transition-colors hover:bg-danger-soft hover:text-danger"
                   >
                     <Icon name="x" size={14} />
-                  </button>
+                  </TactileButton>
                 )}
               </li>
             );

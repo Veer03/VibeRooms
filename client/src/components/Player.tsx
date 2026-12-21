@@ -3,6 +3,8 @@ import type { PlaybackState } from '@viberooms/shared';
 import { loadYouTubeApi, type YouTubePlayer as YTPlayer } from '../lib/youtubeIframe';
 import { DRIFT_CHECK_INTERVAL_MS, shouldResync, targetSeconds } from '../lib/sync';
 import MusicVisualizer, { EqualizerBars, MusicBackdrop } from './MusicVisualizer';
+import SegmentedControl from './ui/SegmentedControl';
+import TactileButton from './ui/TactileButton';
 
 export type PlayerProps = {
   playback: PlaybackState;
@@ -305,13 +307,13 @@ function YouTubePlayer({
             </p>
             <p className="truncate text-xs text-muted">{playback.song?.artist} · YouTube</p>
           </div>
-          <button
+          <TactileButton
             type="button"
             onClick={() => setMode(lastNonTheaterModeRef.current)}
             className="btn btn-secondary btn-sm shrink-0"
           >
             Exit theater
-          </button>
+          </TactileButton>
         </div>
       )}
 
@@ -365,28 +367,28 @@ function YouTubePlayer({
       {isTheater ? (
         <div key="theater-footer" className="flex flex-wrap items-center gap-2">
           {canControlPlayback && playback.status === 'playing' && onPause && (
-            <button type="button" onClick={onPause} className="btn btn-primary btn-sm">
+            <TactileButton type="button" onClick={onPause} className="btn btn-primary btn-sm">
               Pause for everyone
-            </button>
+            </TactileButton>
           )}
           {canControlPlayback && playback.status === 'paused' && onResume && (
-            <button type="button" onClick={onResume} className="btn btn-primary btn-sm">
+            <TactileButton type="button" onClick={onResume} className="btn btn-primary btn-sm">
               Resume for everyone
-            </button>
+            </TactileButton>
           )}
           {onSkipVote && skipState && (
-            <button type="button" onClick={onSkipVote} className="btn btn-secondary btn-sm">
+            <TactileButton type="button" onClick={onSkipVote} className="btn btn-secondary btn-sm">
               Skip ({skipState.votes}/{skipState.needed})
-            </button>
+            </TactileButton>
           )}
           {onAddSong && (
-            <button type="button" onClick={onAddSong} className="btn btn-secondary btn-sm">
+            <TactileButton type="button" onClick={onAddSong} className="btn btn-secondary btn-sm">
               Add to queue
-            </button>
+            </TactileButton>
           )}
           {loadError && <p className="text-xs text-danger">{loadError}</p>}
           {blocked && (
-            <button
+            <TactileButton
               type="button"
               onClick={() => {
                 playerRef.current?.playVideo();
@@ -395,26 +397,21 @@ function YouTubePlayer({
               className="btn btn-primary btn-sm self-start"
             >
               Tap to play
-            </button>
+            </TactileButton>
           )}
         </div>
       ) : (
         <div key="controls" className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-[0.64rem] font-bold uppercase tracking-[0.14em] text-faint">View</span>
-          {MODES.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => chooseMode(entry.id)}
-              aria-pressed={mode === entry.id}
-              className={`chip chip--button !py-1 ${mode === entry.id ? 'chip--active' : ''}`}
-            >
-              {entry.label}
-            </button>
-          ))}
+          <SegmentedControl<PlayerMode>
+            ariaLabel="Player view"
+            items={MODES}
+            value={mode}
+            onChange={chooseMode}
+          />
           {loadError && <span className="text-xs text-danger">{loadError}</span>}
           {blocked && (
-            <button
+            <TactileButton
               type="button"
               onClick={() => {
                 playerRef.current?.playVideo();
@@ -423,7 +420,7 @@ function YouTubePlayer({
               className="btn btn-primary btn-xs ml-auto"
             >
               Tap to play
-            </button>
+            </TactileButton>
           )}
         </div>
       )}
@@ -554,7 +551,7 @@ function AudioPlayer({ playback, clockOffsetMs, onBroken }: PlayerProps) {
         <div className="absolute inset-x-3 bottom-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
           {loadError && <span className="text-danger">{loadError}</span>}
           {blocked && (
-            <button
+            <TactileButton
               type="button"
               onClick={() => {
                 const audio = audioRef.current;
@@ -563,7 +560,7 @@ function AudioPlayer({ playback, clockOffsetMs, onBroken }: PlayerProps) {
               className="btn btn-primary btn-xs"
             >
               Tap to play audio
-            </button>
+            </TactileButton>
           )}
         </div>
       )}

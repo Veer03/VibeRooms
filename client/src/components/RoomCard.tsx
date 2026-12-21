@@ -1,5 +1,6 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { PublicRoom } from '@viberooms/shared';
+import { useReducedMotion } from 'motion/react';
 import { roomKindMeta } from '../lib/roomKind';
 import { hueFor, initialsFor } from '../lib/visual';
 import EqBars from './ui/EqBars';
@@ -18,6 +19,63 @@ type Props = {
  */
 export default function RoomCard({ room, onOpen }: Props) {
   const [imageFailed, setImageFailed] = useState(false);
+  const reduced = useReducedMotion();
+  const cardRef = useRef<HTMLButtonElement>(null);
+  const tiltFrame = useRef(0);
+  const pointer = useRef<{ x: number; y: number; t: number } | null>(null);
+  const latestTilt = useRef({ x: 0, y: 0 });
+
+  useEffect(
+    () => () => {
+      if (tiltFrame.current) window.cancelAnimationFrame(tiltFrame.current);
+    },
+    [],
+  );
+
+  function onTiltMove(event: PointerEvent<HTMLButtonElement>) {
+    const el = cardRef.current;
+    if (reduced || !el) return;
+    if (typeof window.matchMedia === 'function' && !window.matchMedia('(pointer: fine)').matches) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (event.clientX - rect.left) / rect.width - 0.5;
+    const ny = (event.clientY - rect.top) / rect.height - 0.5;
+    const now = performance.now();
+    const prev = pointer.current;
+    const dt = prev ? Math.max(8, now - prev.t) : 16;
+    const vx = prev ? (event.clientX - prev.x) / dt : 0;
+    const vy = prev ? (event.clientY - prev.y) / dt : 0;
+    pointer.current = { x: event.clientX, y: event.clientY, t: now };
+    // Pointer position gives the resting lean; movement speed adds a brief
+    // velocity tilt so fast sweeps feel like nudging a physical sleeve.
+    latestTilt.current = {
+      x: Math.max(-7, Math.min(7, -ny * 7 - vy * 3)),
+      y: Math.max(-7, Math.min(7, nx * 7 + vx * 3)),
+    };
+    if (tiltFrame.current) return;
+    tiltFrame.current = window.requestAnimationFrame(() => {
+      tiltFrame.current = 0;
+      const card = cardRef.current;
+      if (!card) return;
+      card.style.setProperty('--tilt-x', `${latestTilt.current.x.toFixed(2)}deg`);
+      card.style.setProperty('--tilt-y', `${latestTilt.current.y.toFixed(2)}deg`);
+    });
+  }
+
+  function resetTilt() {
+    pointer.current = null;
+    latestTilt.current = { x: 0, y: 0 };
+    if (tiltFrame.current) {
+      window.cancelAnimationFrame(tiltFrame.current);
+      tiltFrame.current = 0;
+    }
+    const el = cardRef.current;
+    el?.style.setProperty('--tilt-x', '0deg');
+    el?.style.setProperty('--tilt-y', '0deg');
+  }
+
   const kind = roomKindMeta(room.kind);
   const isScreen = kind.playerMode === 'video';
   const live = room.listenerCount > 0;
@@ -48,8 +106,13 @@ export default function RoomCard({ room, onOpen }: Props) {
 
   return (
     <button
+      ref={cardRef}
       type="button"
       onClick={() => onOpen(room)}
+      onPointerMove={onTiltMove}
+      onPointerLeave={resetTilt}
+      onPointerCancel={resetTilt}
+      onBlur={resetTilt}
       className="sleeve-card group"
       data-live={live}
       data-kind={room.kind}

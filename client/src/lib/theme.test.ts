@@ -42,6 +42,18 @@ describe('theme', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
+  it('treats a fresh visit with no saved choice as cream-paper light', () => {
+    expect(getTheme()).toBe('light');
+    // Light is the absence of the dark marker, so a first visit never flashes dark.
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it('keeps a saved dark choice when the page loads it', () => {
+    document.documentElement.dataset.theme = 'dark';
+    expect(getTheme()).toBe('dark');
+    expect(localStorage.getItem('vr-theme')).toBeNull();
+  });
+
   it('applies a theme instantly, persists it, and notifies subscribers', () => {
     document.documentElement.dataset.theme = 'dark';
     const seen: string[] = [];

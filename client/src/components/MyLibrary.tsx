@@ -7,6 +7,8 @@ import {
   type LibrarySong,
 } from '../lib/library';
 import Icon from './ui/Icon';
+import SegmentedControl, { type SegmentItem } from './ui/SegmentedControl';
+import TactileButton from './ui/TactileButton';
 
 type Props = {
   onAdd: (query: string) => Promise<{ ok: boolean; error?: string }>;
@@ -22,6 +24,10 @@ export default function MyLibrary({ onAdd, disabled }: Props) {
   if (favorites.length === 0 && history.length === 0) return null;
 
   const entries: LibrarySong[] = tab === 'favorites' ? favorites : history;
+  const libraryTabs: SegmentItem<'favorites' | 'recent'>[] = [
+    { id: 'favorites', label: `Favorites (${favorites.length})` },
+    { id: 'recent', label: `Recent (${history.length})` },
+  ];
 
   async function add(song: LibrarySong) {
     if (adding) return;
@@ -39,28 +45,12 @@ export default function MyLibrary({ onAdd, disabled }: Props) {
           <Icon name="star" size={13} className="text-[var(--favorite)]" />
           Your library
         </h2>
-        <div className="flex gap-1 rounded-full border border-line bg-surface p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setTab('favorites')}
-            aria-pressed={tab === 'favorites'}
-            className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
-              tab === 'favorites' ? 'bg-accent text-[var(--on-accent)]' : 'text-muted hover:text-ink'
-            }`}
-          >
-            Favorites ({favorites.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('recent')}
-            aria-pressed={tab === 'recent'}
-            className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
-              tab === 'recent' ? 'bg-accent text-[var(--on-accent)]' : 'text-muted hover:text-ink'
-            }`}
-          >
-            Recent ({history.length})
-          </button>
-        </div>
+        <SegmentedControl<'favorites' | 'recent'>
+          ariaLabel="Library view"
+          items={libraryTabs}
+          value={tab}
+          onChange={setTab}
+        />
       </div>
 
       {entries.length === 0 ? (
@@ -77,24 +67,25 @@ export default function MyLibrary({ onAdd, disabled }: Props) {
                 <p className="truncate text-sm font-medium text-ink">{song.title}</p>
                 <p className="truncate text-[0.72rem] text-faint">{song.artist}</p>
               </div>
-              <button
+              <TactileButton
                 type="button"
                 onClick={() => void add(song)}
                 disabled={disabled || adding !== null}
+                pulse={error ? 'error' : null}
                 aria-label={`Add ${song.title} to the queue`}
                 className="btn btn-secondary btn-xs shrink-0"
               >
                 {adding === song.key ? '…' : 'Add'}
-              </button>
+              </TactileButton>
               {tab === 'favorites' && (
-                <button
+                <TactileButton
                   type="button"
                   onClick={() => removeFavorite(song.key)}
                   aria-label={`Remove ${song.title} from favorites`}
                   className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-[var(--favorite)] transition-colors hover:bg-surface-2"
                 >
                   <Icon name="star" size={14} filled />
-                </button>
+                </TactileButton>
               )}
             </li>
           ))}
@@ -103,13 +94,13 @@ export default function MyLibrary({ onAdd, disabled }: Props) {
 
       {tab === 'recent' && history.length > 0 && (
         <div className="border-t border-line px-4 py-2 text-right">
-          <button
+          <TactileButton
             type="button"
             onClick={clearHistory}
             className="text-xs text-faint transition-colors hover:text-danger"
           >
             Clear history
-          </button>
+          </TactileButton>
         </div>
       )}
       {error && <p className="px-4 pb-3 text-xs text-danger">{error}</p>}

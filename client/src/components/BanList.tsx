@@ -1,4 +1,5 @@
 import type { BannedUser } from '@viberooms/shared';
+import TactileButton from './ui/TactileButton';
 
 type Props = {
   bans: BannedUser[];
@@ -16,9 +17,9 @@ export default function BanList({ bans, onUnban }: Props) {
           {bans.map((ban) => (
             <li key={ban.userId} className="flex items-center gap-2 px-4 py-2.5 text-sm">
               <span className="min-w-0 flex-1 truncate text-ink">{ban.nickname}</span>
-              <button type="button" onClick={() => onUnban(ban.userId)} className="btn btn-secondary btn-xs shrink-0">
+              <TactileButton type="button" onClick={() => onUnban(ban.userId)} className="btn btn-secondary btn-xs shrink-0">
                 Unban
-              </button>
+              </TactileButton>
             </li>
           ))}
         </ul>

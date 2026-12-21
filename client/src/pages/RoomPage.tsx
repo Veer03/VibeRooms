@@ -21,6 +21,10 @@ import Toasts, { type Toast } from '../components/Toasts';
 import Brand from '../components/ui/Brand';
 import Icon from '../components/ui/Icon';
 import ThemeLamp from '../components/ui/ThemeLamp';
+import SegmentedControl, { type SegmentItem } from '../components/ui/SegmentedControl';
+import SiteFooter from '../components/ui/SiteFooter';
+import SwapIcon from '../components/ui/SwapIcon';
+import TactileButton from '../components/ui/TactileButton';
 import { getGuest } from '../lib/guest';
 import {
   libraryArtists,
@@ -52,6 +56,8 @@ export default function RoomPage() {
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [copied, setCopied] = useState(false);
+  const [linkPulse, setLinkPulse] = useState<'success' | 'error' | null>(null);
+  const linkPulseTimer = useRef<number | undefined>(undefined);
   const [reports, setReports] = useState<Report[]>([]);
   const [bans, setBans] = useState<BannedUser[]>([]);
   const [rightTab, setRightTab] = useState<RightTab>('chat');
@@ -68,6 +74,7 @@ export default function RoomPage() {
   const lastNotice = useRef<string | null>(null);
 
   const playingSong = state?.playback.song ?? null;
+  useEffect(() => () => window.clearTimeout(linkPulseTimer.current), []);
   useEffect(() => {
     if (!playingSong) return;
     const marker = playingSong.id || libraryKey(playingSong.artist, playingSong.title);
@@ -422,11 +429,18 @@ export default function RoomPage() {
   }
 
   async function copyLink() {
+    function flash(pulse: 'success' | 'error') {
+      setLinkPulse(pulse);
+      window.clearTimeout(linkPulseTimer.current);
+      linkPulseTimer.current = window.setTimeout(() => setLinkPulse(null), 640);
+    }
     try {
       await navigator.clipboard.writeText(window.location.href);
       setCopied(true);
+      flash('success');
       window.setTimeout(() => setCopied(false), 2_000);
     } catch {
+      flash('error');
       notify('error', 'Could not copy the link. Copy it from the address bar instead.');
     }
   }
@@ -541,11 +555,22 @@ export default function RoomPage() {
 
   const tags = [state.room.genre, state.room.language].filter(Boolean) as string[];
   const kindMeta = roomKindMeta(state.room.kind);
+  const panelTabs: SegmentItem<RightTab>[] = [
+    { id: 'chat', label: 'Chat', ariaLabel: 'Chat', icon: <Icon name="send" size={14} /> },
+    {
+      id: 'people',
+      label: `People (${state.members.length})`,
+      icon: <Icon name="users" size={14} />,
+    },
+  ];
 
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden bg-bg text-ink">
       {/* Top bar */}
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-bg/90 px-2.5 sm:gap-3 sm:px-4">
+      <header
+        className="site-header flex h-14 shrink-0 items-center gap-2 border-b border-line px-2.5 sm:gap-3 sm:px-4"
+        data-scrolled="false"
+      >
         <Brand to="/" compact />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
@@ -580,18 +605,21 @@ export default function RoomPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-          <button
+          <TactileButton
             type="button"
             onClick={() => void copyLink()}
             aria-label={copied ? 'Room link copied' : 'Copy room link'}
             title="Copy room link"
+            pulse={linkPulse}
             className="btn btn-secondary btn-sm !px-2.5 sm:!px-3"
           >
-            <Icon name={copied ? 'check' : 'copy'} size={15} />
-            <span className="hidden md:inline">{copied ? 'Copied!' : 'Copy room link'}</span>
-          </button>
+            <SwapIcon name="copy" activeName="check" active={copied} size={15} />
+            <span className="hidden md:inline" aria-hidden="true">
+              {copied ? 'Copied!' : 'Copy room link'}
+            </span>
+          </TactileButton>
           {isMod && (
-            <button
+            <TactileButton
               type="button"
               onClick={() => setHostOpen(true)}
               aria-label="Host tools"
@@ -600,7 +628,7 @@ export default function RoomPage() {
             >
               <Icon name="settings" size={15} />
               <span className="hidden md:inline">Host tools</span>
-            </button>
+            </TactileButton>
           )}
           <ThemeLamp />
           <Link to="/rooms" aria-label="Leave room" title="Leave room" className="btn btn-ghost btn-sm !px-2.5">
@@ -629,48 +657,39 @@ export default function RoomPage() {
       )}
 
       {isDesktop ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_380px]">
-          {/* Stage + queue tray */}
-          <div className="flex min-h-0 flex-col gap-3">
-            {stage}
-            <div className="h-[10rem] shrink-0">{queuePanel(true)}</div>
-          </div>
-
-          {/* Chat / People rail */}
-          <aside className="flex min-h-0 flex-col overflow-hidden rounded-[1.15rem] border border-line bg-surface">
-            <div className="flex shrink-0 items-center gap-1 border-b border-line p-1.5" role="tablist" aria-label="Room panel">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === 'chat'}
-                onClick={() => setRightTab('chat')}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8rem] font-semibold transition-colors ${
-                  rightTab === 'chat'
-                    ? 'bg-accent text-[var(--on-accent)]'
-                    : 'text-muted hover:bg-surface-2 hover:text-ink'
-                }`}
-              >
-                <Icon name="send" size={14} />
-                Chat
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === 'people'}
-                onClick={() => setRightTab('people')}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8rem] font-semibold transition-colors ${
-                  rightTab === 'people'
-                    ? 'bg-accent text-[var(--on-accent)]'
-                    : 'text-muted hover:bg-surface-2 hover:text-ink'
-                }`}
-              >
-                <Icon name="users" size={14} />
-                People ({state.members.length})
-              </button>
+        <>
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_380px]">
+            {/* Stage + queue tray */}
+            <div className="flex min-h-0 flex-col gap-3">
+              {stage}
+              <div className="h-[10rem] shrink-0">{queuePanel(true)}</div>
             </div>
-            {rightTab === 'chat' ? chatPanel : memberList}
-          </aside>
-        </div>
+
+            {/* Chat / People rail */}
+            <aside className="flex min-h-0 flex-col overflow-hidden rounded-[1.15rem] border border-line bg-surface">
+              <div className="shrink-0 border-b border-line p-1.5">
+                <SegmentedControl
+                  role="tablist"
+                  ariaLabel="Room panel"
+                  idPrefix="room-panel"
+                  items={panelTabs}
+                  value={rightTab}
+                  onChange={setRightTab}
+                  stretch
+                />
+              </div>
+              <div
+                id={`room-panel-panel-${rightTab}`}
+                role="tabpanel"
+                aria-labelledby={`room-panel-tab-${rightTab}`}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              >
+                {rightTab === 'chat' ? chatPanel : memberList}
+              </div>
+            </aside>
+          </div>
+          <SiteFooter compact className="shrink-0" />
+        </>
       ) : (
         <>
           <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
@@ -694,7 +713,7 @@ export default function RoomPage() {
             ).map((tab) => {
               const active = mobileTab === tab.id;
               return (
-                <button
+                <TactileButton
                   key={tab.id}
                   type="button"
                   onClick={() => setMobileTab(tab.id)}
@@ -712,7 +731,7 @@ export default function RoomPage() {
                     )}
                   </span>
                   {tab.label}
-                </button>
+                </TactileButton>
               );
             })}
           </nav>

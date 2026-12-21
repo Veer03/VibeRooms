@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from '../lib/api';
 import Icon from './ui/Icon';
+import TactileButton from './ui/TactileButton';
 
 type Suggestion = {
   artist: string;
@@ -74,14 +75,14 @@ export default function Suggestions({ roomId, activeKey, artists, onAdd, disable
                 {item.artist} · {item.genre}
               </p>
             </div>
-            <button
+            <TactileButton
               type="button"
               onClick={() => void add(item)}
               disabled={disabled || adding !== null}
               className="btn btn-secondary btn-xs shrink-0"
             >
               {adding === item.query ? '…' : 'Add'}
-            </button>
+            </TactileButton>
           </li>
         ))}
       </ul>

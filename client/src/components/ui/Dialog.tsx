@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { lockAppBackground, unlockAppBackground } from '../../lib/hooks';
 
 type Props = {
   open: boolean;
@@ -63,11 +64,10 @@ export default function Dialog({
     }
 
     document.addEventListener('keydown', onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockAppBackground();
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
+      unlockAppBackground();
       const restore = restoreRef.current as HTMLElement | null;
       restore?.focus?.({ preventScroll: true });
     };

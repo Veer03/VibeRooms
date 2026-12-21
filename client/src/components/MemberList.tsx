@@ -1,5 +1,6 @@
 import type { RoomMember, RoomRole } from '@viberooms/shared';
 import { avatarColor, initialsFor } from '../lib/visual';
+import TactileButton from './ui/TactileButton';
 
 type Props = {
   members: RoomMember[];
@@ -62,41 +63,41 @@ export default function MemberList({
               )}
               {canSetRole && (
                 <span className="flex flex-wrap gap-1">
-                  <button
+                  <TactileButton
                     type="button"
                     onClick={() => onSetRole?.(member.userId, member.role === 'mod' ? 'member' : 'mod')}
                     className={ACTION}
                   >
                     {member.role === 'mod' ? 'Unmod' : 'Mod'}
-                  </button>
-                  <button
+                  </TactileButton>
+                  <TactileButton
                     type="button"
                     onClick={() => onTransferHost?.(member.userId)}
                     className={`${ACTION} hover:border-accent hover:text-accent`}
                   >
                     Host
-                  </button>
+                  </TactileButton>
                 </span>
               )}
               {(canKick || canBan) && (
                 <span className="flex flex-wrap gap-1">
                   {canKick && (
-                    <button
+                    <TactileButton
                       type="button"
                       onClick={() => onKick?.(member.userId)}
                       className={`${ACTION} hover:border-[var(--warn)] hover:text-[var(--warn)]`}
                     >
                       Kick
-                    </button>
+                    </TactileButton>
                   )}
                   {canBan && (
-                    <button
+                    <TactileButton
                       type="button"
                       onClick={() => onBan?.(member.userId)}
                       className={`${ACTION} hover:border-danger hover:text-danger`}
                     >
                       Ban
-                    </button>
+                    </TactileButton>
                   )}
                 </span>
               )}

@@ -16,8 +16,8 @@ const FILTER_ID = 'vr-glass-warp';
 let stopActiveRipple: (() => void) | null = null;
 
 function currentTheme(): Theme {
-  if (typeof document === 'undefined') return 'dark';
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  if (typeof document === 'undefined') return 'light';
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 }
 
 function applyTheme(theme: Theme): void {
@@ -206,7 +206,7 @@ function subscribe(callback: () => void): () => void {
 }
 
 export function useTheme() {
-  const theme = useSyncExternalStore(subscribe, currentTheme, () => 'dark' as Theme);
+  const theme = useSyncExternalStore(subscribe, currentTheme, () => 'light' as Theme);
   return {
     theme,
     isDark: theme === 'dark',
