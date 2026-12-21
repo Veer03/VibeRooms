@@ -28,8 +28,6 @@ export type Mote = {
   scrollLift: number;
 };
 
-export type Pointer = { x: number; y: number };
-
 const TAU = Math.PI * 2;
 
 /** Light dust is tinted paper/ink; dark dust is lit by lamps and screens. */
@@ -44,7 +42,7 @@ export const MOTE_PALETTES: Record<'light' | 'dark', MotePalette> = {
       [138, 106, 75],
       [198, 112, 126],
     ],
-    alpha: 0.62,
+    alpha: 0.44,
   },
   dark: {
     blend: 'screen',
@@ -56,16 +54,17 @@ export const MOTE_PALETTES: Record<'light' | 'dark', MotePalette> = {
       [242, 234, 219],
       [255, 121, 184],
     ],
-    alpha: 0.72,
+    alpha: 0.54,
   },
 };
 
-export const DEFAULT_MOTE_COUNT = 56;
+export const DEFAULT_MOTE_COUNT = 38;
 export const DEFAULT_MOTE_SEED = 0x5eedcafe;
 
 /** Approximate share of palette entries: accent, warm, teal, rose, neutral, glint. */
 const COLOR_WEIGHTS = [0.2, 0.18, 0.22, 0.16, 0.16, 0.08] as const;
-const REACTIVE_SHARE = 0.3;
+/** Only a calm minority answers scroll; the rest drift on their own. */
+const REACTIVE_SHARE = 0.16;
 
 /** Warm upper-right lamp, teal lower-left counter-light, centre wash, rose corner. */
 const LIGHT_POOLS = [
@@ -131,13 +130,13 @@ export function createMotes(count = DEFAULT_MOTE_COUNT, seed = DEFAULT_MOTE_SEED
       depth,
       radius,
       phase: rng() * TAU,
-      driftX: 0.006 + rng() * 0.02,
-      driftY: 0.008 + rng() * 0.024,
-      speed: 0.055 + rng() * 0.15,
-      twinkle: 0.5 + rng() * 1.25,
+      driftX: 0.004 + rng() * 0.011,
+      driftY: 0.005 + rng() * 0.013,
+      speed: 0.028 + rng() * 0.078,
+      twinkle: 0.38 + rng() * 0.82,
       color: pickWeighted(rng, COLOR_WEIGHTS),
       reactive,
-      scrollLift: reactive ? 0.14 + rng() * 0.28 : 0,
+      scrollLift: reactive ? 0.05 + rng() * 0.11 : 0,
     };
   });
 }
@@ -168,43 +167,23 @@ export function moteFramePosition(
 
   let x = mote.x + driftX;
   let y = mote.y + driftY;
-  let alpha = 0.62 + 0.38 * Math.sin(time * mote.twinkle + mote.phase * 2.1);
+  let alpha = 0.68 + 0.32 * Math.sin(time * mote.twinkle + mote.phase * 2.1);
 
   if (mote.reactive) {
     y -= progress * mote.scrollLift;
-    x += Math.sin(progress * TAU + mote.phase) * 0.012;
-    alpha *= 0.86 + 0.14 * Math.cos(progress * Math.PI * 3 + mote.phase);
+    x += Math.sin(progress * TAU + mote.phase) * 0.007;
+    alpha *= 0.9 + 0.1 * Math.cos(progress * Math.PI * 3 + mote.phase);
   }
 
   return { x: x * width, y: y * height, alpha };
 }
 
-/** Gently push motes away from the pointer inside a small soft radius. */
-export function applyPointerRepulsion(
-  x: number,
-  y: number,
-  pointer: Pointer | null,
-  radius = 150,
-): Pointer {
-  if (!pointer || radius <= 0) return { x, y };
-  const dx = x - pointer.x;
-  const dy = y - pointer.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance >= radius || distance < 0.001) return { x, y };
-  const falloff = 1 - distance / radius;
-  const push = falloff * falloff * radius * 0.42;
-  return {
-    x: x + (dx / distance) * push,
-    y: y + (dy / distance) * push,
-  };
-}
-
-/** Fewer, larger-feeling motes on phones; the full field on desktop. */
+/** Fewer, quieter motes on phones; the full field on desktop. */
 export function activeMoteCount(width: number, height: number, total = DEFAULT_MOTE_COUNT): number {
   const area = Math.max(0, width) * Math.max(0, height);
   let limit = total;
-  if (area < 360_000) limit = 24;
-  else if (area < 820_000) limit = 38;
-  else if (area < 1_300_000) limit = 48;
+  if (area < 360_000) limit = 14;
+  else if (area < 820_000) limit = 24;
+  else if (area < 1_300_000) limit = 30;
   return Math.min(total, limit);
 }

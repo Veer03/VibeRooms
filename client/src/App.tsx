@@ -9,14 +9,12 @@ import Icon from './components/ui/Icon';
 import ThemeLamp from './components/ui/ThemeLamp';
 import SiteFooter from './components/ui/SiteFooter';
 import AmbientMotes from './components/ui/AmbientMotes';
-import SectionBackdrop from './components/ui/SectionBackdrop';
 import LoveNote from './components/LoveNote';
 import { createEasterEggDetector, isEditableTarget } from './lib/easterEgg';
 
 function NotFound() {
   return (
     <div className="vr-section-stage relative flex min-h-dvh flex-col overflow-x-clip text-ink">
-      <SectionBackdrop area="legal" />
       <div
         aria-hidden="true"
         className="vr-grain pointer-events-none absolute inset-x-0 top-0 z-0 h-[32rem] mix-blend-overlay"
@@ -90,6 +88,7 @@ export default function App() {
 
   return (
     <>
+      <div className="vr-page-light" aria-hidden="true" />
       <AmbientMotes />
       <Routes>
         <Route path="/" element={<LandingPage />} />

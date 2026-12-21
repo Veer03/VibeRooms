@@ -93,6 +93,33 @@ describe('App lobby', () => {
     expect(screen.getByText('Music + video', { selector: 'span' })).toBeInTheDocument();
   });
 
+  it('opens the identity popup from the lobby pill and saves a new nickname', async () => {
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText('Punjabi Night')).toBeInTheDocument());
+
+    const pill = screen.getByRole('button', { name: /In the lobby as/i });
+    expect(pill).toHaveAttribute('aria-haspopup', 'dialog');
+    fireEvent.click(pill);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Your corner');
+    expect(within(dialog).getByRole('button', { name: /Cream paper/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /After hours/i })).toBeInTheDocument();
+
+    const input = within(dialog).getByLabelText('Your nickname');
+    fireEvent.change(input, { target: { value: 'Riya' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save changes/i }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /In the lobby as Riya/i })).toBeInTheDocument();
+    const stored = JSON.parse(localStorage.getItem('viberooms.guest') ?? '{}');
+    expect(stored.nickname).toBe('Riya');
+  });
+
   it('shows the empty state when there are no rooms', async () => {
     vi.stubGlobal(
       'fetch',

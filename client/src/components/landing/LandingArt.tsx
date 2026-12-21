@@ -47,6 +47,67 @@ export function HeadphonesArt({ className = '' }: { className?: string }) {
   );
 }
 
+/** Hero emblem: chunky headphones with a play disc in the middle, built to sit over the headline. */
+export function HeroPhonesArt({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 360 310" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="vr-hero-cup-l" x1="8" y1="176" x2="106" y2="302" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="var(--accent)" />
+          <stop offset="1" stopColor="var(--rose)" />
+        </linearGradient>
+        <linearGradient id="vr-hero-cup-r" x1="254" y1="176" x2="352" y2="302" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="var(--rose)" />
+          <stop offset="1" stopColor="var(--accent)" />
+        </linearGradient>
+      </defs>
+
+      {/* headband */}
+      <path
+        d="M48 216C48 62 312 62 312 216"
+        stroke="var(--ink)"
+        strokeWidth="26"
+        strokeLinecap="round"
+      />
+      <path
+        d="M74 196C86 108 274 108 286 196"
+        stroke="var(--surface-2)"
+        strokeWidth="8"
+        strokeLinecap="round"
+        opacity="0.85"
+      />
+      <rect x="156" y="74" width="48" height="34" rx="15" fill="var(--line-strong)" />
+      <rect x="169" y="84" width="22" height="14" rx="7" fill="var(--ink)" opacity="0.22" />
+
+      {/* left cup */}
+      <rect x="8" y="176" width="98" height="126" rx="46" fill="url(#vr-hero-cup-l)" />
+      <rect x="30" y="198" width="54" height="82" rx="27" fill="var(--bg)" opacity="0.26" />
+      <path d="M39 214c10-9 27-9 37 0" stroke="var(--ink)" strokeWidth="4" strokeLinecap="round" opacity="0.3" />
+
+      {/* right cup */}
+      <rect x="254" y="176" width="98" height="126" rx="46" fill="url(#vr-hero-cup-r)" />
+      <rect x="276" y="198" width="54" height="82" rx="27" fill="var(--bg)" opacity="0.26" />
+      <path d="M285 214c10-9 27-9 37 0" stroke="var(--ink)" strokeWidth="4" strokeLinecap="round" opacity="0.3" />
+
+      {/* center play disc */}
+      <circle cx="180" cy="196" r="67" fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="2.5" />
+      <circle cx="180" cy="196" r="56" fill="var(--btn-bg)" />
+      <g className="vr-hero-art__spin">
+        <circle
+          cx="180"
+          cy="196"
+          r="47"
+          stroke="var(--btn-ink)"
+          strokeWidth="2"
+          strokeDasharray="4 11"
+          opacity="0.45"
+        />
+      </g>
+      <path d="M169 176l30 20-30 20v-40z" fill="var(--btn-ink)" />
+    </svg>
+  );
+}
+
 export function VinylArt({ className = '' }: { className?: string }) {
   return (
     <svg viewBox="0 0 320 320" className={className} aria-hidden="true">

@@ -39,10 +39,6 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
 
   return (
     <footer className={`site-footer ${className}`} data-scrolled={scrolled}>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_90%_at_12%_0%,var(--accent-soft),transparent_62%),radial-gradient(50%_80%_at_92%_100%,var(--teal-soft),transparent_65%)]"
-      />
       <div className="relative mx-auto grid w-full max-w-6xl gap-10 px-4 pb-8 pt-12 sm:px-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)] lg:gap-8">
         <div className="max-w-sm">
           <Brand to="/" />

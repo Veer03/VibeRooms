@@ -3,7 +3,6 @@ import { LEGAL_DOCS, LEGAL_LINKS, type LegalSlug } from '../lib/legal';
 import Brand from '../components/ui/Brand';
 import Icon from '../components/ui/Icon';
 import MaskReveal from '../components/ui/MaskReveal';
-import SectionBackdrop from '../components/ui/SectionBackdrop';
 import SiteFooter from '../components/ui/SiteFooter';
 import ThemeLamp from '../components/ui/ThemeLamp';
 
@@ -12,7 +11,6 @@ export default function LegalPage({ slug }: { slug: LegalSlug }) {
 
   return (
     <div className="vr-section-stage relative min-h-dvh overflow-x-clip text-ink">
-      <SectionBackdrop area="legal" />
       <div
         aria-hidden="true"
         className="vr-grain pointer-events-none absolute inset-x-0 top-0 z-0 h-[28rem] mix-blend-overlay"

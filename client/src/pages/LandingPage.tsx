@@ -4,6 +4,7 @@ import type { PublicRoom } from '@viberooms/shared';
 import {
   AnimatePresence,
   motion,
+  useMotionValue,
   useMotionValueEvent,
   useReducedMotion,
   useScroll,
@@ -16,16 +17,15 @@ import ThemeLamp from '../components/ui/ThemeLamp';
 import EqBars from '../components/ui/EqBars';
 import Magnetic from '../components/ui/Magnetic';
 import MaskReveal from '../components/ui/MaskReveal';
-import Ribbon from '../components/ui/Ribbon';
 import ScrollThread from '../components/ui/ScrollThread';
 import SiteFooter from '../components/ui/SiteFooter';
-import SectionBackdrop from '../components/ui/SectionBackdrop';
 import TactileButton from '../components/ui/TactileButton';
 import RoomCardSkeleton from '../components/ui/RoomCardSkeleton';
 import RoomCard from '../components/RoomCard';
 import NicknameSheet from '../components/NicknameSheet';
 import {
   HeadphonesArt,
+  HeroPhonesArt,
   RoomPulseArt,
   ScreenArt,
   VinylArt,
@@ -38,28 +38,28 @@ type RoomsResponse = { rooms: PublicRoom[] };
 
 const CHAPTERS = [
   {
-    kicker: '01 — Put something on',
-    title: 'It starts with one pick.',
-    body: "Paste a YouTube link or search across YouTube, Audius and Jamendo. Drop a song or video in the room and everyone experiences it together — no '3, 2, 1, play' in the group chat.",
-    aside: 'Songs & videos from YouTube, Audius, and Jamendo',
+    kicker: '01 — One pick',
+    title: 'It starts with one link.',
+    body: 'Paste a YouTube link or search YouTube, Audius, and Jamendo. Everyone hears it together.',
+    aside: 'YouTube · Audius · Jamendo',
   },
   {
-    kicker: '02 — Nobody drifts out of sync',
+    kicker: '02 — In sync',
     title: 'Same second, every screen.',
-    body: 'The room keeps everyone locked to one shared clock. Pause means pause for all. Skipping is a vote. Buffering, tab switches and time zones sort themselves out.',
-    aside: 'Shared clock · vote-to-skip · host controls',
+    body: 'One shared clock. Pause for all. Skip by vote.',
+    aside: 'Shared clock · vote-to-skip',
   },
   {
-    kicker: '03 — Watch together, not alone',
+    kicker: '03 — Movie night',
     title: 'Tonight can be movie night.',
-    body: 'Bring a music video, a concert film, a trailer, or a full watch party. The stage resizes for music, video, or theater mode — while the chat, reactions and queue stay right beside it.',
-    aside: 'Music · video · theater mode',
+    body: 'Music videos, films, trailers — with chat and queue right beside the stage.',
+    aside: 'Music · video · theater',
   },
   {
-    kicker: '04 — The room is the people',
-    title: 'Friends, couples, or friendly strangers.',
-    body: 'Open a public room and let the world wander in, or send a private link to the group chat. Vote on what plays next, react in real time, and keep the songs and videos you love in your library.',
-    aside: 'Chat · reactions · up next queue · your library',
+    kicker: '04 — The people',
+    title: 'Friends or friendly strangers.',
+    body: 'Open a public room or share a private link. Chat, react, vote, and save favourites.',
+    aside: 'Chat · reactions · queue · library',
   },
 ];
 
@@ -67,41 +67,41 @@ const USE_CASES = [
   {
     icon: 'music' as const,
     tag: 'Friends',
-    title: 'The group chat, finally in sync',
-    body: 'Stop trading links nobody presses play on at the same time. Open a room, queue a few favourites, and hang out while it plays.',
+    title: 'The group chat, in sync',
+    body: 'Queue favourites and hang out while they play.',
   },
   {
     icon: 'star' as const,
     tag: 'Couples',
-    title: 'Date night from two cities',
-    body: 'Pick a playlist, dim the lights with the lamp, and watch the same film or listen to the same album — together, even when you are apart.',
+    title: 'Date night, two cities',
+    body: 'Same film or album, lights dimmed, together apart.',
   },
   {
     icon: 'users' as const,
     tag: 'Strangers',
-    title: 'Wander into a room and belong',
-    body: 'Join a public room about a genre, a language, or a mood. React with the room, follow its taste, and leave when the vibe does.',
+    title: 'Wander in, belong',
+    body: 'Join a room for a genre, language, or mood.',
   },
   {
     icon: 'theater' as const,
     tag: 'Reviewers',
-    title: 'Watch, react, then talk about it',
-    body: 'Host a listening club or film review. Pause to talk, skip the misses, and keep the good ones saved to your library for next time.',
+    title: 'Watch, react, discuss',
+    body: 'Host a club, pause to talk, save the good ones.',
   },
 ];
 
 const STEPS = [
   {
     title: 'Open a room',
-    body: 'Give it a name and pick a vibe — listening, watch party, or both. Public for anyone to find, or private for just your people.',
+    body: 'Name it, pick a vibe, choose public or private.',
   },
   {
-    title: 'Add what you love',
-    body: 'Search or paste a link to a song or video. The first thing you add starts playing for everyone in sync.',
+    title: 'Add a song or video',
+    body: 'Search or paste a link — it starts playing in sync.',
   },
   {
     title: 'Share the link',
-    body: 'Send it to friends or let strangers join from the lobby. Chat, react, vote, and find a new favourite.',
+    body: 'Invite friends or let the lobby wander in.',
   },
 ];
 
@@ -116,6 +116,26 @@ export default function LandingPage() {
   const [roomsError, setRoomsError] = useState(false);
   const scrolled = useScrolled(8);
   const skeletonVisible = useDelayedLoading(roomsLoading, 180);
+  const heroRef = useRef<HTMLElement>(null);
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const parallaxX = useSpring(pointerX, { stiffness: 70, damping: 18, mass: 0.7 });
+  const parallaxY = useSpring(pointerY, { stiffness: 70, damping: 18, mass: 0.7 });
+
+  function onHeroPointerMove(event: React.PointerEvent<HTMLElement>) {
+    if (reduced || event.pointerType === 'touch') return;
+    const rect = heroRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const nx = (event.clientX - rect.left) / rect.width - 0.5;
+    const ny = (event.clientY - rect.top) / rect.height - 0.5;
+    pointerX.set(nx * 28);
+    pointerY.set(ny * 20);
+  }
+
+  function onHeroPointerLeave() {
+    pointerX.set(0);
+    pointerY.set(0);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -209,145 +229,114 @@ export default function LandingPage() {
 
       <main>
         {/* Hero */}
-        <section className="relative isolate overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_60%_at_78%_12%,var(--accent-soft),transparent_65%),radial-gradient(52%_48%_at_8%_82%,var(--teal-soft),transparent_62%),radial-gradient(32%_30%_at_88%_78%,var(--pink-soft),transparent_70%)]"
-          />
-          <div
-            aria-hidden="true"
-            className="vr-grain pointer-events-none absolute inset-0 -z-10 mix-blend-overlay"
-          />
-          <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pb-24 sm:pt-20 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8">
-            <div className="relative z-10 max-w-xl">
-              <MaskReveal>
-                <p className="vr-eyebrow inline-flex items-center gap-2">
-                  <EqBars playing className="text-live" />
-                  Listen &amp; watch together
-                </p>
-              </MaskReveal>
+        <section
+          ref={heroRef}
+          onPointerMove={onHeroPointerMove}
+          onPointerLeave={onHeroPointerLeave}
+          className="relative isolate overflow-hidden"
+        >
+          <div className="mx-auto flex w-full max-w-5xl flex-col items-center px-4 pb-14 pt-12 text-center sm:px-6 sm:pb-20 sm:pt-16">
+            <MaskReveal>
+              <p className="vr-eyebrow inline-flex items-center gap-2">
+                <EqBars playing className="text-live" />
+                Listen &amp; watch together
+              </p>
+            </MaskReveal>
+
+            <div className="relative mt-5 w-full">
               <MaskReveal delay={0.08} y={28}>
-                <h1 className="mt-5 text-balance font-display text-[clamp(2.6rem,6.2vw,4.6rem)] font-semibold leading-[0.98] tracking-[-0.035em]">
-                  A room where the
-                  <span className="relative mx-2 inline-block italic text-accent">
-                    same moment
-                    <svg
-                      viewBox="0 0 220 14"
-                      fill="none"
-                      aria-hidden="true"
-                      className="absolute -bottom-1.5 left-0 h-3 w-full text-accent/70"
-                      preserveAspectRatio="none"
-                    >
-                      <path d="M4 9C45 3 100 2 216 6" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
-                    </svg>
-                  </span>
-                  plays for everyone.
+                <h1 className="relative z-10 text-balance font-display text-[clamp(2.8rem,8.4vw,6.6rem)] font-semibold leading-[0.92] tracking-[-0.045em]">
+                  The same moment,
+                  <span className="block italic text-accent">played together.</span>
                 </h1>
               </MaskReveal>
-              <MaskReveal delay={0.18}>
-                <p className="mt-6 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted">
-                  VibeRooms is a shared living room for music and watch parties. Step in with
-                  friends or friendly strangers, queue songs and videos, chat, react — and share
-                  every beat and scene at the same moment.
-                </p>
-              </MaskReveal>
-              <MaskReveal delay={0.26}>
-                <div className="mt-8 flex flex-wrap items-center gap-3">
-                  <Magnetic>
-                    <TactileButton
-                      type="button"
-                      onClick={() => openEntry('/rooms?create=1')}
-                      className="btn btn-primary px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--btn-bg)]"
-                    >
-                      Start a room
-                      <Icon name="arrowRight" size={17} />
-                    </TactileButton>
-                  </Magnetic>
-                  <a href="#rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
-                    <span className="live-dot" aria-hidden="true" />
-                    See who&apos;s live
-                  </a>
-                </div>
-              </MaskReveal>
-              <MaskReveal delay={0.34}>
-                <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.78rem] text-faint">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Icon name="check" size={13} /> No account needed
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Icon name="check" size={13} /> Just pick a nickname
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Icon name="check" size={13} /> Works on your phone
-                  </span>
-                </p>
-              </MaskReveal>
-            </div>
 
-            {/* Hanging headphones */}
-            <div className="relative mx-auto flex w-full max-w-md items-start justify-center lg:max-w-none">
-              <div className="relative flex w-full items-start justify-center pt-1">
+              {/* Headphones emblem layered in front of the headline */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+              >
                 <motion.div
-                  initial={reduced ? false : { y: -60, opacity: 0, rotate: -4 }}
-                  animate={{ opacity: 1, y: 0, rotate: 0 }}
-                  transition={{ type: 'spring', stiffness: 70, damping: 13, delay: 0.1 }}
-                  className="relative w-[min(78%,19rem)]"
-                  style={{ transformOrigin: '50% 0%' }}
+                  initial={reduced ? false : { y: -48, opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 68, damping: 14, delay: 0.12 }}
+                  style={{ x: parallaxX, y: parallaxY }}
+                  className="relative w-[min(72vw,17rem)] sm:w-[min(44vw,22rem)]"
                 >
-                  <div
-                    className="origin-top"
-                    style={{ animation: reduced ? undefined : 'vr-sway 7s ease-in-out infinite' }}
-                  >
-                    <HeadphonesArt className="h-auto w-full drop-shadow-[0_28px_36px_rgba(0,0,0,0.28)]" />
-                  </div>
-                </motion.div>
-
-                <motion.div
-                  initial={reduced ? false : { opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.5, duration: 0.5 }}
-                  className="absolute left-0 top-[18%] hidden -rotate-6 sm:block"
-                >
-                  <div className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur">
-                    <span className="grid h-7 w-7 place-items-center rounded-full bg-teal text-[0.62rem] font-bold text-[var(--on-teal)]">
-                      B
-                    </span>
-                    <span>
-                      <span className="font-semibold">Bela</span>{' '}
-                      <span className="text-muted">queued a pick</span>
-                    </span>
-                  </div>
-                </motion.div>
-                <motion.div
-                  initial={reduced ? false : { opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.66, duration: 0.5 }}
-                  className="absolute right-0 top-[42%] hidden rotate-3 sm:block"
-                >
-                  <div
-                    className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur"
-                    style={{ animationDelay: '-2.8s' }}
-                  >
-                    <span className="live-dot" aria-hidden="true" />
-                    <span className="font-semibold">6 here</span>
-                    <span className="text-muted">right now</span>
-                  </div>
-                </motion.div>
-                <motion.div
-                  initial={reduced ? false : { opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.8, duration: 0.45, type: 'spring', stiffness: 180, damping: 18 }}
-                  className="absolute bottom-[4%] right-[6%] hidden sm:block"
-                >
-                  <div className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur" style={{ animationDelay: '-4.2s' }}>
-                    <span className="text-base">🎉</span>
-                    <span className="text-muted">
-                      <span className="font-semibold text-ink">12</span> reacted
-                    </span>
+                  <span className="vr-hero-art__halo absolute inset-[10%] rounded-full" />
+                  <div className="vr-hero-art relative">
+                    <HeroPhonesArt className="h-auto w-full" />
                   </div>
                 </motion.div>
               </div>
+
+              {/* Two floating room pills */}
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5, duration: 0.5 }}
+                className="pointer-events-none absolute left-2 top-[10%] z-30 hidden -rotate-6 md:block xl:-left-[8%]"
+              >
+                <div className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur">
+                  <span className="grid h-7 w-7 place-items-center rounded-full bg-teal text-[0.62rem] font-bold text-[var(--on-teal)]">
+                    B
+                  </span>
+                  <span>
+                    <span className="font-semibold">Bela</span>{' '}
+                    <span className="text-muted">queued a pick</span>
+                  </span>
+                </div>
+              </motion.div>
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.66, duration: 0.5 }}
+                className="pointer-events-none absolute right-2 top-[58%] z-30 hidden rotate-3 md:block xl:-right-[8%]"
+              >
+                <div
+                  className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur"
+                  style={{ animationDelay: '-2.8s' }}
+                >
+                  <span className="live-dot" aria-hidden="true" />
+                  <span className="font-semibold">6 here</span>
+                  <span className="text-muted">right now</span>
+                </div>
+              </motion.div>
             </div>
+
+            <MaskReveal delay={0.18} className="relative z-30">
+              <p className="mx-auto mt-8 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted">
+                Music and watch parties in one shared room. No account — just pick a name.
+              </p>
+            </MaskReveal>
+            <MaskReveal delay={0.26} className="relative z-30">
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                <Magnetic>
+                  <TactileButton
+                    type="button"
+                    onClick={() => openEntry('/rooms?create=1')}
+                    className="btn btn-primary px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--btn-bg)]"
+                  >
+                    Start a room
+                    <Icon name="arrowRight" size={17} />
+                  </TactileButton>
+                </Magnetic>
+                <a href="#rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
+                  <span className="live-dot" aria-hidden="true" />
+                  See who&apos;s live
+                </a>
+              </div>
+            </MaskReveal>
+            <MaskReveal delay={0.34} className="relative z-30">
+              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[0.78rem] text-faint">
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="check" size={13} /> No account
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="check" size={13} /> Works on your phone
+                </span>
+              </p>
+            </MaskReveal>
           </div>
 
           <div className="mx-auto flex max-w-6xl items-center justify-center pb-8">
@@ -355,29 +344,10 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <Ribbon
-          phrases={[
-            'Listen together',
-            'Watch parties',
-            'Same second, every screen',
-            'No account needed',
-            'Queue it · vote it · feel it',
-          ]}
-          tone="accent"
-          speed={42}
-        />
-
         {/* Scroll-driven story */}
-        <section
-          id="story"
-          aria-label="How VibeRooms feels"
-          className="vr-section-stage relative border-y border-line bg-surface/40"
-        >
+        <section id="story" aria-label="How VibeRooms feels" className="vr-section-stage relative">
           {reduced ? (
-            <>
-              <SectionBackdrop area="story" />
-              <StaticStory />
-            </>
+            <StaticStory />
           ) : (
             <PinnedStory />
           )}
@@ -388,9 +358,8 @@ export default function LandingPage() {
           id="together"
           className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28"
         >
-          <SectionBackdrop area="together" />
           <MaskReveal className="max-w-2xl">
-            <p className="vr-eyebrow">Built for every kind of together</p>
+            <p className="vr-eyebrow">For every kind of together</p>
             <h2 className="mt-3 text-balance text-[clamp(2rem,4.2vw,3.1rem)] font-semibold leading-[1.05] tracking-[-0.03em]">
               However you hang out, there&apos;s a seat for you.
             </h2>
@@ -425,8 +394,7 @@ export default function LandingPage() {
         </section>
 
         {/* Live rooms shelf */}
-        <section id="rooms" className="vr-section-stage relative border-y border-line bg-surface/50">
-          <SectionBackdrop area="rooms" />
+        <section id="rooms" className="vr-section-stage relative">
           <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <MaskReveal className="max-w-xl">
@@ -438,8 +406,7 @@ export default function LandingPage() {
                   Pull up a chair.
                 </h2>
                 <p className="mt-3 text-muted">
-                  These rooms are open to anyone. See what&apos;s playing, step in, and say hi —
-                  or open your own and see who wanders in.
+                  Open to anyone. Step in, say hi — or open your own.
                 </p>
               </MaskReveal>
               <div className="flex items-center gap-2">
@@ -511,7 +478,6 @@ export default function LandingPage() {
           id="how"
           className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28"
         >
-          <SectionBackdrop area="how" />
           <div className="grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
             <div>
               <MaskReveal>
@@ -520,8 +486,7 @@ export default function LandingPage() {
                   Three small steps to a full room.
                 </h2>
                 <p className="mt-4 max-w-md text-muted">
-                  No sign-up, no downloads, no playlists to migrate. VibeRooms meets you where
-                  you already listen — and makes it shared.
+                  No sign-up, no downloads. Just a link.
                 </p>
               </MaskReveal>
               <div className="mt-8 hidden max-w-xs sm:block">
@@ -551,34 +516,12 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <Ribbon
-          phrases={[
-            'Pick a name',
-            'Open a room',
-            'Send the link',
-            'Press play together',
-            'Stay for the chat',
-          ]}
-          tone="teal"
-          reverse
-          speed={48}
-        />
-
         {/* Closing CTA */}
         <section className="px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-20">
           <div className="vr-cta-card vr-section-stage relative mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] px-6 py-14 text-center sm:px-12 sm:py-20">
-            <SectionBackdrop area="closing" />
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_90%_at_50%_0%,var(--accent-soft),transparent_65%),radial-gradient(45%_60%_at_88%_100%,var(--pink-soft),transparent_70%)]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border border-dashed border-line-strong/60"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-20 -left-16 h-72 w-72 rounded-full border border-dashed border-line-strong/50"
             />
             <MaskReveal className="relative">
               <p className="vr-eyebrow inline-flex items-center gap-2">
@@ -588,8 +531,7 @@ export default function LandingPage() {
                 Somebody should be playing <em className="italic text-accent">your</em> favourite.
               </h2>
               <p className="mx-auto mt-4 max-w-lg text-muted">
-                Pick a name, open a room, and send the link. It takes about a minute to feel like
-                everyone is in the same room.
+                Pick a name, open a room, send the link.
               </p>
             </MaskReveal>
             <div className="relative mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -679,7 +621,6 @@ function PinnedStory() {
   return (
     <div ref={ref} className="relative h-[420vh]">
       <div className="sticky top-0 flex h-dvh flex-col overflow-hidden">
-        <SectionBackdrop area="story" />
         <div className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 pb-24 pt-16 sm:px-6 sm:pb-20 sm:pt-20">
           <div className="grid w-full items-center gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-14">
             {/* Copy */}
@@ -734,10 +675,6 @@ function PinnedStory() {
               <div
                 aria-hidden="true"
                 className="absolute h-[70%] w-[70%] rounded-full bg-[radial-gradient(circle,var(--accent-soft),transparent_68%)] blur-2xl"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute h-[78%] w-[78%] rounded-full border border-dashed border-line-strong/50"
               />
               {arts.map((art, index) => (
                 <motion.div

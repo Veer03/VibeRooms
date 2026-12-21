@@ -41,7 +41,6 @@
   --btn-bg-hover: #a7421f;
   --btn-ink: #fff8f0;
   --shadow: 0 24px 52px -30px rgba(58, 43, 24, 0.44), 0 2px 0 rgba(255, 255, 255, 0.65) inset;
-  --grain-opacity: 0.085;
   --glass-fill: rgba(252, 248, 239, 0.64);
   --glass-fill-soft: rgba(246, 239, 224, 0.62);
   --glass-fill-strong: rgba(253, 249, 241, 0.82);
@@ -51,15 +50,9 @@
   --glass-border-mid: rgba(216, 204, 184, 0.72);
   --glass-border-cool: rgba(31, 107, 99, 0.26);
   --glass-shadow-color: rgba(58, 43, 24, 0.22);
-  --sun-beam: rgba(255, 255, 255, 0.5);
-  --sun-haze: rgba(255, 240, 210, 0.44);
-  --stage-warm: color-mix(in srgb, var(--accent) 9%, transparent);
-  --stage-cool: color-mix(in srgb, var(--teal) 9%, transparent);
-  --stage-rose: color-mix(in srgb, var(--rose) 7%, transparent);
-  --stage-groove: color-mix(in srgb, var(--ink) 8%, transparent);
-  --stage-arc: color-mix(in srgb, var(--teal) 13%, transparent);
-  --stage-dot: color-mix(in srgb, var(--ink) 10%, transparent);
-  --stage-beam: color-mix(in srgb, #ffffff 32%, transparent);
+  --stage-warm: color-mix(in srgb, var(--accent) 11%, transparent);
+  --stage-cool: color-mix(in srgb, var(--teal) 10%, transparent);
+  --stage-rose: color-mix(in srgb, var(--rose) 8%, transparent);
 }
 
 [data-theme="dark"] {
@@ -92,7 +85,6 @@
   --btn-bg-hover: #ff9a72;
   --btn-ink: #221007;
   --shadow: 0 28px 56px -28px rgba(0, 0, 0, 0.82), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
-  --grain-opacity: 0.07;
   --glass-fill: rgba(21, 36, 34, 0.66);
   --glass-fill-soft: rgba(29, 48, 45, 0.56);
   --glass-fill-strong: rgba(20, 35, 33, 0.86);
@@ -102,15 +94,9 @@
   --glass-border-mid: rgba(67, 99, 93, 0.58);
   --glass-border-cool: rgba(255, 138, 92, 0.24);
   --glass-shadow-color: rgba(0, 0, 0, 0.5);
-  --sun-beam: rgba(107, 212, 196, 0.07);
-  --sun-haze: rgba(255, 138, 92, 0.1);
   --stage-warm: color-mix(in srgb, var(--accent) 17%, transparent);
   --stage-cool: color-mix(in srgb, var(--teal) 14%, transparent);
   --stage-rose: color-mix(in srgb, var(--pink) 7%, transparent);
-  --stage-groove: color-mix(in srgb, var(--ink) 7%, transparent);
-  --stage-arc: color-mix(in srgb, var(--teal) 16%, transparent);
-  --stage-dot: color-mix(in srgb, var(--ink) 10%, transparent);
-  --stage-beam: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 @theme inline {
@@ -142,117 +128,6 @@
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Registered theme colours let the palette itself cross-fade while the glass
-   wave passes over it, instead of snapping between day and night. */
-@property --bg {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f4eddf;
-}
-@property --surface {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #fcf8ef;
-}
-@property --surface-2 {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #eae0cd;
-}
-@property --line {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #d8ccb8;
-}
-@property --line-strong {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #b7a78e;
-}
-@property --ink {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #17302d;
-}
-@property --ink-muted {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #4d605b;
-}
-@property --ink-faint {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #64746e;
-}
-@property --accent {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #b84a22;
-}
-@property --on-accent {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #fff8f0;
-}
-@property --teal {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #1f6b63;
-}
-@property --pink {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #ff3d9e;
-}
-@property --live {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #1f7a55;
-}
-@property --danger {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #b3261e;
-}
-@property --danger-soft {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #f7dcd5;
-}
-@property --warn {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #8a5b05;
-}
-@property --favorite {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #a86f08;
-}
-@property --btn-bg {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #bc4e25;
-}
-@property --btn-bg-hover {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #a7421f;
-}
-@property --btn-ink {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #fff8f0;
-}
-
-/* Radius of the glass ripple wave. Registered so CSS can animate it and the
-   layers inside the overlay can inherit the growing radius. */
-@property --wipe-r {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-
 /* ------------------------------------------------------------------ */
 /* Base                                                                */
 /* ------------------------------------------------------------------ */
@@ -260,39 +135,6 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
-    /* The background and surfaces glide from day to night (and back) over the
-       whole wave. Text colours swap quickly near the midpoint of that glide,
-       while the background is mid-tone, so the page keeps readable contrast
-       instead of fading text and paper through the same grey. */
-    transition:
-      --bg 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --surface 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --surface-2 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --line 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --line-strong 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --accent 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --teal 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --pink 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --live 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --danger 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --danger-soft 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --warn 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --favorite 900ms cubic-bezier(0.4, 0, 0.2, 1),
-      --ink 1ms linear var(--ink-swap-delay),
-      --ink-muted 1ms linear var(--ink-swap-delay),
-      --ink-faint 1ms linear var(--ink-swap-delay),
-      --on-accent 1ms linear var(--ink-swap-delay),
-      --btn-bg 1ms linear var(--ink-swap-delay),
-      --btn-bg-hover 1ms linear var(--ink-swap-delay),
-      --btn-ink 1ms linear var(--ink-swap-delay);
-  }
-  /* Light -> dark passes the mid-grey crossover slightly later than the
-     dark -> light trip, and text swaps exactly there so contrast never dips. */
-  html {
-    --ink-swap-delay: 300ms;
-  }
-  html[data-theme="dark"] {
-    --ink-swap-delay: 340ms;
   }
   html,
   body,
@@ -305,14 +147,9 @@
   }
   body {
     margin: 0;
+    /* A single solid paper colour (plus the fixed lamp wash in App) keeps the
+       canvas seamless while scrolling and makes palette swaps cheap to paint. */
     background-color: var(--bg);
-    /* Sunlit paper by day: a warm wash from the upper left, rose bounce from
-       the right, and a cool teal counter-reflection climbing from below. */
-    background-image:
-      radial-gradient(74rem 48rem at 8% -10%, var(--sun-haze), transparent 64%),
-      radial-gradient(58rem 42rem at 98% 4%, color-mix(in srgb, var(--rose) 24%, transparent), transparent 66%),
-      radial-gradient(64rem 44rem at 94% 94%, color-mix(in srgb, var(--teal) 24%, transparent), transparent 68%),
-      radial-gradient(52rem 36rem at -8% 102%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 15px;
@@ -320,39 +157,17 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  [data-theme="dark"] body {
-    /* After-hours room: lamp spill from above, a teal glow in the wings, and
-       a low pink spark tucked under the footer edge. */
-    background-image:
-      radial-gradient(64rem 42rem at 12% -10%, var(--sun-haze), transparent 64%),
-      radial-gradient(58rem 42rem at 96% 8%, color-mix(in srgb, var(--teal) 20%, transparent), transparent 68%),
-      radial-gradient(52rem 36rem at 50% 104%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
-      radial-gradient(42rem 32rem at -4% 86%, color-mix(in srgb, var(--pink) 8%, transparent), transparent 72%);
-  }
-  /* Directional light shaft across the whole page and a whisper of paper grain. */
-  body::before {
-    content: "";
+  /* Fixed viewport lamp wash: one soft warm, cool, and rose pool shared by the
+     whole page. Fixed geometry means no section seams and no tall repaints. */
+  .vr-page-light {
     position: fixed;
     inset: 0;
-    z-index: 0;
+    z-index: -1;
     pointer-events: none;
-    background-image: linear-gradient(
-      116deg,
-      transparent 16%,
-      var(--sun-beam) 38%,
-      transparent 56%
-    );
-    opacity: 0.82;
-  }
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.62'/%3E%3C/svg%3E");
-    opacity: calc(var(--grain-opacity) * 0.55);
-    mix-blend-mode: overlay;
+    background:
+      radial-gradient(48% 58% at 82% 12%, var(--stage-warm), transparent 70%),
+      radial-gradient(42% 54% at 8% 62%, var(--stage-cool), transparent 72%),
+      radial-gradient(34% 44% at 88% 88%, var(--stage-rose), transparent 74%);
   }
   .ambient-motes {
     position: fixed;
@@ -361,7 +176,7 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
-    opacity: 0.94;
+    opacity: 0.78;
   }
   .ambient-motes[data-blend="screen"] {
     mix-blend-mode: screen;
@@ -863,7 +678,7 @@
 
   .vr-grain {
     background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.62'/%3E%3C/svg%3E");
-    opacity: var(--grain-opacity);
+    opacity: 0.06;
   }
   /* Woven paper fibers: two faint cross-hatched gradients, no image cost. */
   .vr-fiber {
@@ -955,128 +770,55 @@
     animation: vr-success-pulse 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2);
   }
 
-  /* Theme glass wave — created on demand by lib/theme.ts. A soft, translucent
-     band of wavy glass sweeps out from the lamp while the page underneath
-     visibly changes palette. Nothing here is opaque: the room stays readable
-     the whole way through. */
+  /* Theme lamp bloom — created on demand by lib/theme.ts. Two plain gradient
+     layers scale out from the lamp and fade, compositing only with transform
+     and opacity. No backdrop blur, SVG filter, or animated palette tokens, so
+     the day/night swap stays smooth on busy pages. */
   .theme-ripple {
     --wipe-x: 50vw;
     --wipe-y: 0px;
-    --wipe-r: 0px;
-    --ripple-tint: #fff3dc;
-    --ripple-hi: #ffffff;
-    --ripple-warm: #ffbe78;
-    --ripple-shadow: #6b5b43;
+    --ripple-core: #fff8ea;
+    --ripple-mid: #ffd8a6;
+    --ripple-edge: #f4eddf;
     position: fixed;
     inset: 0;
     z-index: 64;
     pointer-events: none;
     overflow: hidden;
-    animation: vr-ripple-sweep 1000ms cubic-bezier(0.4, 0.05, 0.3, 1) both;
-    transition: opacity 240ms ease-out;
-    will-change: opacity;
+    animation: vr-bloom-fade 760ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
   .theme-ripple[data-theme="dark"] {
-    --ripple-tint: #1b2430;
-    --ripple-hi: #b8d4ff;
-    --ripple-warm: #ffcb7a;
-    --ripple-shadow: #030812;
+    --ripple-core: #ffe0b8;
+    --ripple-mid: #2f8f82;
+    --ripple-edge: #0e1918;
   }
-  .theme-ripple--out {
-    opacity: 0;
-  }
-  .theme-ripple__lens,
-  .theme-ripple__sheen,
-  .theme-ripple__crest {
+  .theme-ripple__glow,
+  .theme-ripple__ring {
     position: absolute;
     inset: 0;
     display: block;
-    -webkit-mask-image: radial-gradient(
-      circle at var(--wipe-x) var(--wipe-y),
-      transparent calc(var(--wipe-r) - 20vmax),
-      rgba(0, 0, 0, 0.3) calc(var(--wipe-r) - 14vmax),
-      #000 calc(var(--wipe-r) - 7vmax),
-      #000 calc(var(--wipe-r) - 0.5vmax),
-      transparent calc(var(--wipe-r) + 5vmax)
-    );
-    mask-image: radial-gradient(
-      circle at var(--wipe-x) var(--wipe-y),
-      transparent calc(var(--wipe-r) - 20vmax),
-      rgba(0, 0, 0, 0.3) calc(var(--wipe-r) - 14vmax),
-      #000 calc(var(--wipe-r) - 7vmax),
-      #000 calc(var(--wipe-r) - 0.5vmax),
-      transparent calc(var(--wipe-r) + 5vmax)
-    );
+    transform-origin: var(--wipe-x) var(--wipe-y);
+    will-change: transform, opacity;
   }
-  /* Frosted, tinted body of the glass band. The content underneath shows
-     through the blur and keeps changing colour. */
-  .theme-ripple__lens {
-    background:
-      radial-gradient(
-        circle at var(--wipe-x) var(--wipe-y),
-        transparent calc(var(--wipe-r) - 20vmax),
-        color-mix(in srgb, var(--ripple-warm) 34%, transparent) calc(var(--wipe-r) - 12vmax),
-        color-mix(in srgb, var(--ripple-hi) 38%, transparent) calc(var(--wipe-r) - 3vmax),
-        color-mix(in srgb, var(--ripple-tint) 44%, transparent) calc(var(--wipe-r) + 1vmax),
-        transparent calc(var(--wipe-r) + 6vmax)
-      ),
-      linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--ripple-tint) 22%, transparent),
-        transparent 48%,
-        color-mix(in srgb, var(--ripple-hi) 20%, transparent)
-      );
-    -webkit-backdrop-filter: blur(6px) saturate(1.22) brightness(1.04);
-    backdrop-filter: blur(6px) saturate(1.22) brightness(1.04);
-    opacity: 0.95;
-  }
-  /* Wavy caustics and specular streaks, warped by the SVG displacement map. */
-  .theme-ripple__sheen {
-    background:
-      repeating-radial-gradient(
-        circle at var(--wipe-x) var(--wipe-y),
-        transparent 0 2vmax,
-        color-mix(in srgb, var(--ripple-shadow) 24%, transparent) 2vmax 3vmax,
-        transparent 3vmax 4vmax,
-        color-mix(in srgb, var(--ripple-hi) 52%, transparent) 4vmax 5vmax,
-        transparent 5vmax 7.4vmax
-      ),
-      conic-gradient(
-        from 200deg at var(--wipe-x) var(--wipe-y),
-        transparent 0deg,
-        color-mix(in srgb, var(--ripple-hi) 68%, transparent) 38deg,
-        transparent 92deg,
-        color-mix(in srgb, var(--ripple-warm) 62%, transparent) 152deg,
-        transparent 208deg,
-        color-mix(in srgb, var(--ripple-hi) 56%, transparent) 264deg,
-        transparent 320deg
-      );
-    filter: url(#vr-glass-warp);
-    opacity: 0.9;
-  }
-  /* Bright crest riding the leading edge of the wave. */
-  .theme-ripple__crest {
+  .theme-ripple__glow {
     background: radial-gradient(
       circle at var(--wipe-x) var(--wipe-y),
-      transparent calc(var(--wipe-r) - 8vmax),
-      color-mix(in srgb, var(--ripple-hi) 72%, transparent) calc(var(--wipe-r) - 2vmax),
-      color-mix(in srgb, var(--ripple-warm) 56%, transparent) calc(var(--wipe-r) + 1.5vmax),
-      transparent calc(var(--wipe-r) + 6vmax)
+      color-mix(in srgb, var(--ripple-core) 74%, transparent) 0,
+      color-mix(in srgb, var(--ripple-mid) 40%, transparent) 24vmax,
+      color-mix(in srgb, var(--ripple-edge) 18%, transparent) 48vmax,
+      transparent 72vmax
     );
-    filter: url(#vr-glass-warp) blur(0.4px);
-    opacity: 0.92;
+    animation: vr-bloom-glow 760ms cubic-bezier(0.16, 0.72, 0.22, 1) both;
   }
-  /* Fallback for engines without animatable custom properties: JS animates a
-     circular clip-path instead, while the glass layers stay full-strength. */
-  .theme-ripple--clip {
-    animation: none;
-    --wipe-r: 42vmax;
-  }
-  .theme-ripple--clip .theme-ripple__lens,
-  .theme-ripple--clip .theme-ripple__sheen,
-  .theme-ripple--clip .theme-ripple__crest {
-    -webkit-mask-image: none;
-    mask-image: none;
+  .theme-ripple__ring {
+    background: radial-gradient(
+      circle at var(--wipe-x) var(--wipe-y),
+      transparent 0 52vmax,
+      color-mix(in srgb, var(--ripple-core) 46%, transparent) 62vmax,
+      color-mix(in srgb, var(--ripple-mid) 28%, transparent) 67vmax,
+      transparent 74vmax
+    );
+    animation: vr-bloom-ring 760ms cubic-bezier(0.16, 0.72, 0.22, 1) both;
   }
 
   /* Live dot + equalizer */
@@ -1692,263 +1434,33 @@
   /* Site chrome, tactile controls, and editorial motion primitives       */
   /* ------------------------------------------------------------------ */
 
-  /* ------------------------------------------------------------------ */
-  /* Layered section lighting: lamp pools, vinyl grooves, sound arcs     */
-  /* ------------------------------------------------------------------ */
-
+  /* Page lighting lives in the single fixed `.vr-page-light` layer, so sections
+     stay seamless and never trigger tall gradient repaints. */
   .vr-section-stage {
     position: relative;
     isolation: isolate;
   }
-  .vr-stage-light {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    overflow: hidden;
-    border-radius: inherit;
-    pointer-events: none;
+
+  /* Hero headphones: floats gently over the headline with a layered 3D shadow. */
+  .vr-hero-art {
+    animation: vr-hero-float 7.5s ease-in-out infinite;
+    filter: drop-shadow(0 32px 30px color-mix(in srgb, var(--ink) 30%, transparent))
+      drop-shadow(0 4px 0 color-mix(in srgb, var(--ink) 10%, transparent));
+    will-change: transform;
   }
-  .vr-stage-light__wash,
-  .vr-stage-light__beam,
-  .vr-stage-light__dotfield,
-  .vr-stage-light__grooves,
-  .vr-stage-light__arcs {
-    position: absolute;
-    display: block;
-    pointer-events: none;
-  }
-  .vr-stage-light__wash {
-    inset: 0;
-    background:
-      radial-gradient(
-        48% 60% at var(--wash-x, 80%) var(--wash-y, 22%),
-        var(--stage-warm),
-        transparent 68%
-      ),
-      radial-gradient(
-        42% 54% at var(--cool-x, 10%) var(--cool-y, 78%),
-        var(--stage-cool),
-        transparent 70%
-      ),
-      radial-gradient(
-        30% 40% at var(--rose-x, 90%) var(--rose-y, 86%),
-        var(--stage-rose),
-        transparent 72%
-      );
-  }
-  .vr-stage-light__beam {
-    inset: -36% -8%;
-    background: linear-gradient(
-      114deg,
-      transparent 26%,
-      var(--stage-beam) 42%,
-      transparent 58%
+  .vr-hero-art__halo {
+    background: radial-gradient(
+      circle at 50% 48%,
+      color-mix(in srgb, var(--accent) 30%, transparent) 0,
+      color-mix(in srgb, var(--teal) 18%, transparent) 42%,
+      transparent 70%
     );
-    filter: blur(6px);
-    transform: translateX(4%);
-    opacity: 0.85;
+    filter: blur(22px);
   }
-  .vr-stage-light__dotfield {
-    inset: 0;
-    background-image: radial-gradient(circle, var(--stage-dot) 0 1px, transparent 1.35px);
-    background-size: 19px 19px;
-    opacity: 0.52;
-    -webkit-mask-image: radial-gradient(
-      38% 46% at var(--dots-x, 80%) var(--dots-y, 26%),
-      #000,
-      transparent 72%
-    );
-    mask-image: radial-gradient(
-      38% 46% at var(--dots-x, 80%) var(--dots-y, 26%),
-      #000,
-      transparent 72%
-    );
-  }
-  .vr-stage-light__grooves {
-    width: min(112vw, var(--groove-size, 52rem));
-    aspect-ratio: 1;
-    left: var(--groove-x, 76%);
-    top: var(--groove-y, 38%);
-    border-radius: 50%;
-    translate: -50% -50%;
-    background:
-      repeating-radial-gradient(
-        circle at 50% 50%,
-        transparent 0 11px,
-        var(--stage-groove) 11px 12px,
-        transparent 12px 23px
-      ),
-      conic-gradient(
-        from 215deg,
-        transparent 0deg,
-        var(--stage-warm) 42deg,
-        transparent 104deg,
-        var(--stage-cool) 178deg,
-        transparent 244deg,
-        var(--stage-groove) 308deg,
-        transparent 360deg
-      );
-    opacity: var(--groove-opacity, 0.78);
-    -webkit-mask-image: radial-gradient(
-      circle at 50% 50%,
-      #000 0 30%,
-      rgba(0, 0, 0, 0.78) 48%,
-      transparent 72%
-    );
-    mask-image: radial-gradient(
-      circle at 50% 50%,
-      #000 0 30%,
-      rgba(0, 0, 0, 0.78) 48%,
-      transparent 72%
-    );
-  }
-  .vr-stage-light__arcs {
-    width: min(124vw, var(--arcs-size, 46rem));
-    aspect-ratio: 1;
-    left: var(--arcs-x, -14%);
-    top: var(--arcs-y, 70%);
-    border-radius: 50%;
-    translate: -50% -50%;
-    background: repeating-radial-gradient(
-      circle at 50% 50%,
-      transparent 0 2.6rem,
-      var(--stage-arc) 2.6rem calc(2.6rem + 1px),
-      transparent calc(2.6rem + 1px) 5.2rem
-    );
-    opacity: var(--arcs-opacity, 0.8);
-    -webkit-mask-image: radial-gradient(
-      circle at 50% 50%,
-      transparent 0 22%,
-      #000 40%,
-      rgba(0, 0, 0, 0.55) 58%,
-      transparent 74%
-    );
-    mask-image: radial-gradient(
-      circle at 50% 50%,
-      transparent 0 22%,
-      #000 40%,
-      rgba(0, 0, 0, 0.55) 58%,
-      transparent 74%
-    );
-  }
-  .vr-stage-light--story {
-    --wash-x: 72%;
-    --wash-y: 36%;
-    --cool-x: 10%;
-    --cool-y: 74%;
-    --rose-x: 92%;
-    --rose-y: 84%;
-    --groove-size: 62rem;
-    --groove-x: 72%;
-    --groove-y: 40%;
-    --groove-opacity: 0.62;
-    --arcs-size: 48rem;
-    --arcs-x: 16%;
-    --arcs-y: 84%;
-    --dots-x: 70%;
-    --dots-y: 34%;
-  }
-  .vr-stage-light--together {
-    --wash-x: 88%;
-    --wash-y: 18%;
-    --cool-x: 8%;
-    --cool-y: 88%;
-    --rose-x: 84%;
-    --rose-y: 92%;
-    --groove-size: 50rem;
-    --groove-x: 98%;
-    --groove-y: 52%;
-    --groove-opacity: 0.44;
-    --arcs-size: 40rem;
-    --arcs-x: 4%;
-    --arcs-y: 90%;
-    --dots-x: 82%;
-    --dots-y: 18%;
-  }
-  .vr-stage-light--rooms {
-    --wash-x: 80%;
-    --wash-y: 12%;
-    --cool-x: 8%;
-    --cool-y: 82%;
-    --rose-x: 70%;
-    --rose-y: 95%;
-    --groove-size: 48rem;
-    --groove-x: 88%;
-    --groove-y: 32%;
-    --groove-opacity: 0.46;
-    --arcs-size: 44rem;
-    --arcs-x: 12%;
-    --arcs-y: 78%;
-    --dots-x: 76%;
-    --dots-y: 20%;
-  }
-  .vr-stage-light--how {
-    --wash-x: 18%;
-    --wash-y: 68%;
-    --cool-x: 88%;
-    --cool-y: 24%;
-    --rose-x: 78%;
-    --rose-y: 88%;
-    --groove-size: 46rem;
-    --groove-x: 12%;
-    --groove-y: 54%;
-    --groove-opacity: 0.4;
-    --arcs-size: 42rem;
-    --arcs-x: 88%;
-    --arcs-y: 68%;
-    --dots-x: 20%;
-    --dots-y: 70%;
-  }
-  .vr-stage-light--closing {
-    --wash-x: 50%;
-    --wash-y: 6%;
-    --cool-x: 16%;
-    --cool-y: 86%;
-    --rose-x: 88%;
-    --rose-y: 88%;
-    --groove-size: 48rem;
-    --groove-x: 78%;
-    --groove-y: 62%;
-    --groove-opacity: 0.5;
-    --arcs-size: 42rem;
-    --arcs-x: 12%;
-    --arcs-y: 66%;
-    --dots-x: 50%;
-    --dots-y: 12%;
-  }
-  .vr-stage-light--lobby {
-    --wash-x: 82%;
-    --wash-y: 18%;
-    --cool-x: 10%;
-    --cool-y: 68%;
-    --rose-x: 88%;
-    --rose-y: 90%;
-    --groove-size: 52rem;
-    --groove-x: 86%;
-    --groove-y: 30%;
-    --groove-opacity: 0.5;
-    --arcs-size: 46rem;
-    --arcs-x: 8%;
-    --arcs-y: 76%;
-    --dots-x: 76%;
-    --dots-y: 22%;
-  }
-  .vr-stage-light--legal {
-    --wash-x: 84%;
-    --wash-y: 10%;
-    --cool-x: 8%;
-    --cool-y: 76%;
-    --rose-x: 72%;
-    --rose-y: 88%;
-    --groove-size: 42rem;
-    --groove-x: 92%;
-    --groove-y: 22%;
-    --groove-opacity: 0.42;
-    --arcs-size: 38rem;
-    --arcs-x: 6%;
-    --arcs-y: 80%;
-    --dots-x: 78%;
-    --dots-y: 16%;
+  .vr-hero-art__spin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: vr-spin 18s linear infinite;
   }
 
   /* Closing invitation card shares the glass-lens treatment. */
@@ -2146,21 +1658,30 @@
     gap: 0.52rem;
     min-width: 0;
     height: 2.72rem;
-    padding: 0.2rem 0.68rem 0.2rem 0.2rem;
+    padding: 0.2rem 0.58rem 0.2rem 0.2rem;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, var(--line-strong) 54%, transparent);
     background: color-mix(in srgb, var(--surface) 48%, transparent);
     box-shadow: inset 0 1px 0 var(--glass-sheen);
-    cursor: text;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
     transition:
       border-color 0.2s ease,
       box-shadow 0.2s ease,
-      background-color 0.2s ease;
+      background-color 0.2s ease,
+      transform 0.16s cubic-bezier(0.2, 1.4, 0.3, 1);
   }
   .lobby-identity:hover {
     border-color: color-mix(in srgb, var(--teal) 45%, var(--line-strong));
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
   }
-  .lobby-identity:focus-within {
+  .lobby-identity:active {
+    transform: scale(0.97);
+  }
+  .lobby-identity:focus-visible {
+    outline: none;
     border-color: var(--teal);
     background: color-mix(in srgb, var(--surface) 68%, transparent);
     box-shadow:
@@ -2206,33 +1727,34 @@
     line-height: 1;
     text-transform: uppercase;
   }
-  .lobby-identity__input {
-    width: 5.2rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
+  .lobby-identity__name {
+    max-width: 5.2rem;
+    overflow: hidden;
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 0.8rem;
     font-weight: 650;
     line-height: 1.15;
-    box-shadow: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .lobby-identity__input:focus-visible {
-    outline: none;
-    box-shadow: none;
-  }
-  .lobby-identity__input::placeholder {
+  .lobby-identity__gear {
+    flex: none;
     color: var(--ink-faint);
+    transition:
+      color 0.2s ease,
+      transform 0.32s cubic-bezier(0.2, 1.3, 0.3, 1);
+  }
+  .lobby-identity:hover .lobby-identity__gear {
+    color: var(--teal);
+    transform: rotate(32deg);
   }
   @media (min-width: 640px) {
     .lobby-identity__eyebrow {
       display: block;
     }
-    .lobby-identity__input {
-      width: 7.5rem;
+    .lobby-identity__name {
+      max-width: 7.5rem;
     }
   }
   @media (min-width: 1024px) {
@@ -2250,45 +1772,53 @@
     }
     .lobby-identity {
       gap: 0.35rem;
-      padding-right: 0.5rem;
+      padding-right: 0.45rem;
     }
-    .lobby-identity__input {
-      width: 4.3rem;
+    .lobby-identity__name {
+      max-width: 4.3rem;
       font-size: 0.76rem;
     }
+    .lobby-identity__gear {
+      display: none;
+    }
+  }
+
+  /* Lobby identity popup preview card */
+  .identity-preview {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    border-radius: 1.1rem;
+    border: 1px solid color-mix(in srgb, var(--line-strong) 46%, transparent);
+    background:
+      radial-gradient(120% 140% at 0% 0%, var(--accent-soft), transparent 58%),
+      color-mix(in srgb, var(--bg) 62%, transparent);
+    box-shadow: inset 0 1px 0 var(--glass-sheen);
   }
 
   .site-footer {
     position: relative;
     overflow: hidden;
     isolation: isolate;
-    border-top: 1px solid transparent;
-    background-color: color-mix(in srgb, var(--surface) 48%, transparent);
-    background-image: linear-gradient(180deg, var(--glass-sheen), transparent 26%);
+    background-color: transparent;
+    background-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--surface) 30%, transparent) 36%,
+      color-mix(in srgb, var(--surface) 52%, transparent) 100%
+    );
     backdrop-filter: blur(18px) saturate(1.16);
     -webkit-backdrop-filter: blur(18px) saturate(1.16);
-    transition:
-      background-color 0.45s ease,
-      border-color 0.45s ease;
-  }
-  .site-footer::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 2;
-    height: 1px;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      var(--glass-border-hi) 14%,
-      var(--glass-border-mid) 52%,
-      var(--glass-border-cool) 88%,
-      transparent
-    );
+    transition: background-color 0.45s ease;
   }
   .site-footer[data-scrolled="true"] {
-    background-color: color-mix(in srgb, var(--surface) 66%, transparent);
+    background-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--surface) 38%, transparent) 32%,
+      color-mix(in srgb, var(--surface) 64%, transparent) 100%
+    );
     backdrop-filter: blur(22px) saturate(1.22);
     -webkit-backdrop-filter: blur(22px) saturate(1.22);
   }
@@ -2439,62 +1969,6 @@
   }
   .tactile[data-pulse="error"] {
     animation: vr-error-shake 0.42s ease;
-  }
-
-  /* Marquee ribbon that runs past the edges of the page. */
-  .vr-ribbon {
-    position: relative;
-    overflow: hidden;
-    width: 100%;
-    padding: 0.55rem 0;
-    border-top: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
-    border-bottom: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
-    background: color-mix(in srgb, var(--surface) 54%, var(--bg));
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  }
-  .vr-ribbon__inner {
-    display: flex;
-    width: max-content;
-    will-change: transform;
-  }
-  .vr-ribbon__track {
-    display: flex;
-    align-items: center;
-    width: max-content;
-    animation: vr-marquee 38s linear infinite;
-  }
-  .vr-ribbon__inner[data-direction="reverse"] .vr-ribbon__track {
-    animation-direction: reverse;
-  }
-  .vr-ribbon:hover .vr-ribbon__track {
-    animation-play-state: paused;
-  }
-  .vr-ribbon__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0 1.1rem;
-    font-family: var(--font-display);
-    font-style: italic;
-    font-size: 0.95rem;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-    color: var(--ink-muted);
-    white-space: nowrap;
-  }
-  .vr-ribbon__item svg {
-    color: var(--pink);
-    opacity: 0.85;
-  }
-  .vr-ribbon--accent .vr-ribbon__item {
-    color: color-mix(in srgb, var(--accent) 72%, var(--ink));
-  }
-  .vr-ribbon--teal .vr-ribbon__item {
-    color: color-mix(in srgb, var(--teal) 82%, var(--ink));
-  }
-  .vr-ribbon--rose .vr-ribbon__item {
-    color: color-mix(in srgb, var(--rose) 68%, var(--ink));
   }
 
   /* Masked reveal + scroll thread + skeleton handoff */
@@ -2683,12 +2157,53 @@
   }
 }
 
-@keyframes vr-ripple-sweep {
-  from {
-    --wipe-r: 0px;
+@keyframes vr-bloom-fade {
+  0% {
+    opacity: 1;
   }
-  to {
-    --wipe-r: 128vmax;
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes vr-bloom-glow {
+  0% {
+    opacity: 1;
+    transform: scale(0.12);
+  }
+  65% {
+    opacity: 0.86;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes vr-bloom-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.12);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes vr-hero-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.4deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(1.4deg);
   }
 }
 
@@ -2984,7 +2499,8 @@
   .room-art__disc,
   .eq > span,
   .vr-float,
-  .vr-ribbon__track,
+  .vr-hero-art,
+  .vr-hero-art__spin,
   .scroll-thread__dot,
   .tactile,
   .tactile__burst,

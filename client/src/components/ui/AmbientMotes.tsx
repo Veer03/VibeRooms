@@ -4,11 +4,9 @@ import { useTheme } from '../../lib/theme';
 import {
   MOTE_PALETTES,
   activeMoteCount,
-  applyPointerRepulsion,
   createMotes,
   moteFramePosition,
   type Mote,
-  type Pointer,
 } from '../../lib/motes';
 
 const FIELD: readonly Mote[] = createMotes();
@@ -23,10 +21,10 @@ function prefersReducedMotion(): boolean {
 
 /**
  * A fixed, non-interactive canvas of ambient motes living behind the app.
- * Most dust drifts on its own around the page's light pools; a minority lifts
- * and sways with scroll. It multiplies into the sunlit paper by day and glows
- * through the after-hours teal by night. Hidden for reduced motion and paused
- * while the tab is hidden.
+ * Most dust drifts slowly on its own around the page's light pools; a small
+ * minority lifts gently with scroll. It multiplies into the sunlit paper by day
+ * and glows through the after-hours teal by night. Hidden for reduced motion
+ * and paused while the tab is hidden.
  */
 export default function AmbientMotes() {
   const { isDark } = useTheme();
@@ -58,7 +56,6 @@ export default function AmbientMotes() {
     let lastFrame = performance.now();
     let elapsed = 0;
     let visible = document.visibilityState !== 'hidden';
-    let pointer: Pointer | null = null;
 
     function resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -69,12 +66,11 @@ export default function AmbientMotes() {
       context!.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function draw(now: number) {
+    function draw() {
       if (width === 0 || height === 0) return;
       const scrollMax = Math.max(1, document.documentElement.scrollHeight - height);
       const scroll = Math.min(1, Math.max(0, window.scrollY / scrollMax));
       const active = activeMoteCount(width, height, FIELD.length);
-      const repulsionRadius = Math.min(170, Math.max(96, width * 0.11));
 
       context!.clearRect(0, 0, width, height);
 
@@ -85,43 +81,39 @@ export default function AmbientMotes() {
           continue;
         }
 
-        const pushed = applyPointerRepulsion(frame.x, frame.y, pointer, repulsionRadius);
         const color = palette.colors[mote.color] ?? palette.colors[0]!;
         const rgb = `${color[0]}, ${color[1]}, ${color[2]}`;
-        const visibility = 0.32 + mote.depth * 0.68;
+        const visibility = 0.3 + mote.depth * 0.7;
         const coreAlpha = isDark
-          ? Math.min(0.92, frame.alpha * visibility * palette.alpha * 1.55)
-          : Math.min(0.56, frame.alpha * visibility * palette.alpha * 0.9);
-        const radius = Math.max(0.42, mote.radius * (isDark ? 1 : 0.9));
-        const haloRadius = radius * (isDark ? 3.4 + mote.depth * 2.8 : 2.4 + mote.depth * 1.3);
+          ? Math.min(0.62, frame.alpha * visibility * palette.alpha * 1.15)
+          : Math.min(0.34, frame.alpha * visibility * palette.alpha * 0.78);
+        const radius = Math.max(0.38, mote.radius * (isDark ? 0.86 : 0.76));
+        const haloRadius = radius * (isDark ? 3 + mote.depth * 2.2 : 2.2 + mote.depth * 1.1);
 
         const halo = context!.createRadialGradient(
-          pushed.x,
-          pushed.y,
+          frame.x,
+          frame.y,
           0,
-          pushed.x,
-          pushed.y,
+          frame.x,
+          frame.y,
           haloRadius,
         );
-        halo.addColorStop(0, `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.54 : 0.36)).toFixed(3)})`);
+        halo.addColorStop(0, `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.46 : 0.3)).toFixed(3)})`);
         halo.addColorStop(
           0.42,
-          `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.2 : 0.14)).toFixed(3)})`,
+          `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.16 : 0.1)).toFixed(3)})`,
         );
         halo.addColorStop(1, `rgba(${rgb}, 0)`);
         context!.fillStyle = halo;
         context!.beginPath();
-        context!.arc(pushed.x, pushed.y, haloRadius, 0, Math.PI * 2);
+        context!.arc(frame.x, frame.y, haloRadius, 0, Math.PI * 2);
         context!.fill();
 
         context!.fillStyle = `rgba(${rgb}, ${coreAlpha.toFixed(3)})`;
         context!.beginPath();
-        context!.arc(pushed.x, pushed.y, radius, 0, Math.PI * 2);
+        context!.arc(frame.x, frame.y, radius, 0, Math.PI * 2);
         context!.fill();
       }
-
-      // `now` is read so the loop signature stays explicit for future effects.
-      void now;
     }
 
     function tick(now: number) {
@@ -129,9 +121,16 @@ export default function AmbientMotes() {
         raf = 0;
         return;
       }
+      // Hold the canvas still during the theme bloom so the compositor only
+      // has to move the light overlay, not redraw dozens of motes underneath.
+      if (document.documentElement.classList.contains('vr-theme-bloom')) {
+        lastFrame = now;
+        raf = window.requestAnimationFrame(tick);
+        return;
+      }
       elapsed += Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
       lastFrame = now;
-      draw(now);
+      draw();
       raf = window.requestAnimationFrame(tick);
     }
 
@@ -153,30 +152,16 @@ export default function AmbientMotes() {
       else stop();
     }
 
-    function onPointerMove(event: PointerEvent) {
-      if (event.pointerType === 'touch') return;
-      pointer = { x: event.clientX, y: event.clientY };
-    }
-
-    function clearPointer() {
-      pointer = null;
-    }
-
     resize();
+    draw();
     start();
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerleave', clearPointer, { passive: true });
-    window.addEventListener('blur', clearPointer);
 
     return () => {
       stop();
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerleave', clearPointer);
-      window.removeEventListener('blur', clearPointer);
     };
   }, [isDark, reduced]);
 

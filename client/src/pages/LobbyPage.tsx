@@ -12,12 +12,12 @@ import Icon from '../components/ui/Icon';
 import ThemeLamp from '../components/ui/ThemeLamp';
 import Magnetic from '../components/ui/Magnetic';
 import MaskReveal from '../components/ui/MaskReveal';
-import SectionBackdrop from '../components/ui/SectionBackdrop';
 import SegmentedControl, { type SegmentItem } from '../components/ui/SegmentedControl';
 import SiteFooter from '../components/ui/SiteFooter';
 import TactileButton from '../components/ui/TactileButton';
 import RoomCardSkeleton from '../components/ui/RoomCardSkeleton';
 import RoomCard from '../components/RoomCard';
+import IdentitySheet from '../components/IdentitySheet';
 import { useDelayedLoading, useScrolled } from '../lib/hooks';
 
 type RoomsResponse = { rooms: PublicRoom[] };
@@ -30,6 +30,7 @@ export default function LobbyPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nickname, setNickname] = useState(() => getGuest().nickname);
+  const [identityOpen, setIdentityOpen] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<RoomKind>(DEFAULT_ROOM_KIND);
@@ -206,7 +207,6 @@ export default function LobbyPage() {
 
   return (
     <div className="vr-section-stage relative min-h-dvh overflow-x-clip text-ink">
-      <SectionBackdrop area="lobby" className="h-[46rem]" />
       <div
         aria-hidden="true"
         className="vr-grain pointer-events-none absolute inset-x-0 top-0 z-0 h-[26rem] mix-blend-overlay"
@@ -239,25 +239,22 @@ export default function LobbyPage() {
             </nav>
             <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
               <ThemeLamp />
-              <label className="lobby-identity">
+              <button
+                type="button"
+                className="lobby-identity"
+                onClick={() => setIdentityOpen(true)}
+                aria-haspopup="dialog"
+                aria-label={`In the lobby as ${nickname.trim() || 'Guest'} — edit profile`}
+              >
                 <span className="lobby-identity__avatar" aria-hidden="true">
                   {initialsFor(nickname.trim() || 'Guest', 2)}
                 </span>
                 <span className="lobby-identity__field">
                   <span className="lobby-identity__eyebrow">In the lobby as</span>
-                  <input
-                    value={nickname}
-                    onChange={(e) => setNickname(e.target.value)}
-                    onBlur={() => saveNickname(nickname)}
-                    maxLength={40}
-                    aria-label="Your nickname"
-                    placeholder="Guest"
-                    autoComplete="nickname"
-                    spellCheck={false}
-                    className="lobby-identity__input"
-                  />
+                  <span className="lobby-identity__name">{nickname.trim() || 'Guest'}</span>
                 </span>
-              </label>
+                <Icon name="settings" size={14} className="lobby-identity__gear" />
+              </button>
             </div>
           </div>
         </div>
@@ -275,8 +272,7 @@ export default function LobbyPage() {
               Vibe<span className="text-accent">Rooms</span>
             </h1>
             <p className="mt-3 max-w-lg text-pretty text-[1rem] text-muted">
-              Open rooms. Random people. One shared queue. Find a room that matches your vibe, or
-              open your own and invite the group chat.
+              Find a room that matches your vibe — or open your own and invite the group chat.
             </p>
             {!loading && rooms.length > 0 && (
               <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-faint">
@@ -472,6 +468,17 @@ export default function LobbyPage() {
       </main>
 
       <SiteFooter />
+
+      {/* Identity popup */}
+      <IdentitySheet
+        open={identityOpen}
+        onClose={() => setIdentityOpen(false)}
+        nickname={nickname}
+        onSave={(next) => {
+          setNickname(next);
+          saveNickname(next);
+        }}
+      />
 
       {/* Create room sheet */}
       <Dialog

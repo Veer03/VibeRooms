@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   MOTE_PALETTES,
   activeMoteCount,
-  applyPointerRepulsion,
   createMotes,
   moteFramePosition,
 } from './motes';
@@ -32,10 +31,10 @@ describe('createMotes', () => {
   it('mixes ambient drift with a scroll-reactive minority', () => {
     const motes = createMotes(400, 99);
     const reactive = motes.filter((mote) => mote.reactive);
-    expect(reactive.length / motes.length).toBeGreaterThan(0.2);
-    expect(reactive.length / motes.length).toBeLessThan(0.4);
+    expect(reactive.length / motes.length).toBeGreaterThan(0.08);
+    expect(reactive.length / motes.length).toBeLessThan(0.25);
     for (const mote of motes) {
-      if (mote.reactive) expect(mote.scrollLift).toBeGreaterThan(0.1);
+      if (mote.reactive) expect(mote.scrollLift).toBeGreaterThan(0.04);
       else expect(mote.scrollLift).toBe(0);
     }
   });
@@ -76,23 +75,12 @@ describe('moteFramePosition', () => {
   });
 });
 
-describe('applyPointerRepulsion', () => {
-  it('pushes motes away inside the radius and leaves distant ones untouched', () => {
-    const moved = applyPointerRepulsion(110, 100, { x: 100, y: 100 }, 100);
-    expect(moved.x).toBeGreaterThan(110);
-    expect(moved.y).toBeCloseTo(100, 6);
-
-    expect(applyPointerRepulsion(300, 100, { x: 100, y: 100 }, 100)).toEqual({ x: 300, y: 100 });
-    expect(applyPointerRepulsion(300, 100, null, 100)).toEqual({ x: 300, y: 100 });
-  });
-});
-
 describe('activeMoteCount', () => {
   it('scales the field down on small screens', () => {
-    expect(activeMoteCount(390, 844, 56)).toBe(24);
-    expect(activeMoteCount(768, 1024, 56)).toBe(38);
-    expect(activeMoteCount(1366, 768, 56)).toBe(48);
-    expect(activeMoteCount(1920, 1080, 56)).toBe(56);
+    expect(activeMoteCount(390, 844, 38)).toBe(14);
+    expect(activeMoteCount(768, 1024, 38)).toBe(24);
+    expect(activeMoteCount(1366, 768, 38)).toBe(30);
+    expect(activeMoteCount(1920, 1080, 38)).toBe(38);
   });
 });
 
@@ -100,6 +88,7 @@ describe('MOTE_PALETTES', () => {
   it('separates sunlit multiply dust from lit dark-room dust', () => {
     expect(MOTE_PALETTES.light.blend).toBe('multiply');
     expect(MOTE_PALETTES.dark.blend).toBe('screen');
+    expect(MOTE_PALETTES.light.alpha).toBeLessThan(MOTE_PALETTES.dark.alpha);
     expect(MOTE_PALETTES.light.colors).toHaveLength(6);
     expect(MOTE_PALETTES.dark.colors).toHaveLength(6);
     expect(MOTE_PALETTES.light.colors).not.toEqual(MOTE_PALETTES.dark.colors);

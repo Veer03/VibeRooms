@@ -599,7 +599,7 @@ async function stubYouTube(page: Page) {
   });
 }
 
-test('theme lamp sweeps a translucent glass wave while the palette changes and skips motion when asked', async ({
+test('theme lamp blooms a soft light pool while the palette swaps and skips motion when asked', async ({
   browser,
 }) => {
   const guest = await openGuest(browser, 'Lamp Tester');
@@ -613,43 +613,58 @@ test('theme lamp sweeps a translucent glass wave while the palette changes and s
   const ripple = guest.page.locator('.theme-ripple');
   await expect(ripple).toHaveCount(1);
   await expect(ripple).toHaveAttribute('data-theme', expected);
-  // The palette starts changing right away rather than hiding behind an opaque cover.
+  // The palette swaps immediately underneath the decorative bloom.
   await expect(root).toHaveAttribute('data-theme', expected);
   const box = await ripple.boundingBox();
   const viewport = guest.page.viewportSize();
   expect(box?.width ?? 0).toBeGreaterThanOrEqual((viewport?.width ?? 0) - 1);
   expect(box?.height ?? 0).toBeGreaterThanOrEqual((viewport?.height ?? 0) - 1);
 
-  // The wave is see-through glass: blurred and tinted, never a solid sheet.
-  const glass = await ripple.evaluate((el) => {
+  // The bloom is two compositor-only gradient layers: no blur, no filter, no opaque sheet.
+  const bloom = await ripple.evaluate((el) => {
     const overlay = getComputedStyle(el);
-    const lens = el.querySelector('.theme-ripple__lens');
-    const lensStyle = lens ? getComputedStyle(lens) : null;
+    const glow = el.querySelector('.theme-ripple__glow');
+    const ring = el.querySelector('.theme-ripple__ring');
     return {
       overlayBackground: overlay.backgroundColor,
       overlayPointerEvents: overlay.pointerEvents,
-      lensBackdrop: lensStyle?.backdropFilter ?? '',
-      lensOpacity: Number(lensStyle?.opacity ?? 1),
       layers: el.children.length,
+      glowBackdrop: glow ? getComputedStyle(glow).backdropFilter : 'missing',
+      ringBackdrop: ring ? getComputedStyle(ring).backdropFilter : 'missing',
+      glowAnimation: glow ? getComputedStyle(glow).animationName : '',
+      ringAnimation: ring ? getComputedStyle(ring).animationName : '',
     };
   });
-  expect(glass.overlayBackground).toBe('rgba(0, 0, 0, 0)');
-  expect(glass.overlayPointerEvents).toBe('none');
-  expect(glass.lensBackdrop).toContain('blur');
-  expect(glass.lensOpacity).toBeLessThan(1);
-  expect(glass.layers).toBe(3);
+  expect(bloom.overlayBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(bloom.overlayPointerEvents).toBe('none');
+  expect(bloom.layers).toBe(2);
+  expect(bloom.glowBackdrop).toBe('none');
+  expect(bloom.ringBackdrop).toBe('none');
+  expect(bloom.glowAnimation).toContain('vr-bloom-glow');
+  expect(bloom.ringAnimation).toContain('vr-bloom-ring');
 
-  // Theme tokens glide between palettes on the way.
+  // Palette tokens no longer tween on the root, and the page lighting is one
+  // fixed wash over a solid body colour so a swap never repaints tall layers.
   const transitionProperty = await root.evaluate(
     (el) => getComputedStyle(el).transitionProperty,
   );
-  expect(transitionProperty).toContain('--bg');
+  expect(transitionProperty).not.toContain('--bg');
+  const bodyStyle = await guest.page.locator('body').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { bgImage: style.backgroundImage, transition: style.transitionProperty };
+  });
+  expect(bodyStyle.bgImage).toBe('none');
+  expect(bodyStyle.transition).not.toContain('background-color');
+  const pageLight = guest.page.locator('.vr-page-light');
+  await expect(pageLight).toHaveCount(1);
+  expect(await pageLight.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+  expect(await guest.page.locator('#vr-glass-warp').count()).toBe(0);
 
-  // The wave finishes and cleans itself up.
+  // The bloom finishes and cleans itself up.
   await expect(ripple).toHaveCount(0, { timeout: 4_000 });
   expect(await guest.page.evaluate(() => localStorage.getItem('vr-theme'))).toBe(expected);
 
-  // A second click brings the wave back in the other direction.
+  // A second click brings the bloom back in the other direction.
   const next = expected === 'dark' ? 'light' : 'dark';
   await lamp.click();
   await expect(ripple).toHaveCount(1);
@@ -783,13 +798,14 @@ test('fresh visits open on cream paper and legal pages share the frosted footer'
   // No saved choice means the cream-paper palette, not an after-hours flash.
   await expect(root).toHaveAttribute('data-theme', 'light');
   const dayBg = await page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase(),
+    getComputedStyle(document.body).backgroundColor.trim().toLowerCase(),
   );
   expect(dayBg).toBe('rgb(244, 237, 223)');
 
-  // The landing story keeps its tactile scroll thread and marquee ribbons.
+  // The landing story keeps its tactile scroll thread, centered hero emblem, and headline.
   await expect(page.locator('.scroll-thread')).toBeVisible();
-  await expect(page.locator('.vr-ribbon').first()).toBeVisible();
+  await expect(page.locator('.vr-hero-art')).toBeVisible();
+  await expect(page.locator('.vr-page-light')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/same moment/i);
 
   const footer = page.getByRole('contentinfo');
@@ -810,13 +826,44 @@ test('fresh visits open on cream paper and legal pages share the frosted footer'
   await expect(root).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('.theme-ripple')).toHaveCount(0, { timeout: 4_000 });
   const nightBg = await page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase(),
+    getComputedStyle(document.body).backgroundColor.trim().toLowerCase(),
   );
   expect(nightBg).toBe('rgb(14, 25, 24)');
 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Contact' })).toBeVisible();
   await expect(root).toHaveAttribute('data-theme', 'dark');
+
+  await guest.context.close();
+});
+
+test('lobby identity pill opens the profile popup and saves name and lights', async ({
+  browser,
+}) => {
+  const guest = await openGuest(browser, 'Identity Guest');
+  const page = guest.page;
+  await page.goto('/rooms');
+
+  const pill = page.getByRole('button', { name: /In the lobby as Identity Guest/i });
+  await expect(pill).toBeVisible();
+  await pill.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Your corner' })).toBeVisible();
+  await dialog.getByLabel('Your nickname').fill('Night Owl');
+  await dialog.getByRole('button', { name: /After hours/i }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await dialog.getByRole('button', { name: /Save changes/i }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /In the lobby as Night Owl/i })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('viberooms.guest') ?? '{}').nickname as string,
+    ),
+  ).toBe('Night Owl');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   await guest.context.close();
 });
