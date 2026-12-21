@@ -19,6 +19,7 @@ import MaskReveal from '../components/ui/MaskReveal';
 import Ribbon from '../components/ui/Ribbon';
 import ScrollThread from '../components/ui/ScrollThread';
 import SiteFooter from '../components/ui/SiteFooter';
+import SectionBackdrop from '../components/ui/SectionBackdrop';
 import TactileButton from '../components/ui/TactileButton';
 import RoomCardSkeleton from '../components/ui/RoomCardSkeleton';
 import RoomCard from '../components/RoomCard';
@@ -160,7 +161,7 @@ export default function LandingPage() {
     .slice(0, 6);
 
   return (
-    <div className="min-h-dvh overflow-x-clip bg-bg text-ink">
+    <div className="relative min-h-dvh overflow-x-clip text-ink">
       <a
         href="#story"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-full focus:bg-[var(--btn-bg)] focus:px-4 focus:py-2 focus:text-[var(--btn-ink)]"
@@ -170,7 +171,7 @@ export default function LandingPage() {
 
       {/* Top navigation */}
       <header
-        className="site-header sticky top-0 z-40 border-b border-line/70"
+        className="site-header sticky top-0 z-40"
         data-scrolled={scrolled}
       >
         <nav
@@ -367,16 +368,27 @@ export default function LandingPage() {
         />
 
         {/* Scroll-driven story */}
-        <section id="story" aria-label="How VibeRooms feels" className="relative border-y border-line bg-surface/40">
+        <section
+          id="story"
+          aria-label="How VibeRooms feels"
+          className="vr-section-stage relative border-y border-line bg-surface/40"
+        >
           {reduced ? (
-            <StaticStory />
+            <>
+              <SectionBackdrop area="story" />
+              <StaticStory />
+            </>
           ) : (
             <PinnedStory />
           )}
         </section>
 
         {/* Use cases */}
-        <section id="together" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
+        <section
+          id="together"
+          className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28"
+        >
+          <SectionBackdrop area="together" />
           <MaskReveal className="max-w-2xl">
             <p className="vr-eyebrow">Built for every kind of together</p>
             <h2 className="mt-3 text-balance text-[clamp(2rem,4.2vw,3.1rem)] font-semibold leading-[1.05] tracking-[-0.03em]">
@@ -413,7 +425,8 @@ export default function LandingPage() {
         </section>
 
         {/* Live rooms shelf */}
-        <section id="rooms" className="relative border-y border-line bg-surface/50">
+        <section id="rooms" className="vr-section-stage relative border-y border-line bg-surface/50">
+          <SectionBackdrop area="rooms" />
           <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <MaskReveal className="max-w-xl">
@@ -494,7 +507,11 @@ export default function LandingPage() {
         </section>
 
         {/* How it works */}
-        <section id="how" className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
+        <section
+          id="how"
+          className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28"
+        >
+          <SectionBackdrop area="how" />
           <div className="grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
             <div>
               <MaskReveal>
@@ -549,7 +566,8 @@ export default function LandingPage() {
 
         {/* Closing CTA */}
         <section className="px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-20">
-          <div className="relative mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] border border-line bg-surface px-6 py-14 text-center shadow-[var(--shadow)] sm:px-12 sm:py-20">
+          <div className="vr-cta-card vr-section-stage relative mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] px-6 py-14 text-center sm:px-12 sm:py-20">
+            <SectionBackdrop area="closing" />
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_90%_at_50%_0%,var(--accent-soft),transparent_65%),radial-gradient(45%_60%_at_88%_100%,var(--pink-soft),transparent_70%)]"
@@ -661,6 +679,7 @@ function PinnedStory() {
   return (
     <div ref={ref} className="relative h-[420vh]">
       <div className="sticky top-0 flex h-dvh flex-col overflow-hidden">
+        <SectionBackdrop area="story" />
         <div className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 pb-24 pt-16 sm:px-6 sm:pb-20 sm:pt-20">
           <div className="grid w-full items-center gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-14">
             {/* Copy */}

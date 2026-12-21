@@ -5,12 +5,14 @@ import { apiGet, apiPost } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
 import { useLibrary } from '../lib/library';
 import { DEFAULT_ROOM_KIND, ROOM_KINDS, roomKindMeta } from '../lib/roomKind';
+import { initialsFor } from '../lib/visual';
 import Brand from '../components/ui/Brand';
 import Dialog from '../components/ui/Dialog';
 import Icon from '../components/ui/Icon';
 import ThemeLamp from '../components/ui/ThemeLamp';
 import Magnetic from '../components/ui/Magnetic';
 import MaskReveal from '../components/ui/MaskReveal';
+import SectionBackdrop from '../components/ui/SectionBackdrop';
 import SegmentedControl, { type SegmentItem } from '../components/ui/SegmentedControl';
 import SiteFooter from '../components/ui/SiteFooter';
 import TactileButton from '../components/ui/TactileButton';
@@ -203,35 +205,60 @@ export default function LobbyPage() {
   ];
 
   return (
-    <div className="relative min-h-dvh overflow-x-clip bg-bg text-ink">
+    <div className="vr-section-stage relative min-h-dvh overflow-x-clip text-ink">
+      <SectionBackdrop area="lobby" className="h-[46rem]" />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[26rem] bg-[radial-gradient(65%_80%_at_50%_0%,var(--accent-soft),transparent_70%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="vr-grain pointer-events-none absolute inset-x-0 top-0 -z-0 h-[26rem] mix-blend-overlay"
+        className="vr-grain pointer-events-none absolute inset-x-0 top-0 z-0 h-[26rem] mix-blend-overlay"
       />
 
       <header
-        className="site-header sticky top-0 z-40 border-b border-line/70"
+        className="site-header site-header--floating sticky top-0 z-40"
         data-scrolled={scrolled}
       >
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Brand to="/" />
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <label className="flex items-center gap-2 text-xs text-muted">
-              <span className="hidden sm:inline">Your nickname</span>
-              <input
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                onBlur={() => saveNickname(nickname)}
-                maxLength={40}
-                aria-label="Your nickname"
-                className="input w-28 px-2.5 py-1.5 text-[0.8rem] sm:w-40"
-              />
-            </label>
-            <ThemeLamp />
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+          <div className="lobby-bar">
+            <Brand to="/" />
+            <nav aria-label="Lobby navigation" className="lobby-bar__nav">
+              <a href="#rooms" className="lobby-bar__link" aria-current="location">
+                <Icon name="door" size={13} />
+                Public rooms
+              </a>
+              <Link to="/#how" className="lobby-bar__link">
+                How it works
+              </Link>
+              <span className="lobby-bar__divider" aria-hidden="true" />
+              <span className="lobby-bar__status">
+                <span className="live-dot" aria-hidden="true" />
+                {loading
+                  ? 'Checking rooms…'
+                  : liveCount > 0
+                    ? `${liveCount} live · ${totalListeners} listening`
+                    : 'Quiet for now'}
+              </span>
+            </nav>
+            <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+              <ThemeLamp />
+              <label className="lobby-identity">
+                <span className="lobby-identity__avatar" aria-hidden="true">
+                  {initialsFor(nickname.trim() || 'Guest', 2)}
+                </span>
+                <span className="lobby-identity__field">
+                  <span className="lobby-identity__eyebrow">In the lobby as</span>
+                  <input
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    onBlur={() => saveNickname(nickname)}
+                    maxLength={40}
+                    aria-label="Your nickname"
+                    placeholder="Guest"
+                    autoComplete="nickname"
+                    spellCheck={false}
+                    className="lobby-identity__input"
+                  />
+                </span>
+              </label>
+            </div>
           </div>
         </div>
       </header>
@@ -316,7 +343,7 @@ export default function LobbyPage() {
         )}
 
         {/* Room list */}
-        <section className="mt-12">
+        <section id="rooms" className="mt-12 scroll-mt-24">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="font-display text-[1.7rem] font-semibold tracking-tight">

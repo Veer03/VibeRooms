@@ -8,21 +8,20 @@ import Brand from './components/ui/Brand';
 import Icon from './components/ui/Icon';
 import ThemeLamp from './components/ui/ThemeLamp';
 import SiteFooter from './components/ui/SiteFooter';
+import AmbientMotes from './components/ui/AmbientMotes';
+import SectionBackdrop from './components/ui/SectionBackdrop';
 import LoveNote from './components/LoveNote';
 import { createEasterEggDetector, isEditableTarget } from './lib/easterEgg';
 
 function NotFound() {
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-bg text-ink">
+    <div className="vr-section-stage relative flex min-h-dvh flex-col overflow-x-clip text-ink">
+      <SectionBackdrop area="legal" />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[32rem] bg-[radial-gradient(55%_60%_at_50%_35%,var(--accent-soft),transparent_70%),radial-gradient(40%_50%_at_82%_10%,var(--pink-soft),transparent_65%)]"
+        className="vr-grain pointer-events-none absolute inset-x-0 top-0 z-0 h-[32rem] mix-blend-overlay"
       />
-      <div
-        aria-hidden="true"
-        className="vr-grain pointer-events-none absolute inset-x-0 top-0 -z-0 h-[32rem] mix-blend-overlay"
-      />
-      <header className="site-header sticky top-0 z-40 border-b border-line/70" data-scrolled="false">
+      <header className="site-header sticky top-0 z-40" data-scrolled="false">
         <nav
           aria-label="Main navigation"
           className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6"
@@ -91,6 +90,7 @@ export default function App() {
 
   return (
     <>
+      <AmbientMotes />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/rooms" element={<LobbyPage />} />

@@ -3,6 +3,7 @@ import { LEGAL_DOCS, LEGAL_LINKS, type LegalSlug } from '../lib/legal';
 import Brand from '../components/ui/Brand';
 import Icon from '../components/ui/Icon';
 import MaskReveal from '../components/ui/MaskReveal';
+import SectionBackdrop from '../components/ui/SectionBackdrop';
 import SiteFooter from '../components/ui/SiteFooter';
 import ThemeLamp from '../components/ui/ThemeLamp';
 
@@ -10,17 +11,14 @@ export default function LegalPage({ slug }: { slug: LegalSlug }) {
   const doc = LEGAL_DOCS[slug];
 
   return (
-    <div className="relative min-h-dvh overflow-x-clip bg-bg text-ink">
+    <div className="vr-section-stage relative min-h-dvh overflow-x-clip text-ink">
+      <SectionBackdrop area="legal" />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[28rem] bg-[radial-gradient(65%_80%_at_20%_0%,var(--accent-soft),transparent_68%),radial-gradient(45%_70%_at_90%_10%,var(--teal-soft),transparent_65%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="vr-grain pointer-events-none absolute inset-x-0 top-0 -z-0 h-[28rem] mix-blend-overlay"
+        className="vr-grain pointer-events-none absolute inset-x-0 top-0 z-0 h-[28rem] mix-blend-overlay"
       />
 
-      <header className="site-header sticky top-0 z-40 border-b border-line/70" data-scrolled="false">
+      <header className="site-header sticky top-0 z-40" data-scrolled="false">
         <nav
           aria-label="Main navigation"
           className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6"
