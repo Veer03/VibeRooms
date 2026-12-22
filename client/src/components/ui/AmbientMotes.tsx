@@ -4,9 +4,11 @@ import { useTheme } from '../../lib/theme';
 import {
   MOTE_PALETTES,
   activeMoteCount,
+  applyPointerRepulsion,
   createMotes,
   moteFramePosition,
   type Mote,
+  type Pointer,
 } from '../../lib/motes';
 
 const FIELD: readonly Mote[] = createMotes();
@@ -20,11 +22,12 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * A fixed, non-interactive canvas of ambient motes living behind the app.
- * Most dust drifts slowly on its own around the page's light pools; a small
- * minority lifts gently with scroll. It multiplies into the sunlit paper by day
- * and glows through the after-hours teal by night. Hidden for reduced motion
- * and paused while the tab is hidden.
+ * A fixed canvas of ambient motes living behind the app. Most dust drifts
+ * slowly on its own around the page's light pools; a small minority lifts
+ * gently with scroll, and nearby motes part smoothly around the pointer with
+ * an eased, trailing nudge (never a snap). It multiplies into the sunlit paper
+ * by day and glows through the after-hours teal by night. Hidden for reduced
+ * motion and paused while the tab is hidden.
  */
 export default function AmbientMotes() {
   const { isDark } = useTheme();
@@ -56,6 +59,9 @@ export default function AmbientMotes() {
     let lastFrame = performance.now();
     let elapsed = 0;
     let visible = document.visibilityState !== 'hidden';
+    let pointerTarget: Pointer | null = null;
+    let pointer: Pointer | null = null;
+    let pointerStrength = 0;
 
     function resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -71,6 +77,7 @@ export default function AmbientMotes() {
       const scrollMax = Math.max(1, document.documentElement.scrollHeight - height);
       const scroll = Math.min(1, Math.max(0, window.scrollY / scrollMax));
       const active = activeMoteCount(width, height, FIELD.length);
+      const repulsionRadius = Math.min(180, Math.max(108, width * 0.12));
 
       context!.clearRect(0, 0, width, height);
 
@@ -81,37 +88,44 @@ export default function AmbientMotes() {
           continue;
         }
 
+        const pushed = applyPointerRepulsion(
+          frame.x,
+          frame.y,
+          pointer,
+          repulsionRadius,
+          pointerStrength,
+        );
         const color = palette.colors[mote.color] ?? palette.colors[0]!;
         const rgb = `${color[0]}, ${color[1]}, ${color[2]}`;
         const visibility = 0.3 + mote.depth * 0.7;
         const coreAlpha = isDark
-          ? Math.min(0.62, frame.alpha * visibility * palette.alpha * 1.15)
-          : Math.min(0.34, frame.alpha * visibility * palette.alpha * 0.78);
-        const radius = Math.max(0.38, mote.radius * (isDark ? 0.86 : 0.76));
-        const haloRadius = radius * (isDark ? 3 + mote.depth * 2.2 : 2.2 + mote.depth * 1.1);
+          ? Math.min(0.72, frame.alpha * visibility * palette.alpha * 1.22)
+          : Math.min(0.44, frame.alpha * visibility * palette.alpha * 0.9);
+        const radius = Math.max(0.4, mote.radius * (isDark ? 0.94 : 0.86));
+        const haloRadius = radius * (isDark ? 3.2 + mote.depth * 2.5 : 2.5 + mote.depth * 1.4);
 
         const halo = context!.createRadialGradient(
-          frame.x,
-          frame.y,
+          pushed.x,
+          pushed.y,
           0,
-          frame.x,
-          frame.y,
+          pushed.x,
+          pushed.y,
           haloRadius,
         );
-        halo.addColorStop(0, `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.46 : 0.3)).toFixed(3)})`);
+        halo.addColorStop(0, `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.5 : 0.34)).toFixed(3)})`);
         halo.addColorStop(
           0.42,
-          `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.16 : 0.1)).toFixed(3)})`,
+          `rgba(${rgb}, ${(coreAlpha * (isDark ? 0.18 : 0.12)).toFixed(3)})`,
         );
         halo.addColorStop(1, `rgba(${rgb}, 0)`);
         context!.fillStyle = halo;
         context!.beginPath();
-        context!.arc(frame.x, frame.y, haloRadius, 0, Math.PI * 2);
+        context!.arc(pushed.x, pushed.y, haloRadius, 0, Math.PI * 2);
         context!.fill();
 
         context!.fillStyle = `rgba(${rgb}, ${coreAlpha.toFixed(3)})`;
         context!.beginPath();
-        context!.arc(frame.x, frame.y, radius, 0, Math.PI * 2);
+        context!.arc(pushed.x, pushed.y, radius, 0, Math.PI * 2);
         context!.fill();
       }
     }
@@ -128,8 +142,28 @@ export default function AmbientMotes() {
         raf = window.requestAnimationFrame(tick);
         return;
       }
-      elapsed += Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+      const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+      elapsed += dt;
       lastFrame = now;
+
+      // Ease the pointer (and its influence) so motes trail the cursor softly
+      // instead of jittering or darting away on every tiny movement.
+      if (pointerTarget) {
+        if (!pointer) pointer = { ...pointerTarget };
+        else {
+          const follow = 1 - Math.exp(-dt * 9);
+          pointer.x += (pointerTarget.x - pointer.x) * follow;
+          pointer.y += (pointerTarget.y - pointer.y) * follow;
+        }
+        pointerStrength += (1 - pointerStrength) * (1 - Math.exp(-dt * 7));
+      } else if (pointer) {
+        pointerStrength += (0 - pointerStrength) * (1 - Math.exp(-dt * 4));
+        if (pointerStrength < 0.01) {
+          pointer = null;
+          pointerStrength = 0;
+        }
+      }
+
       draw();
       raf = window.requestAnimationFrame(tick);
     }
@@ -152,16 +186,31 @@ export default function AmbientMotes() {
       else stop();
     }
 
+    function onPointerMove(event: PointerEvent) {
+      if (event.pointerType === 'touch') return;
+      pointerTarget = { x: event.clientX, y: event.clientY };
+    }
+
+    function clearPointer() {
+      pointerTarget = null;
+    }
+
     resize();
     draw();
     start();
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('pointerleave', clearPointer, { passive: true });
+    window.addEventListener('blur', clearPointer);
 
     return () => {
       stop();
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerleave', clearPointer);
+      window.removeEventListener('blur', clearPointer);
     };
   }, [isDark, reduced]);
 

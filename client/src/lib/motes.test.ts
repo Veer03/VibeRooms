@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MOTE_PALETTES,
   activeMoteCount,
+  applyPointerRepulsion,
   createMotes,
   moteFramePosition,
 } from './motes';
@@ -75,12 +76,40 @@ describe('moteFramePosition', () => {
   });
 });
 
+describe('applyPointerRepulsion', () => {
+  const pointer = { x: 500, y: 400 };
+
+  it('leaves motes alone without a pointer or outside the radius', () => {
+    expect(applyPointerRepulsion(100, 100, null)).toEqual({ x: 100, y: 100 });
+    expect(applyPointerRepulsion(900, 400, pointer, 150)).toEqual({ x: 900, y: 400 });
+    expect(applyPointerRepulsion(500, 400, pointer, 150)).toEqual({ x: 500, y: 400 });
+  });
+
+  it('nudges motes gently away from the pointer with a soft falloff', () => {
+    const near = applyPointerRepulsion(520, 400, pointer, 150, 1);
+    expect(near.x).toBeGreaterThan(520);
+    expect(near.y).toBeCloseTo(400, 6);
+    expect(near.x - 520).toBeLessThan(150 * 0.3);
+
+    const mid = applyPointerRepulsion(560, 400, pointer, 150, 1);
+    const edge = applyPointerRepulsion(630, 400, pointer, 150, 1);
+    expect(edge.x - 630).toBeLessThan(mid.x - 560);
+  });
+
+  it('scales with eased strength and does nothing at zero', () => {
+    expect(applyPointerRepulsion(520, 400, pointer, 150, 0)).toEqual({ x: 520, y: 400 });
+    const half = applyPointerRepulsion(520, 400, pointer, 150, 0.5);
+    const full = applyPointerRepulsion(520, 400, pointer, 150, 1);
+    expect(half.x - 520).toBeCloseTo((full.x - 520) * 0.5, 6);
+  });
+});
+
 describe('activeMoteCount', () => {
   it('scales the field down on small screens', () => {
-    expect(activeMoteCount(390, 844, 38)).toBe(14);
-    expect(activeMoteCount(768, 1024, 38)).toBe(24);
-    expect(activeMoteCount(1366, 768, 38)).toBe(30);
-    expect(activeMoteCount(1920, 1080, 38)).toBe(38);
+    expect(activeMoteCount(390, 844, 48)).toBe(18);
+    expect(activeMoteCount(768, 1024, 48)).toBe(28);
+    expect(activeMoteCount(1366, 768, 48)).toBe(38);
+    expect(activeMoteCount(1920, 1080, 48)).toBe(48);
   });
 });
 

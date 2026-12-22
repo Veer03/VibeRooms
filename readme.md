@@ -49,7 +49,7 @@ npx playwright install chromium
 ## Tests & checks
 ```bash
 npm run typecheck    # shared + server + client + e2e typecheck
-npm test             # server 159 tests + client 89 tests
+npm test             # server 159 tests + client 92 tests
 npm run build        # production build
 npm run test:e2e     # offline Playwright tests (ports 4100/5174)
 ```

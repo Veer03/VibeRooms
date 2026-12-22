@@ -99,6 +99,8 @@ export default function App() {
   return (
     <>
       <div className="vr-page-light" aria-hidden="true" />
+      <div className="vr-page-texture" aria-hidden="true" />
+      <div className="vr-page-grain" aria-hidden="true" />
       <AmbientMotes />
       <Routes>
         <Route path="/" element={<LandingPage />} />

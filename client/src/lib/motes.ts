@@ -28,6 +28,8 @@ export type Mote = {
   scrollLift: number;
 };
 
+export type Pointer = { x: number; y: number };
+
 const TAU = Math.PI * 2;
 
 /** Light dust is tinted paper/ink; dark dust is lit by lamps and screens. */
@@ -42,7 +44,7 @@ export const MOTE_PALETTES: Record<'light' | 'dark', MotePalette> = {
       [138, 106, 75],
       [198, 112, 126],
     ],
-    alpha: 0.44,
+    alpha: 0.56,
   },
   dark: {
     blend: 'screen',
@@ -54,11 +56,11 @@ export const MOTE_PALETTES: Record<'light' | 'dark', MotePalette> = {
       [242, 234, 219],
       [255, 121, 184],
     ],
-    alpha: 0.54,
+    alpha: 0.6,
   },
 };
 
-export const DEFAULT_MOTE_COUNT = 38;
+export const DEFAULT_MOTE_COUNT = 48;
 export const DEFAULT_MOTE_SEED = 0x5eedcafe;
 
 /** Approximate share of palette entries: accent, warm, teal, rose, neutral, glint. */
@@ -178,12 +180,37 @@ export function moteFramePosition(
   return { x: x * width, y: y * height, alpha };
 }
 
+/**
+ * Gently push motes away from the pointer inside a soft radius. `strength`
+ * (0..1) lets the canvas ease the influence in and out, so particles part
+ * smoothly instead of snapping away when the cursor moves.
+ */
+export function applyPointerRepulsion(
+  x: number,
+  y: number,
+  pointer: Pointer | null,
+  radius = 150,
+  strength = 1,
+): Pointer {
+  if (!pointer || radius <= 0 || strength <= 0) return { x, y };
+  const dx = x - pointer.x;
+  const dy = y - pointer.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance >= radius || distance < 0.001) return { x, y };
+  const falloff = 1 - distance / radius;
+  const push = falloff * falloff * radius * 0.24 * Math.min(1, strength);
+  return {
+    x: x + (dx / distance) * push,
+    y: y + (dy / distance) * push,
+  };
+}
+
 /** Fewer, quieter motes on phones; the full field on desktop. */
 export function activeMoteCount(width: number, height: number, total = DEFAULT_MOTE_COUNT): number {
   const area = Math.max(0, width) * Math.max(0, height);
   let limit = total;
-  if (area < 360_000) limit = 14;
-  else if (area < 820_000) limit = 24;
-  else if (area < 1_300_000) limit = 30;
+  if (area < 360_000) limit = 18;
+  else if (area < 820_000) limit = 28;
+  else if (area < 1_300_000) limit = 38;
   return Math.min(total, limit);
 }
