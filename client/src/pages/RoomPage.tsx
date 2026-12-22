@@ -38,6 +38,7 @@ import { roomTagLabels } from '../lib/roomTags';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { WAKE_HINT } from '../lib/wake';
 
 type RightTab = 'chat' | 'people';
 type MobileTab = 'queue' | 'chat' | 'people';
@@ -463,7 +464,20 @@ export default function RoomPage() {
               <span /><span /><span /><span />
             </span>
           )}
-          <p className="text-sm leading-relaxed text-muted">{fatalError ?? 'Joining room…'}</p>
+          {fatalError ? (
+            <p className="text-sm leading-relaxed text-muted">{fatalError}</p>
+          ) : (
+            <>
+              <p className="font-display text-lg font-semibold text-ink">
+                {connected ? 'Joining the room…' : 'Waking up the server…'}
+              </p>
+              <p className="text-sm leading-relaxed text-muted">
+                {connected
+                  ? 'You’ll be in the room in a moment.'
+                  : `${WAKE_HINT} You’ll join automatically when it’s ready.`}
+              </p>
+            </>
+          )}
           <Link to="/rooms" className="btn btn-secondary btn-sm">
             Back to lobby
           </Link>
@@ -601,7 +615,7 @@ export default function RoomPage() {
                 <span>Connected</span>
               </span>
             ) : (
-              <span>Connecting…</span>
+              <span>{connected ? 'Joining…' : 'Waking server…'}</span>
             )}
             <span aria-hidden="true">·</span>
             <span>{state.members.length} in the room</span>
@@ -648,7 +662,8 @@ export default function RoomPage() {
           className="pointer-events-none absolute left-1/2 top-[4.25rem] z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--warn)]/40 bg-surface px-4 py-1.5 text-xs font-medium text-[var(--warn)] shadow-[var(--shadow)]"
         >
           <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--warn)]" aria-hidden="true" />
-          Reconnecting… playback and chat will resume automatically.
+          Reconnecting… if the server went to sleep, waking it can take about 45 seconds. Playback
+          and chat will resume automatically.
         </div>
       )}
       {fatalError && (

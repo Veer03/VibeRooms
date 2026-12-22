@@ -73,6 +73,25 @@ describe('App landing page', () => {
     const stored = JSON.parse(localStorage.getItem('viberooms.guest') ?? '{}');
     expect(stored.nickname).toBe('Aman');
   });
+
+  it('pings /health on load to wake a sleeping server', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith('/health')) {
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: true, json: async () => ({ rooms: [] }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/health'))).toBe(true),
+    );
+  });
 });
 
 describe('App lobby', () => {

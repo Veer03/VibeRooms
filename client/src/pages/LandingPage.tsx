@@ -34,6 +34,7 @@ import {
 import { apiGet } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
 import { useDelayedLoading, useScrolled } from '../lib/hooks';
+import { fetchWithWakeRetry, WAKE_HINT } from '../lib/wake';
 
 type RoomsResponse = { rooms: PublicRoom[] };
 
@@ -117,6 +118,7 @@ export default function LandingPage() {
   const [roomsError, setRoomsError] = useState(false);
   const scrolled = useScrolled(8);
   const skeletonVisible = useDelayedLoading(roomsLoading, 180);
+  const showWakeHint = useDelayedLoading(roomsLoading, 2_500);
   const heroRef = useRef<HTMLElement>(null);
   const pointerX = useMotionValue(0);
   const pointerY = useMotionValue(0);
@@ -140,22 +142,35 @@ export default function LandingPage() {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    let inFlight = false;
+    const controller = new AbortController();
+
+    async function load(initial = false) {
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const data = await apiGet<RoomsResponse>('/api/rooms');
+        // A sleeping free-tier server can take ~45s to answer the first load,
+        // so keep retrying quietly instead of showing an error right away.
+        const data = await fetchWithWakeRetry(
+          (attemptSignal) => apiGet<RoomsResponse>('/api/rooms', { signal: attemptSignal }),
+          initial ? { signal: controller.signal } : { windowMs: 15_000 },
+        );
         if (cancelled) return;
         setRooms(data.rooms);
         setRoomsError(false);
       } catch {
         if (!cancelled) setRoomsError(true);
       } finally {
-        if (!cancelled) setRoomsLoading(false);
+        inFlight = false;
+        if (!cancelled && initial) setRoomsLoading(false);
       }
     }
-    void load();
-    const timer = window.setInterval(() => void load(), 15_000);
+
+    void load(true);
+    const timer = window.setInterval(() => void load(false), 15_000);
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
     };
   }, []);
@@ -438,6 +453,13 @@ export default function LandingPage() {
                 </Link>
               </div>
             </div>
+
+            {showWakeHint && (
+              <p role="status" className="mt-6 inline-flex items-center gap-2 text-sm text-muted">
+                <span className="live-dot" aria-hidden="true" />
+                {WAKE_HINT}
+              </p>
+            )}
 
             <div className="mt-9">
               {roomsLoading ? (

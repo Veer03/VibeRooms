@@ -11,6 +11,7 @@ import SiteFooter from './components/ui/SiteFooter';
 import AmbientMotes from './components/ui/AmbientMotes';
 import LoveNote from './components/LoveNote';
 import { createEasterEggDetector, isEditableTarget } from './lib/easterEgg';
+import { wakeServer } from './lib/wake';
 
 function NotFound() {
   return (
@@ -57,6 +58,15 @@ function NotFound() {
 export default function App() {
   const [loveNoteOpen, setLoveNoteOpen] = useState(false);
   const detector = useMemo(() => createEasterEggDetector(), []);
+
+  // Wake a sleeping server as soon as the site opens, and retry if the browser
+  // comes back online after a drop.
+  useEffect(() => {
+    void wakeServer();
+    const onOnline = () => void wakeServer();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {

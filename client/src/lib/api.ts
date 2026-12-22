@@ -16,8 +16,8 @@ async function errorMessage(res: Response): Promise<string> {
   return `Request failed: ${res.status}`;
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(apiUrl(path));
+export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(apiUrl(path), init);
   if (!res.ok) throw new Error(await errorMessage(res));
   return (await res.json()) as T;
 }

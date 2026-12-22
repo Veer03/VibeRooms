@@ -21,6 +21,10 @@ const io: VibeSocketServer = new Server(httpServer, {
     credentials: true,
   },
   maxHttpBufferSize: 64 * 1024,
+  // Socket.IO pings every 25s by default, which also keeps a free-tier host
+  // from treating an open room as idle. Give pongs extra slack on slow links.
+  pingInterval: 25_000,
+  pingTimeout: 60_000,
 });
 
 function bootstrap() {

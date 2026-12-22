@@ -26,6 +26,7 @@ describe('GET /health', () => {
     expect(res.headers['x-frame-options']).toBe('DENY');
     expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(res.headers['permissions-policy']).toContain('camera=()');
+    expect(res.headers['cache-control']).toBe('no-store');
   });
 
   it('returns JSON 400 for malformed JSON instead of a 500', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { PublicRoom, RoomKind } from '@viberooms/shared';
 import { apiGet, apiPost } from '../lib/api';
@@ -31,6 +31,7 @@ import RoomCardSkeleton from '../components/ui/RoomCardSkeleton';
 import RoomCard from '../components/RoomCard';
 import IdentitySheet from '../components/IdentitySheet';
 import { useDelayedLoading, useScrolled } from '../lib/hooks';
+import { fetchWithWakeRetry, WAKE_HINT } from '../lib/wake';
 
 type RoomsResponse = { rooms: PublicRoom[] };
 
@@ -62,27 +63,73 @@ export default function LobbyPage() {
   const [sort, setSort] = useState<'people' | 'newest' | 'name'>('people');
   const scrolled = useScrolled(8);
   const skeletonVisible = useDelayedLoading(loading, 160);
+  const showWakeHint = useDelayedLoading(loading, 2_500);
   const [createPulse, setCreatePulse] = useState<'error' | null>(null);
   const [joinPulse, setJoinPulse] = useState<'error' | null>(null);
   const [randomPulse, setRandomPulse] = useState<'error' | null>(null);
+  const roomsRef = useRef<PublicRoom[]>([]);
+  const inFlightRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const initialAbortRef = useRef<AbortController | null>(null);
 
-  const loadRooms = useCallback(async () => {
+  const loadRooms = useCallback(async (initial = false) => {
+    // Periodic refreshes skip while another request is running, but an initial
+    // load must always start (React StrictMode aborts and re-runs it on mount).
+    if (!initial && inFlightRef.current) return;
+    const token = ++requestSeqRef.current;
+    inFlightRef.current = true;
+    if (initial) {
+      initialAbortRef.current?.abort();
+      initialAbortRef.current = new AbortController();
+    }
+    const signal = initial ? initialAbortRef.current?.signal : undefined;
     try {
-      const data = await apiGet<RoomsResponse>('/api/rooms');
+      // The first load may hit a sleeping free-tier server: retry for a
+      // minute instead of flashing an error while it wakes.
+      const data = await fetchWithWakeRetry(
+        (attemptSignal) => apiGet<RoomsResponse>('/api/rooms', { signal: attemptSignal }),
+        initial ? { signal } : { windowMs: 15_000 },
+      );
+      if (!mountedRef.current || token !== requestSeqRef.current) return;
+      roomsRef.current = data.rooms;
       setRooms(data.rooms);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load rooms');
+      if (!mountedRef.current || token !== requestSeqRef.current) return;
+      if (roomsRef.current.length === 0) {
+        setError(
+          e instanceof Error && e.name === 'AbortError'
+            ? 'The server is taking longer than usual to wake up. Please try again.'
+            : e instanceof Error
+              ? e.message
+              : 'Could not load rooms',
+        );
+      }
     } finally {
-      setLoading(false);
+      if (token === requestSeqRef.current) {
+        inFlightRef.current = false;
+        if (initial && mountedRef.current) setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void loadRooms();
-    const timer = window.setInterval(() => void loadRooms(), 10_000);
-    return () => window.clearInterval(timer);
+    mountedRef.current = true;
+    void loadRooms(true);
+    const timer = window.setInterval(() => void loadRooms(false), 10_000);
+    return () => {
+      mountedRef.current = false;
+      initialAbortRef.current?.abort();
+      window.clearInterval(timer);
+    };
   }, [loadRooms]);
+
+  function retryLoad() {
+    setError(null);
+    setLoading(true);
+    void loadRooms(true);
+  }
 
   // `/rooms?create=1` opens the create sheet directly (used by landing CTAs).
   useEffect(() => {
@@ -253,7 +300,9 @@ export default function LobbyPage() {
               <span className="lobby-bar__status">
                 <span className="live-dot" aria-hidden="true" />
                 {loading
-                  ? 'Checking rooms…'
+                  ? showWakeHint
+                    ? 'Waking server…'
+                    : 'Checking rooms…'
                   : liveCount > 0
                     ? `${liveCount} live · ${totalListeners} listening`
                     : 'Quiet for now'}
@@ -348,13 +397,23 @@ export default function LobbyPage() {
           </div>
         </section>
 
+        {showWakeHint && !error && (
+          <div
+            role="status"
+            className="mt-6 flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted"
+          >
+            <span className="live-dot" aria-hidden="true" />
+            <span>{WAKE_HINT}</span>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
             className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-danger-soft px-4 py-3 text-sm text-danger"
           >
             <span>{error}</span>
-            <button type="button" onClick={() => void loadRooms()} className="btn btn-secondary btn-xs">
+            <button type="button" onClick={retryLoad} className="btn btn-secondary btn-xs">
               Try again
             </button>
           </div>

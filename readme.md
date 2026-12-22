@@ -49,7 +49,7 @@ npx playwright install chromium
 ## Tests & checks
 ```bash
 npm run typecheck    # shared + server + client + e2e typecheck
-npm test             # server 159 tests + client 82 tests
+npm test             # server 159 tests + client 89 tests
 npm run build        # production build
 npm run test:e2e     # offline Playwright tests (ports 4100/5174)
 ```
@@ -59,27 +59,40 @@ E2E runs against `e2e/harness.ts`: real `RoomRegistry`, `RoomEngine`, Socket.io 
 ## Manual testing
 - `docs/v1-user-testing.md` — full v1 manual user-test script (every feature in one pass)
 
-## Deploying (Vercel + Koyeb)
+## Deploying (Vercel + Render)
 
-The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewrite to `/index.html` for `/rooms`, `/room/:id`, and legal pages) and is ready for a Koyeb web service.
+The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewrite to `/index.html` for `/rooms`, `/room/:id`, and legal pages) and is ready for a Render web service.
 
 **Frontend → Vercel**
 1. Import the GitHub repo in Vercel with **Root Directory = repo root**. The root `vercel.json` runs `npm run build:shared && npm run build -w @viberooms/client` and serves `client/dist`.
 2. Add environment variables (Production + Preview) and redeploy (Vite inlines `VITE_*` at build time):
-   - `VITE_SERVER_URL` = `https://<your-koyeb-service>.koyeb.app` (no trailing slash)
+   - `VITE_SERVER_URL` = `https://<your-render-service>.onrender.com` (no trailing slash)
    - Optional: `VITE_LOVE_NOTE_EYEBROW`, `VITE_LOVE_NOTE_TITLE`, `VITE_LOVE_NOTE_MESSAGE`, `VITE_LOVE_NOTE_SIGNATURE` (see **Hidden love note** below)
 3. Do **not** add `SUPABASE_SERVICE_KEY` to Vercel — it is server-only.
 
-**Server → Koyeb**
-1. Create a Web Service from the repo, build command `npm run build`, run command `npm run start -w @viberooms/server`, port `4000` (or let Koyeb inject `PORT`), health check path `/health`.
+**Server → Render**
+1. Create a **Web Service** from the repo (Root Directory = repo root, Runtime = Node, Instance Type = Free).
+   - Build Command: `npm run build`
+   - Start Command: `npm run start -w @viberooms/server`
+   - Health Check Path: `/health`
+   - Render injects `PORT` automatically; the server binds to it.
 2. Environment variables:
    - `NODE_ENV=production`
    - `CLIENT_ORIGIN=https://<your-vercel-app>.vercel.app` — comma-separated list if you also want Vercel preview URLs, e.g. `https://viberooms.vercel.app,https://viberooms-git-veer.vercel.app`
-   - `TRUST_PROXY=1` (default in production; keeps per-IP rate limits correct behind Koyeb's proxy)
+   - `TRUST_PROXY=1` (default in production; keeps per-IP rate limits correct behind Render's proxy)
    - `MAX_ROOMS=300`, `ROOM_EMPTY_TTL_MINUTES=120`, `ROOM_LOBBY_EMPTY_GRACE_MINUTES=5`, `ROOM_SNAPSHOT_MAX_AGE_DAYS=30`
    - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (service role key, server-only; `SUPABASE_ANON_KEY` is optional)
    - Optional providers: `YOUTUBE_API_KEY`, `AUDIUS_APP_NAME`, `JAMENDO_CLIENT_ID`, `LASTFM_API_KEY`, `MUSICBRAINZ_USER_AGENT`
-3. After deploy, open `https://<koyeb-app>/health` and check the logs for `[server] supabase configured: yes` and `restored N room(s) from Supabase`.
+3. After deploy, open `https://<render-service>.onrender.com/health` and check the logs for `[server] supabase configured: yes` and `restored N room(s) from Supabase`.
+
+**Render free-tier wake-up (already handled in the app)**
+- Render free web services sleep after ~15 minutes without inbound traffic; the first request can take ~45–60 seconds while the instance boots.
+- On page load (and when the browser comes back online), the client immediately sends `GET /health` to start the wake-up while opening the Socket.IO connection.
+- Socket.IO connects with a **60 s timeout** and keeps retrying; active room sockets ping every 25 s (server `pingInterval`), so an open room stays awake.
+- The room page shows a **“Waking up the server…”** status instead of a blank screen or error while connecting, and reconnects with a “Reconnecting…” banner if the server sleeps mid-session.
+- The lobby and landing page retry their first `/api/rooms` load for ~80 s with a wake-up hint instead of flashing an error.
+- `/health` is a plain 200 JSON response (no database or YouTube API calls, `Cache-Control: no-store`).
+- Optional instant loads for a demo or sharing: point a free external monitor such as **UptimeRobot** or **Cron-job.org** at `https://<render-service>.onrender.com/health` every 10–14 minutes. Do not ping from inside the Render service itself — Render ignores internal traffic and the instance can still sleep.
 
 ## Supabase free-tier capacity & cleanup
 

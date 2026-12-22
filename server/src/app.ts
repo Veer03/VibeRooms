@@ -52,6 +52,7 @@ export function createApp(registry: RoomRegistry = roomRegistry) {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
       service: 'viberooms-server',
