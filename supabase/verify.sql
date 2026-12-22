@@ -10,6 +10,7 @@
 --   supabase/migrations/0002_room_snapshots.sql
 --   supabase/migrations/0003_room_snapshots_grants.sql
 --   supabase/migrations/0004_search_grants.sql
+--   supabase/migrations/0005_feedback.sql
 --
 -- It cannot check your API keys. For keys/connectivity, start the server and
 -- look for: [server] supabase configured: yes
@@ -19,6 +20,7 @@ with expected_tables(table_name) as (
   values
     ('artist_tags'),
     ('favorites'),
+    ('feedback'),
     ('follows'),
     ('messages'),
     ('plays'),
@@ -46,6 +48,7 @@ expected_policies(table_name, policy_name) as (
     ('messages', 'messages are readable by everyone'),
     ('favorites', 'favorites readable by owner'),
     ('favorites', 'favorites managed by owner'),
+    ('feedback', 'anyone can submit feedback'),
     ('user_taste', 'user_taste readable by owner'),
     ('user_taste', 'user_taste managed by owner')
 ),
@@ -57,10 +60,10 @@ expected_columns(column_name, data_type) as (
 ),
 tables_check as (
   select
-    'All 17 expected tables exist'::text as check_name,
-    (count(*) filter (where t.table_name is not null) = 17) as passed,
+    'All 18 expected tables exist'::text as check_name,
+    (count(*) filter (where t.table_name is not null) = 18) as passed,
     (
-      (count(*) filter (where t.table_name is not null))::text || '/17 present' ||
+      (count(*) filter (where t.table_name is not null))::text || '/18 present' ||
       coalesce(
         '; missing: ' || string_agg(e.table_name, ', ' order by e.table_name)
           filter (where t.table_name is null),
@@ -78,7 +81,7 @@ rls_check as (
     'Row Level Security enabled on every expected table'::text as check_name,
     bool_and(coalesce(c.relrowsecurity, false)) as passed,
     (
-      (count(*) filter (where c.relrowsecurity))::text || '/17 with RLS enabled' ||
+      (count(*) filter (where c.relrowsecurity))::text || '/18 with RLS enabled' ||
       coalesce(
         '; missing or disabled: ' ||
           string_agg(e.table_name, ', ' order by e.table_name)
@@ -96,10 +99,10 @@ rls_check as (
 ),
 policies_check as (
   select
-    'All 11 migration policies exist'::text as check_name,
-    (count(*) filter (where p.policyname is not null) = 11) as passed,
+    'All 12 migration policies exist'::text as check_name,
+    (count(*) filter (where p.policyname is not null) = 12) as passed,
     (
-      (count(*) filter (where p.policyname is not null))::text || '/11 present' ||
+      (count(*) filter (where p.policyname is not null))::text || '/12 present' ||
       coalesce(
         '; missing: ' ||
           string_agg(ep.table_name || '.' || ep.policy_name, ', ' order by ep.table_name, ep.policy_name)
@@ -213,6 +216,100 @@ index_check as (
     and tablename = 'room_snapshots'
     and indexname = 'room_snapshots_updated_at_idx'
 ),
+feedback_columns_check as (
+  select
+    'feedback has expected columns/types'::text as check_name,
+    (count(*) filter (where c.column_name is not null) = 8) as passed,
+    (
+      (count(*) filter (where c.column_name is not null))::text || '/8 present' ||
+      coalesce(
+        '; missing or wrong type: ' ||
+          string_agg(ec.column_name || ' ' || ec.data_type, ', ' order by ec.column_name)
+            filter (where c.column_name is null),
+        ''
+      )
+    ) as details
+  from (
+    values
+      ('id', 'uuid'),
+      ('category', 'text'),
+      ('message', 'text'),
+      ('room_id', 'text'),
+      ('current_track', 'text'),
+      ('user_id', 'uuid'),
+      ('session_id', 'text'),
+      ('created_at', 'timestamp with time zone')
+  ) as ec(column_name, data_type)
+  left join information_schema.columns c
+    on c.table_schema = 'public'
+   and c.table_name = 'feedback'
+   and c.column_name = ec.column_name
+   and c.data_type = ec.data_type
+),
+feedback_policy_check as (
+  select
+    'feedback policy allows INSERT only for anon + authenticated'::text as check_name,
+    (count(*) = 1) as passed,
+    coalesce(
+      string_agg(
+        policyname || ' cmd=' || cmd || ' roles=' || array_to_string(roles, ','),
+        '; ' order by policyname
+      ),
+      'no policy found'
+    ) as details
+  from pg_policies
+  where schemaname = 'public'
+    and tablename = 'feedback'
+    and policyname = 'anyone can submit feedback'
+    and cmd = 'INSERT'
+    and 'anon' = any(roles)
+    and 'authenticated' = any(roles)
+),
+feedback_grants_check as (
+  select
+    'feedback allows client INSERT only and service_role full access'::text as check_name,
+    (
+      has_table_privilege('anon', 'public.feedback', 'INSERT') and
+      has_table_privilege('authenticated', 'public.feedback', 'INSERT') and
+      not has_table_privilege('anon', 'public.feedback', 'SELECT') and
+      not has_table_privilege('anon', 'public.feedback', 'UPDATE') and
+      not has_table_privilege('anon', 'public.feedback', 'DELETE') and
+      not has_table_privilege('authenticated', 'public.feedback', 'SELECT') and
+      not has_table_privilege('authenticated', 'public.feedback', 'UPDATE') and
+      not has_table_privilege('authenticated', 'public.feedback', 'DELETE') and
+      has_table_privilege('service_role', 'public.feedback', 'SELECT') and
+      has_table_privilege('service_role', 'public.feedback', 'INSERT') and
+      has_table_privilege('service_role', 'public.feedback', 'UPDATE') and
+      has_table_privilege('service_role', 'public.feedback', 'DELETE')
+    ) as passed,
+    case
+      when (
+        has_table_privilege('anon', 'public.feedback', 'INSERT') and
+        has_table_privilege('authenticated', 'public.feedback', 'INSERT') and
+        not has_table_privilege('anon', 'public.feedback', 'SELECT') and
+        not has_table_privilege('anon', 'public.feedback', 'UPDATE') and
+        not has_table_privilege('anon', 'public.feedback', 'DELETE') and
+        not has_table_privilege('authenticated', 'public.feedback', 'SELECT') and
+        not has_table_privilege('authenticated', 'public.feedback', 'UPDATE') and
+        not has_table_privilege('authenticated', 'public.feedback', 'DELETE') and
+        has_table_privilege('service_role', 'public.feedback', 'SELECT') and
+        has_table_privilege('service_role', 'public.feedback', 'INSERT') and
+        has_table_privilege('service_role', 'public.feedback', 'UPDATE') and
+        has_table_privilege('service_role', 'public.feedback', 'DELETE')
+      ) then 'anon/authenticated INSERT only; service_role SELECT/INSERT/UPDATE/DELETE'
+      else 'missing or excessive grants - run supabase/migrations/0005_feedback.sql'
+    end as details
+),
+feedback_index_check as (
+  select
+    'feedback created_at index exists'::text as check_name,
+    (count(*) = 1) as passed,
+    (count(*)::text || '/1 index present') as details
+  from pg_indexes
+  where schemaname = 'public'
+    and tablename = 'feedback'
+    and indexname = 'feedback_created_at_idx'
+),
 extension_check as (
   select
     'pgcrypto extension installed'::text as check_name,
@@ -236,6 +333,10 @@ from (
   union all select * from service_tables_policies_check
   union all select * from grants_check
   union all select * from search_grants_check
+  union all select * from feedback_columns_check
+  union all select * from feedback_policy_check
+  union all select * from feedback_grants_check
+  union all select * from feedback_index_check
   union all select * from index_check
   union all select * from extension_check
 ) checks

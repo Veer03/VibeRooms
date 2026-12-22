@@ -1933,6 +1933,13 @@
     text-decoration: none;
     transition: color 0.18s ease;
   }
+  button.site-footer__link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+  }
   .site-footer__link::before {
     content: "";
     width: 0;

@@ -9,6 +9,7 @@ import Icon from './components/ui/Icon';
 import ThemeLamp from './components/ui/ThemeLamp';
 import SiteFooter from './components/ui/SiteFooter';
 import AmbientMotes from './components/ui/AmbientMotes';
+import FeedbackProvider from './components/FeedbackProvider';
 import LoveNote from './components/LoveNote';
 import { createEasterEggDetector, isEditableTarget } from './lib/easterEgg';
 import { wakeServer } from './lib/wake';
@@ -102,19 +103,21 @@ export default function App() {
       <div className="vr-page-texture" aria-hidden="true" />
       <div className="vr-page-grain" aria-hidden="true" />
       <AmbientMotes />
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/rooms" element={<LobbyPage />} />
-        <Route path="/room/:roomId" element={<RoomPage />} />
-        <Route path="/privacy" element={<LegalPage slug="privacy" />} />
-        <Route path="/terms" element={<LegalPage slug="terms" />} />
-        <Route path="/guidelines" element={<LegalPage slug="guidelines" />} />
-        <Route path="/cookies" element={<LegalPage slug="cookies" />} />
-        <Route path="/copyright" element={<LegalPage slug="copyright" />} />
-        <Route path="/contact" element={<LegalPage slug="contact" />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-      <LoveNote open={loveNoteOpen} onClose={() => setLoveNoteOpen(false)} />
+      <FeedbackProvider>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/rooms" element={<LobbyPage />} />
+          <Route path="/room/:roomId" element={<RoomPage />} />
+          <Route path="/privacy" element={<LegalPage slug="privacy" />} />
+          <Route path="/terms" element={<LegalPage slug="terms" />} />
+          <Route path="/guidelines" element={<LegalPage slug="guidelines" />} />
+          <Route path="/cookies" element={<LegalPage slug="cookies" />} />
+          <Route path="/copyright" element={<LegalPage slug="copyright" />} />
+          <Route path="/contact" element={<LegalPage slug="contact" />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+        <LoveNote open={loveNoteOpen} onClose={() => setLoveNoteOpen(false)} />
+      </FeedbackProvider>
     </>
   );
 }

@@ -39,6 +39,7 @@ import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { WAKE_HINT } from '../lib/wake';
+import { useFeedback } from '../components/FeedbackProvider';
 
 type RightTab = 'chat' | 'people';
 type MobileTab = 'queue' | 'chat' | 'people';
@@ -76,6 +77,14 @@ export default function RoomPage() {
   const lastNotice = useRef<string | null>(null);
 
   const playingSong = state?.playback.song ?? null;
+  const feedback = useFeedback();
+  const currentTrack = playingSong
+    ? `${playingSong.artist} — ${playingSong.title}`
+    : null;
+  useEffect(() => {
+    feedback?.setRoomContext({ roomId: roomId || null, currentTrack });
+    return () => feedback?.setRoomContext(null);
+  }, [feedback, roomId, currentTrack]);
   useEffect(() => () => window.clearTimeout(linkPulseTimer.current), []);
   useEffect(() => {
     if (!playingSong) return;

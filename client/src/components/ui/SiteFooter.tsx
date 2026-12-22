@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { LEGAL_LINKS } from '../../lib/legal';
 import { useScrolled } from '../../lib/hooks';
+import { useFeedback } from '../FeedbackProvider';
 import Brand from './Brand';
 import ThemeLamp from './ThemeLamp';
 
@@ -17,6 +18,7 @@ type Props = {
  */
 export default function SiteFooter({ compact = false, className = '' }: Props) {
   const scrolled = useScrolled(6);
+  const feedback = useFeedback();
 
   if (compact) {
     return (
@@ -32,7 +34,17 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
             </Link>
           ))}
         </nav>
-        <p className="text-[0.68rem] text-faint">© {new Date().getFullYear()} VibeRooms</p>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="site-footer__link"
+            aria-haspopup="dialog"
+            onClick={() => feedback?.openFeedback()}
+          >
+            Feedback
+          </button>
+          <p className="text-[0.68rem] text-faint">© {new Date().getFullYear()} VibeRooms</p>
+        </div>
       </footer>
     );
   }
@@ -73,6 +85,14 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
           <Link to="/copyright" className="site-footer__link">Copyright &amp; Content Removal</Link>
           <Link to="/cookies" className="site-footer__link">Cookies &amp; Storage</Link>
           <Link to="/contact" className="site-footer__link">Contact</Link>
+          <button
+            type="button"
+            className="site-footer__link"
+            aria-haspopup="dialog"
+            onClick={() => feedback?.openFeedback()}
+          >
+            Send feedback
+          </button>
         </FooterColumn>
       </div>
 

@@ -21,7 +21,7 @@ cp .env.example client/.env   # Windows: copy .env.example client\.env
 npm run dev
 ```
 
-For persistence and persistent search cache/quota, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`).
+For persistence, persistent search cache/quota, and feedback submissions, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`, `0005_feedback.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. The feedback modal in the browser also needs `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` in `client/.env` (the anon key is public by design; RLS keeps the `feedback` table insert-only). To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`).
 
 Optional: add a free `JAMENDO_CLIENT_ID` in `server/.env` to enable the Jamendo search tab/fallback. Without it, Jamendo stays hidden and YouTube → Audius fallback still works.
 
@@ -45,11 +45,12 @@ npx playwright install chromium
 - **Local library**: star favorites, automatic play history (last 50), add from library, clear history; stored per browser and powering taste-aware suggestions.
 - **Moderation**: host/mod roles, kick, ban/unban with banned list and blocked rejoin, report inbox with dismiss, chat message deletion, host transfer, live room settings (who can add, songs per person, skip threshold, slow mode, mature keyword filter), and add/chat/reaction/report rate limits.
 - **Persistence**: room snapshots (config, queue, votes, current song, chat, settings, bans, reports) saved to Supabase on change every ~15s and on shutdown, restored on restart; empty rooms cleaned up after 2h; falls back to memory when unconfigured. Search cache/quota persist via migration `0004_search_grants.sql` with memory fallback.
+- **Feedback & bug reports**: a footer-triggered modal (category bug/feature/other, message, optional room id + current track) inserts directly into the Supabase `feedback` table via REST (`Prefer: return=minimal`) with client validation, a 60s local cooldown, HTTP 429 handling, and success/error toasts. No socket traffic and no public feed; RLS allows insert-only and blocks client reads/updates/deletes.
 
 ## Tests & checks
 ```bash
 npm run typecheck    # shared + server + client + e2e typecheck
-npm test             # server 159 tests + client 92 tests
+npm test             # server 159 tests + client 107 tests
 npm run build        # production build
 npm run test:e2e     # offline Playwright tests (ports 4100/5174)
 ```
@@ -67,6 +68,7 @@ The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewri
 1. Import the GitHub repo in Vercel with **Root Directory = repo root**. The root `vercel.json` runs `npm run build:shared && npm run build -w @viberooms/client` and serves `client/dist`.
 2. Add environment variables (Production + Preview) and redeploy (Vite inlines `VITE_*` at build time):
    - `VITE_SERVER_URL` = `https://<your-render-service>.onrender.com` (no trailing slash)
+   - `VITE_SUPABASE_URL` = `https://<project-ref>.supabase.co` and `VITE_SUPABASE_ANON_KEY` = your project's anon/publishable key (public by design; required for the feedback modal, and the `feedback` migration must be applied first)
    - Optional: `VITE_LOVE_NOTE_EYEBROW`, `VITE_LOVE_NOTE_TITLE`, `VITE_LOVE_NOTE_MESSAGE`, `VITE_LOVE_NOTE_SIGNATURE` (see **Hidden love note** below)
 3. Do **not** add `SUPABASE_SERVICE_KEY` to Vercel — it is server-only.
 
@@ -96,7 +98,9 @@ The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewri
 
 ## Supabase free-tier capacity & cleanup
 
-VibeRooms stores only JSON room snapshots (`room_snapshots`), cached provider lookups (`search_cache`), and YouTube daily quota counters (`quota_log`). There are no file uploads, so Supabase Storage is not used; artwork/audio are remote provider URLs. The unused Phase 0 tables from `0001_init.sql` stay empty.
+VibeRooms stores JSON room snapshots (`room_snapshots`), cached provider lookups (`search_cache`), YouTube daily quota counters (`quota_log`), and user feedback submissions (`feedback`). There are no file uploads, so Supabase Storage is not used; artwork/audio are remote provider URLs. The unused Phase 0 tables from `0001_init.sql` stay empty.
+
+The `feedback` table (migration `0005_feedback.sql`) is insert-only for `anon` and `authenticated`: RLS allows a guest to attach only `user_id = auth.uid()` (or leave it null and use `session_id`), and there are no client `SELECT`/`UPDATE`/`DELETE` policies or grants. Read/triage submissions in the Supabase dashboard or SQL editor, which use the service role. Because the client writes directly with the public anon key, a determined visitor could bypass the browser cooldown; add Supabase API rate limiting or a CAPTCHA if abuse becomes a problem.
 
 - Measured usage at the time of writing: ~26 MB database on a 500 MB free-tier database (mostly the 112 MB WAL / 168 MB system disk, ~15% of the 15 GB disk), ~2% CPU, ~56% memory, ~7/60 connections — comfortable headroom.
 - Built-in guards keep it bounded: `MAX_ROOMS=300` caps in-memory/persisted rooms, empty rooms are deleted after `ROOM_EMPTY_TTL_MINUTES=120`, snapshots untouched for `ROOM_SNAPSHOT_MAX_AGE_DAYS=30` are deleted from Supabase at boot, snapshots are sanitized and capped on load (queue 100, chat 50, bans 500, reports 200), and `search_cache` entries older than 7 days are pruned at boot and daily.
@@ -105,9 +109,10 @@ VibeRooms stores only JSON room snapshots (`room_snapshots`), cached provider lo
   delete from public.room_snapshots where updated_at < now() - interval '30 days';
   delete from public.search_cache where created_at < now() - interval '7 days';
   delete from public.quota_log where day < current_date - 30;
+  delete from public.feedback where created_at < now() - interval '180 days';
   ```
   The server already prunes stale room snapshots at boot and old `search_cache` rows at boot + daily; these statements are only for an immediate manual cleanup.
-- Re-run `supabase/verify.sql` after migrations to confirm every check is `PASS` (including that `room_snapshots`, `search_cache`, and `quota_log` have no client policies).
+- Re-run `supabase/verify.sql` after migrations to confirm every check is `PASS` (including that `room_snapshots`, `search_cache`, and `quota_log` have no client policies, and that `feedback` is insert-only for clients).
 
 ## Scripts
 - `npm run dev` — run server + client together
@@ -121,7 +126,7 @@ VibeRooms stores only JSON room snapshots (`room_snapshots`), cached provider lo
 - `docs/v1-user-testing.md` — full v1 manual user-test script
 
 ## Env vars
-See `.env.example`. Never commit `.env` files. `SUPABASE_SERVICE_KEY` must stay server-side only.
+See `.env.example`. Never commit `.env` files. `SUPABASE_SERVICE_KEY` must stay server-side only. `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are baked into the browser bundle for the feedback modal; the anon key is public by design and the insert-only RLS policy keeps the table safe.
 
 ## Hidden love note
 Unlock the secret overlay with **Ctrl+Shift**, then type `dumd`.

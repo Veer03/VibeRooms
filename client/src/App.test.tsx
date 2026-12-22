@@ -568,3 +568,105 @@ describe('App hidden love note', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
+
+describe('App feedback', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function stubFeedbackFetch(feedbackStatus: number) {
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/rest/v1/feedback')) {
+        return {
+          ok: feedbackStatus >= 200 && feedbackStatus < 300,
+          status: feedbackStatus,
+          headers: { get: () => null },
+          json: async () => ({}),
+        };
+      }
+      if (url.includes('/api/rooms') && init?.method !== 'POST') {
+        return { ok: true, status: 200, json: async () => ({ rooms: [] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('opens from the footer, validates, and inserts straight into Supabase with a toast', async () => {
+    const fetchMock = stubFeedbackFetch(201);
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText('No public rooms yet.')).toBeInTheDocument());
+
+    const footer = screen.getByRole('contentinfo');
+    fireEvent.click(within(footer).getByRole('button', { name: 'Send feedback' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Feedback & bug report');
+    expect(within(dialog).queryByText(/Include room ID/i)).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Feature' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Send feedback/i }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(/at least 10 characters/i),
+    );
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).includes('/rest/v1/feedback')),
+    ).toBe(false);
+
+    fireEvent.change(within(dialog).getByLabelText('Message'), {
+      target: { value: 'The queue skipped my favorite song twice.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Send feedback/i }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Thanks — your feedback was sent.')).toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const call = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/rest/v1/feedback'),
+    );
+    expect(call).toBeTruthy();
+    const [url, init] = call as [string, RequestInit];
+    expect(url).toMatch(/\/rest\/v1\/feedback$/);
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>).Prefer).toBe('return=minimal');
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body.category).toBe('feature');
+    expect(body.message).toBe('The queue skipped my favorite song twice.');
+    expect(body.user_id).toBeNull();
+    expect(body.room_id).toBeNull();
+    expect(body.current_track).toBeNull();
+    expect(String(body.session_id).length).toBeGreaterThanOrEqual(8);
+    expect(localStorage.getItem('viberooms.feedback.last')).toBeTruthy();
+  });
+
+  it('shows an error toast and keeps the form open when Supabase rejects the insert', async () => {
+    stubFeedbackFetch(503);
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText('No public rooms yet.')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Message'), {
+      target: { value: 'Playback stopped after I switched tabs.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Send feedback/i }));
+
+    await waitFor(() =>
+      expect(screen.getAllByText(/feedback service is taking a break/i).length).toBeGreaterThanOrEqual(1),
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getAllByText(/feedback service is taking a break/i).length).toBeGreaterThan(1);
+    expect(localStorage.getItem('viberooms.feedback.last')).toBeNull();
+  });
+});

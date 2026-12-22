@@ -9,15 +9,19 @@ export type Toast = {
 type Props = {
   toasts: Toast[];
   onDismiss: (id: number) => void;
+  /** Sit above an open modal (dialog backdrop is z-70). */
+  elevated?: boolean;
 };
 
-export default function Toasts({ toasts, onDismiss }: Props) {
+export default function Toasts({ toasts, onDismiss, elevated = false }: Props) {
   if (toasts.length === 0) return null;
 
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-[calc(4.3rem+env(safe-area-inset-bottom))] left-1/2 z-[65] flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col gap-2 lg:bottom-5 lg:left-auto lg:right-5 lg:translate-x-0"
+      className={`pointer-events-none fixed bottom-[calc(4.3rem+env(safe-area-inset-bottom))] left-1/2 ${
+        elevated ? 'z-[100]' : 'z-[65]'
+      } flex w-[min(92vw,26rem)] -translate-x-1/2 flex-col gap-2 lg:bottom-5 lg:left-auto lg:right-5 lg:translate-x-0`}
     >
       {toasts.map((toast) => (
         <div
