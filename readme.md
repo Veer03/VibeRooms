@@ -74,7 +74,7 @@ The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewri
 
 **Server → Render**
 1. Create a **Web Service** from the repo (Root Directory = repo root, Runtime = Node, Instance Type = Free).
-   - Build Command: `npm run build`
+   - Build Command: `npm install --include=dev && npm run build:server` (Render sets `NODE_ENV=production`, so `--include=dev` is needed for TypeScript and type packages; the server build excludes `*.test.ts` so Vitest isn't required)
    - Start Command: `npm run start -w @viberooms/server`
    - Health Check Path: `/health`
    - Render injects `PORT` automatically; the server binds to it.
