@@ -523,7 +523,9 @@ describe('App hidden love note', () => {
     const note = getLoveNote();
     expect(within(dialog).getByRole('heading', { name: note.title })).toBeInTheDocument();
     expect(dialog).toHaveTextContent(note.message[0]!);
-    expect(dialog).toHaveTextContent(note.signature);
+    expect(dialog).not.toHaveTextContent(note.signature);
+    expect(dialog.querySelector('.love-note-signature')).toBeNull();
+    expect(dialog.querySelector('.love-note-seal')).toBeNull();
     expect(document.body.style.overflow).toBe('hidden');
 
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -559,7 +561,7 @@ describe('App hidden love note', () => {
     expect(first).toHaveAttribute('data-tier', 'fresh');
     expect(document.querySelectorAll('.love-note-heart')).toHaveLength(10);
     expect(document.querySelectorAll('.love-note-star')).toHaveLength(8);
-    expect(first.querySelectorAll('.love-note-burst span')).toHaveLength(10);
+    expect(first.querySelector('.love-note-burst')).toBeNull();
 
     fireEvent.click(within(first).getByRole('button', { name: 'Close love note' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -570,7 +572,7 @@ describe('App hidden love note', () => {
     await waitFor(() => expect(second).toHaveAttribute('data-tier', 'familiar'));
     expect(document.querySelectorAll('.love-note-heart')).toHaveLength(6);
     expect(document.querySelectorAll('.love-note-star')).toHaveLength(5);
-    expect(second.querySelectorAll('.love-note-burst span')).toHaveLength(6);
+    expect(second.querySelector('.love-note-burst')).toBeNull();
   });
 
   it('ignores the sequence while typing in an editable field or after a wrong word', async () => {

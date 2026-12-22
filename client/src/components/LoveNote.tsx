@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { getLoveNote } from '../lib/loveNote';
 import { useMotionTier } from '../lib/motionPrefs';
@@ -40,20 +40,6 @@ const FLOATING_STARS = [
   { left: '92%', top: '58%', size: '0.85rem', delay: '1.7s', duration: '12s' },
 ] as const;
 
-const BURST = Array.from({ length: 10 }, (_, index) => {
-  const angle = (Math.PI * 2 * index) / 10 - Math.PI / 2;
-  const radius = 42 + (index % 3) * 9;
-  const spark = index % 3 === 0;
-  return {
-    x: `${Math.round(Math.cos(angle) * radius)}px`,
-    y: `${Math.round(Math.sin(angle) * radius)}px`,
-    size: spark ? '0.72rem' : index % 2 ? '0.58rem' : '0.78rem',
-    delay: `${(index % 4) * 45}ms`,
-    tone: TONES[index % TONES.length]!,
-    spark,
-  };
-});
-
 function Heart({ className = '' }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true" className={className}>
@@ -79,13 +65,11 @@ export default function LoveNote({ open, onClose }: Props) {
   onCloseRef.current = onClose;
 
   // The first open gets the full flourish; repeat visits calm down to a
-  // faster, lighter burst. Reduced motion still wins through CSS + tier.
+  // faster, lighter version. Reduced motion still wins through CSS + tier.
   const tier = useMotionTier('love-note', open);
   const tempo = tier === 'fresh' ? 1 : tier === 'familiar' ? 0.82 : 0.66;
   const heartCount = tier === 'fresh' ? 10 : tier === 'familiar' ? 6 : 4;
   const starCount = tier === 'fresh' ? 8 : tier === 'familiar' ? 5 : 3;
-  const burstCount = tier === 'fresh' ? 10 : tier === 'familiar' ? 6 : 4;
-  const burstMs = Math.round(900 * (tier === 'fresh' ? 1 : tier === 'familiar' ? 0.78 : 0.56));
 
   useEffect(() => {
     if (!open) return;
@@ -208,31 +192,6 @@ export default function LoveNote({ open, onClose }: Props) {
           </svg>
         </button>
 
-        <div className="love-note-seal-wrap" aria-hidden="true">
-          <div className="love-note-burst">
-            {BURST.slice(0, burstCount).map((spark, index) => (
-              <span
-                key={index}
-                className={`tone-${spark.tone}`}
-                style={
-                  {
-                    width: spark.size,
-                    height: spark.size,
-                    '--burst-x': spark.x,
-                    '--burst-y': spark.y,
-                    '--delay': spark.delay,
-                    '--burst-duration': `${burstMs}ms`,
-                  } as CSSProperties
-                }
-              >
-                {spark.spark ? <Star /> : <Heart />}
-              </span>
-            ))}
-          </div>
-          <div className="love-note-seal">
-            <Heart />
-          </div>
-        </div>
         <p className="love-note-eyebrow">{note.eyebrow}</p>
         <h2 id={titleId} className="love-note-title">
           {note.title}
@@ -242,7 +201,6 @@ export default function LoveNote({ open, onClose }: Props) {
             <p key={index}>{paragraph}</p>
           ))}
         </div>
-        <p className="love-note-signature">{note.signature}</p>
         <div className="love-note-actions">
           <TactileButton type="button" onClick={onClose} className="btn btn-primary love-note-button">
             <span className="relative z-10">Keep this one ♥</span>

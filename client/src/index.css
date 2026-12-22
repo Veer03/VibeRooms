@@ -1230,68 +1230,6 @@
     border-color: var(--accent);
     transform: rotate(6deg) scale(1.04);
   }
-  .love-note-seal-wrap {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 3.6rem;
-    height: 3.6rem;
-    margin: 0 auto 1rem;
-  }
-  .love-note-burst {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-  .love-note-burst span {
-    --spark-color: color-mix(in srgb, var(--accent) 62%, var(--pink));
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    display: block;
-    width: var(--size, 0.8rem);
-    height: var(--size, 0.8rem);
-    color: var(--spark-color);
-    opacity: 0;
-    animation: vr-love-burst var(--burst-duration, 900ms) cubic-bezier(0.16, 0.8, 0.3, 1)
-      var(--delay, 0ms) both;
-  }
-  .love-note-burst span.tone-teal {
-    --spark-color: var(--teal);
-  }
-  .love-note-burst span.tone-pink {
-    --spark-color: var(--pink);
-  }
-  .love-note-burst span.tone-rose {
-    --spark-color: var(--rose);
-  }
-  .love-note-burst svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--spark-color) 40%, transparent));
-  }
-  .love-note-seal {
-    display: grid;
-    place-items: center;
-    width: 100%;
-    height: 100%;
-    border-radius: 999px;
-    color: #fff7f2;
-    background: linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--accent) 60%, var(--pink)),
-      color-mix(in srgb, var(--accent) 68%, #d6457a)
-    );
-    box-shadow:
-      0 14px 30px -12px color-mix(in srgb, var(--accent) 68%, transparent),
-      0 0 0 6px color-mix(in srgb, var(--pink) 10%, transparent);
-    animation: vr-love-pulse 2.8s ease-in-out infinite;
-  }
-  .love-note-seal svg {
-    width: 1.7rem;
-    height: 1.7rem;
-  }
   .love-note-panel[data-tier="fluent"]::before {
     opacity: 0.45;
   }
@@ -1321,13 +1259,6 @@
   }
   .love-note-body p:first-child {
     color: var(--ink);
-  }
-  .love-note-signature {
-    margin-top: 1.35rem;
-    font-family: var(--font-display);
-    font-style: italic;
-    font-size: 1.05rem;
-    color: color-mix(in srgb, var(--accent) 72%, var(--ink));
   }
   .love-note-actions {
     display: flex;
@@ -2448,16 +2379,6 @@
   }
 }
 
-@keyframes vr-love-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.07);
-  }
-}
-
 @keyframes vr-love-rise {
   0% {
     transform: translate3d(0, 0, 0) rotate(-8deg) scale(0.7);
@@ -2598,21 +2519,6 @@
   }
 }
 
-@keyframes vr-love-burst {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.2);
-  }
-  18% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(calc(-50% + var(--burst-x, 0px)), calc(-50% + var(--burst-y, 0px)))
-      scale(var(--burst-s, 1)) rotate(16deg);
-  }
-}
-
 @keyframes vr-love-twinkle {
   0%,
   100% {
@@ -2681,16 +2587,13 @@
   }
   .love-note-backdrop,
   .love-note-panel,
-  .love-note-seal,
   .love-note-heart,
   .love-note-star,
-  .love-note-burst span,
   .love-note-puff {
     animation: none !important;
   }
   .love-note-heart,
   .love-note-star,
-  .love-note-burst,
   .love-note-puff {
     display: none;
   }
