@@ -39,6 +39,14 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
             type="button"
             className="site-footer__link"
             aria-haspopup="dialog"
+            onClick={() => feedback?.openCommunityFeedback()}
+          >
+            Community
+          </button>
+          <button
+            type="button"
+            className="site-footer__link"
+            aria-haspopup="dialog"
             onClick={() => feedback?.openFeedback()}
           >
             Feedback
@@ -85,6 +93,14 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
           <Link to="/copyright" className="site-footer__link">Copyright &amp; Content Removal</Link>
           <Link to="/cookies" className="site-footer__link">Cookies &amp; Storage</Link>
           <Link to="/contact" className="site-footer__link">Contact</Link>
+          <button
+            type="button"
+            className="site-footer__link"
+            aria-haspopup="dialog"
+            onClick={() => feedback?.openCommunityFeedback()}
+          >
+            Community feedback
+          </button>
           <button
             type="button"
             className="site-footer__link"

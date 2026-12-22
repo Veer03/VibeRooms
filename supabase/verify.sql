@@ -11,6 +11,7 @@
 --   supabase/migrations/0003_room_snapshots_grants.sql
 --   supabase/migrations/0004_search_grants.sql
 --   supabase/migrations/0005_feedback.sql
+--   supabase/migrations/0006_feedback_feed.sql
 --
 -- It cannot check your API keys. For keys/connectivity, start the server and
 -- look for: [server] supabase configured: yes
@@ -310,6 +311,48 @@ feedback_index_check as (
     and tablename = 'feedback'
     and indexname = 'feedback_created_at_idx'
 ),
+feedback_feed_columns_check as (
+  select
+    'feedback_feed view exposes only public columns'::text as check_name,
+    (
+      count(*) = 5 and
+      bool_and(column_name in ('id', 'category', 'message', 'current_track', 'created_at'))
+    ) as passed,
+    (
+      count(*)::text || ' columns: ' ||
+      coalesce(string_agg(column_name, ', ' order by ordinal_position), 'missing view')
+    ) as details
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = 'feedback_feed'
+),
+feedback_feed_grants_check as (
+  select
+    'anon + authenticated can read feedback_feed only'::text as check_name,
+    (
+      has_table_privilege('anon', 'public.feedback_feed', 'SELECT') and
+      has_table_privilege('authenticated', 'public.feedback_feed', 'SELECT') and
+      not has_table_privilege('anon', 'public.feedback_feed', 'INSERT') and
+      not has_table_privilege('anon', 'public.feedback_feed', 'UPDATE') and
+      not has_table_privilege('anon', 'public.feedback_feed', 'DELETE') and
+      not has_table_privilege('authenticated', 'public.feedback_feed', 'INSERT') and
+      not has_table_privilege('authenticated', 'public.feedback_feed', 'UPDATE') and
+      not has_table_privilege('authenticated', 'public.feedback_feed', 'DELETE')
+    ) as passed,
+    case
+      when (
+        has_table_privilege('anon', 'public.feedback_feed', 'SELECT') and
+        has_table_privilege('authenticated', 'public.feedback_feed', 'SELECT') and
+        not has_table_privilege('anon', 'public.feedback_feed', 'INSERT') and
+        not has_table_privilege('anon', 'public.feedback_feed', 'UPDATE') and
+        not has_table_privilege('anon', 'public.feedback_feed', 'DELETE') and
+        not has_table_privilege('authenticated', 'public.feedback_feed', 'INSERT') and
+        not has_table_privilege('authenticated', 'public.feedback_feed', 'UPDATE') and
+        not has_table_privilege('authenticated', 'public.feedback_feed', 'DELETE')
+      ) then 'SELECT granted to anon + authenticated; no view writes'
+      else 'missing or excessive view grants - run supabase/migrations/0006_feedback_feed.sql'
+    end as details
+),
 extension_check as (
   select
     'pgcrypto extension installed'::text as check_name,
@@ -337,6 +380,8 @@ from (
   union all select * from feedback_policy_check
   union all select * from feedback_grants_check
   union all select * from feedback_index_check
+  union all select * from feedback_feed_columns_check
+  union all select * from feedback_feed_grants_check
   union all select * from index_check
   union all select * from extension_check
 ) checks

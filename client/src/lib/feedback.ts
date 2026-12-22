@@ -140,6 +140,153 @@ export function formatCooldown(ms: number): string {
   return `${seconds}s`;
 }
 
+export type FeedbackFeedItem = {
+  id: string;
+  category: FeedbackCategory;
+  message: string;
+  currentTrack: string | null;
+  createdAt: string;
+};
+
+export type FeedbackFeedResult =
+  | { ok: true; items: FeedbackFeedItem[] }
+  | { ok: false; error: string };
+
+export type FetchFeedbackFeedOptions = {
+  config?: FeedbackConfig | null;
+  fetchImpl?: typeof fetch;
+  limit?: number;
+  timeoutMs?: number;
+};
+
+/**
+ * Reads the safe public projection (`feedback_feed` view) of recent feedback.
+ * The view omits session_id, user_id, and room_id, so no private identifiers
+ * are ever sent to the browser.
+ */
+export async function fetchFeedbackFeed(
+  options: FetchFeedbackFeedOptions = {},
+): Promise<FeedbackFeedResult> {
+  const config =
+    options.config === undefined ? feedbackConfigFromEnv() : options.config;
+  if (!config) {
+    return {
+      ok: false,
+      error: 'Community feedback isn’t connected on this deployment yet. Please try again later.',
+    };
+  }
+
+  const limit = Math.min(100, Math.max(1, Math.trunc(options.limit ?? 50)));
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const controller =
+    typeof AbortController === 'undefined' ? null : new AbortController();
+  const timeoutMs = options.timeoutMs ?? FEEDBACK_TIMEOUT_MS;
+  const timer = controller
+    ? globalThis.setTimeout(() => controller.abort(), timeoutMs)
+    : null;
+
+  const url =
+    `${config.url}/rest/v1/feedback_feed` +
+    `?select=id,category,message,current_track,created_at` +
+    `&order=created_at.desc&limit=${limit}`;
+
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      method: 'GET',
+      headers: {
+        apikey: config.anonKey,
+        Authorization: `Bearer ${config.anonKey}`,
+        Accept: 'application/json',
+      },
+      cache: 'no-store',
+      signal: controller?.signal,
+    });
+  } catch (error) {
+    const name = (error as { name?: string } | null)?.name;
+    return {
+      ok: false,
+      error:
+        name === 'AbortError'
+          ? 'Loading community feedback timed out. Please try again.'
+          : 'Couldn’t load community feedback. Check your connection and try again.',
+    };
+  } finally {
+    if (timer !== null) globalThis.clearTimeout(timer);
+  }
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      return {
+        ok: false,
+        error: 'Community feedback isn’t available on this deployment yet. Please try again later.',
+      };
+    }
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ok: false,
+        error: 'Community feedback couldn’t be loaded right now. Please try again later.',
+      };
+    }
+    if (response.status >= 500) {
+      return {
+        ok: false,
+        error: 'The feedback service is taking a break. Please try again in a moment.',
+      };
+    }
+    return {
+      ok: false,
+      error: 'Couldn’t load community feedback right now. Please try again.',
+    };
+  }
+
+  let raw: unknown;
+  try {
+    raw = await response.json();
+  } catch {
+    return {
+      ok: false,
+      error: 'Community feedback couldn’t be read right now. Please try again.',
+    };
+  }
+
+  if (!Array.isArray(raw)) {
+    return {
+      ok: false,
+      error: 'Community feedback couldn’t be read right now. Please try again.',
+    };
+  }
+
+  const items: FeedbackFeedItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
+    if (
+      typeof row.id !== 'string' ||
+      typeof row.message !== 'string' ||
+      typeof row.created_at !== 'string'
+    ) {
+      continue;
+    }
+    const category = FEEDBACK_CATEGORIES.includes(row.category as FeedbackCategory)
+      ? (row.category as FeedbackCategory)
+      : 'other';
+    const currentTrack =
+      typeof row.current_track === 'string' && row.current_track.trim()
+        ? row.current_track.trim()
+        : null;
+    items.push({
+      id: row.id,
+      category,
+      message: row.message,
+      currentTrack,
+      createdAt: row.created_at,
+    });
+  }
+
+  return { ok: true, items };
+}
+
 export type FeedbackPayload = FeedbackDraft & {
   sessionId: string;
   userId?: string | null;

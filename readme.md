@@ -21,7 +21,7 @@ cp .env.example client/.env   # Windows: copy .env.example client\.env
 npm run dev
 ```
 
-For persistence, persistent search cache/quota, and feedback submissions, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`, `0005_feedback.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. The feedback modal in the browser also needs `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` in `client/.env` (the anon key is public by design; RLS keeps the `feedback` table insert-only). To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`).
+For persistence, persistent search cache/quota, and feedback submissions, run all migrations in `supabase/migrations/` (`0001_init.sql`, `0002_room_snapshots.sql`, `0003_room_snapshots_grants.sql`, `0004_search_grants.sql`, `0005_feedback.sql`, `0006_feedback_feed.sql`) in the Supabase SQL editor, then add `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` to `server/.env`. The feedback modal in the browser also needs `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` in `client/.env` (the anon key is public by design; RLS keeps the `feedback` table insert-only and the `feedback_feed` view exposes only public columns). To verify the schema/RLS/grants, run `supabase/verify.sql` in the SQL editor (every row should show `PASS`).
 
 Optional: add a free `JAMENDO_CLIENT_ID` in `server/.env` to enable the Jamendo search tab/fallback. Without it, Jamendo stays hidden and YouTube → Audius fallback still works.
 
@@ -45,12 +45,12 @@ npx playwright install chromium
 - **Local library**: star favorites, automatic play history (last 50), add from library, clear history; stored per browser and powering taste-aware suggestions.
 - **Moderation**: host/mod roles, kick, ban/unban with banned list and blocked rejoin, report inbox with dismiss, chat message deletion, host transfer, live room settings (who can add, songs per person, skip threshold, slow mode, mature keyword filter), and add/chat/reaction/report rate limits.
 - **Persistence**: room snapshots (config, queue, votes, current song, chat, settings, bans, reports) saved to Supabase on change every ~15s and on shutdown, restored on restart; empty rooms cleaned up after 2h; falls back to memory when unconfigured. Search cache/quota persist via migration `0004_search_grants.sql` with memory fallback.
-- **Feedback & bug reports**: a footer-triggered modal (category bug/feature/other, message, optional room id + current track) inserts directly into the Supabase `feedback` table via REST (`Prefer: return=minimal`) with client validation, a 60s local cooldown, HTTP 429 handling, and success/error toasts. No socket traffic and no public feed; RLS allows insert-only and blocks client reads/updates/deletes.
+- **Feedback & bug reports**: a footer-triggered modal (category bug/feature/other, message, optional room id + current track) inserts directly into the Supabase `feedback` table via REST (`Prefer: return=minimal`) with client validation, a 60s local cooldown, HTTP 429 handling, and success/error toasts. A **Community feedback** modal reads the safe public `feedback_feed` view (newest first, refresh/retry, empty state) so people can see what others shared without exposing session ids, user ids, or room links. No socket traffic; the base table stays insert-only for clients.
 
 ## Tests & checks
 ```bash
 npm run typecheck    # shared + server + client + e2e typecheck
-npm test             # server 159 tests + client 107 tests
+npm test             # server 159 tests + client 110 tests
 npm run build        # production build
 npm run test:e2e     # offline Playwright tests (ports 4100/5174)
 ```
@@ -100,7 +100,7 @@ The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewri
 
 VibeRooms stores JSON room snapshots (`room_snapshots`), cached provider lookups (`search_cache`), YouTube daily quota counters (`quota_log`), and user feedback submissions (`feedback`). There are no file uploads, so Supabase Storage is not used; artwork/audio are remote provider URLs. The unused Phase 0 tables from `0001_init.sql` stay empty.
 
-The `feedback` table (migration `0005_feedback.sql`) is insert-only for `anon` and `authenticated`: RLS allows a guest to attach only `user_id = auth.uid()` (or leave it null and use `session_id`), and there are no client `SELECT`/`UPDATE`/`DELETE` policies or grants. Read/triage submissions in the Supabase dashboard or SQL editor, which use the service role. Because the client writes directly with the public anon key, a determined visitor could bypass the browser cooldown; add Supabase API rate limiting or a CAPTCHA if abuse becomes a problem.
+The `feedback` table (migration `0005_feedback.sql`) is insert-only for `anon` and `authenticated`: RLS allows a guest to attach only `user_id = auth.uid()` (or leave it null and use `session_id`), and there are no client `SELECT`/`UPDATE`/`DELETE` policies or grants. The **Community feedback** list reads `feedback_feed` (migration `0006_feedback_feed.sql`), a read-only view exposing only `id`, `category`, `message`, `current_track`, and `created_at` — never `session_id`, `user_id`, or `room_id` (private room links stay private). Read/triage full submissions in the Supabase dashboard or SQL editor, which use the service role. Because the client writes directly with the public anon key, a determined visitor could bypass the browser cooldown; add Supabase API rate limiting or a CAPTCHA if abuse becomes a problem.
 
 - Measured usage at the time of writing: ~26 MB database on a 500 MB free-tier database (mostly the 112 MB WAL / 168 MB system disk, ~15% of the 15 GB disk), ~2% CPU, ~56% memory, ~7/60 connections — comfortable headroom.
 - Built-in guards keep it bounded: `MAX_ROOMS=300` caps in-memory/persisted rooms, empty rooms are deleted after `ROOM_EMPTY_TTL_MINUTES=120`, snapshots untouched for `ROOM_SNAPSHOT_MAX_AGE_DAYS=30` are deleted from Supabase at boot, snapshots are sanitized and capped on load (queue 100, chat 50, bans 500, reports 200), and `search_cache` entries older than 7 days are pruned at boot and daily.
@@ -112,7 +112,7 @@ The `feedback` table (migration `0005_feedback.sql`) is insert-only for `anon` a
   delete from public.feedback where created_at < now() - interval '180 days';
   ```
   The server already prunes stale room snapshots at boot and old `search_cache` rows at boot + daily; these statements are only for an immediate manual cleanup.
-- Re-run `supabase/verify.sql` after migrations to confirm every check is `PASS` (including that `room_snapshots`, `search_cache`, and `quota_log` have no client policies, and that `feedback` is insert-only for clients).
+- Re-run `supabase/verify.sql` after migrations to confirm every check is `PASS` (including that `room_snapshots`, `search_cache`, and `quota_log` have no client policies, that `feedback` is insert-only for clients, and that `feedback_feed` exposes only public columns read-only).
 
 ## Scripts
 - `npm run dev` — run server + client together

@@ -4,6 +4,7 @@ import {
   FEEDBACK_COOLDOWN_MS,
   feedbackConfigFromEnv,
   feedbackCooldownRemaining,
+  fetchFeedbackFeed,
   formatCooldown,
   markFeedbackSent,
   submitFeedback,
@@ -20,11 +21,16 @@ function memoryStorage() {
   };
 }
 
-function response(status: number, headers: Record<string, string> = {}): Response {
+function response(
+  status: number,
+  headers: Record<string, string> = {},
+  body: unknown = null,
+): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name: string) => headers[name] ?? null },
+    json: async () => body,
   } as unknown as Response;
 }
 
@@ -273,5 +279,99 @@ describe('submitFeedback', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/browser session/i);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('fetchFeedbackFeed', () => {
+  it('reads the safe public view columns and maps rows', async () => {
+    const fetchMock = vi.fn(async () =>
+      response(200, {}, [
+        {
+          id: 'f1',
+          category: 'bug',
+          message: 'Queue bug',
+          current_track: 'Artist — Track',
+          created_at: '2026-01-02T03:04:05Z',
+        },
+        {
+          id: 'f2',
+          category: 'weird',
+          message: 'Other note',
+          current_track: null,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        { id: 'bad' },
+      ]),
+    );
+    const result = await fetchFeedbackFeed({
+      config,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      limit: 25,
+    });
+    expect(result).toEqual({
+      ok: true,
+      items: [
+        {
+          id: 'f1',
+          category: 'bug',
+          message: 'Queue bug',
+          currentTrack: 'Artist — Track',
+          createdAt: '2026-01-02T03:04:05Z',
+        },
+        {
+          id: 'f2',
+          category: 'other',
+          message: 'Other note',
+          currentTrack: null,
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain('https://example.supabase.co/rest/v1/feedback_feed?');
+    expect(url).toContain('select=id,category,message,current_track,created_at');
+    expect(url).toContain('order=created_at.desc');
+    expect(url).toContain('limit=25');
+    expect(url).not.toContain('session_id');
+    expect(url).not.toContain('user_id');
+    expect(url).not.toContain('room_id');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toMatchObject({
+      apikey: 'anon-key',
+      Authorization: 'Bearer anon-key',
+      Accept: 'application/json',
+    });
+  });
+
+  it('returns friendly errors for missing config, missing view, and network failure', async () => {
+    const noConfig = await fetchFeedbackFeed({
+      config: null,
+      fetchImpl: vi.fn() as unknown as typeof fetch,
+    });
+    expect(noConfig.ok).toBe(false);
+    if (!noConfig.ok) expect(noConfig.error).toMatch(/isn’t connected/i);
+
+    const missingView = await fetchFeedbackFeed({
+      config,
+      fetchImpl: vi.fn(async () => response(404)) as unknown as typeof fetch,
+    });
+    expect(missingView.ok).toBe(false);
+    if (!missingView.ok) expect(missingView.error).toMatch(/isn’t available/i);
+
+    const offline = await fetchFeedbackFeed({
+      config,
+      fetchImpl: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }) as unknown as typeof fetch,
+    });
+    expect(offline.ok).toBe(false);
+    if (!offline.ok) expect(offline.error).toMatch(/Couldn’t load community feedback/i);
+
+    const badBody = await fetchFeedbackFeed({
+      config,
+      fetchImpl: vi.fn(async () => response(200, {}, { nope: true })) as unknown as typeof fetch,
+    });
+    expect(badBody.ok).toBe(false);
+    if (!badBody.ok) expect(badBody.error).toMatch(/couldn’t be read/i);
   });
 });

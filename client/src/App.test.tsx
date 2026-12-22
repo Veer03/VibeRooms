@@ -669,4 +669,62 @@ describe('App feedback', () => {
     expect(screen.getAllByText(/feedback service is taking a break/i).length).toBeGreaterThan(1);
     expect(localStorage.getItem('viberooms.feedback.last')).toBeNull();
   });
+
+  it('opens community feedback from the footer and lists shared notes from the public view', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes('/rest/v1/feedback_feed')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => [
+            {
+              id: 'feed-1',
+              category: 'feature',
+              message: 'Please add a sleep timer for rooms.',
+              current_track: 'Artist — Track',
+              created_at: '2026-01-02T03:04:05Z',
+            },
+          ],
+        };
+      }
+      if (url.includes('/api/rooms')) {
+        return { ok: true, status: 200, json: async () => ({ rooms: [] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <MemoryRouter initialEntries={['/rooms']}>
+        <App />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getByText('No public rooms yet.')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Community feedback' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Community feedback');
+    await waitFor(() =>
+      expect(within(dialog).getByText('Please add a sleep timer for rooms.')).toBeInTheDocument(),
+    );
+    expect(within(dialog).getByText('Feature')).toBeInTheDocument();
+    expect(within(dialog).getByText('Artist — Track')).toBeInTheDocument();
+
+    const feedCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/rest/v1/feedback_feed'),
+    );
+    expect(feedCall).toBeTruthy();
+    const url = String(feedCall![0]);
+    expect(url).toContain('select=id,category,message,current_track,created_at');
+    expect(url).not.toContain('session_id');
+    expect(url).not.toContain('user_id');
+    expect(url).not.toContain('room_id');
+
+    // The modal's share action swaps to the submission form.
+    fireEvent.click(within(dialog).getByRole('button', { name: /Share feedback/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toHaveTextContent('Feedback & bug report'),
+    );
+  });
 });

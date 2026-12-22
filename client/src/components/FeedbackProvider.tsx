@@ -7,12 +7,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import CommunityFeedbackModal from './CommunityFeedbackModal';
 import FeedbackModal, { type FeedbackRoomContext } from './FeedbackModal';
 import Toasts, { type Toast } from './Toasts';
 import type { FeedbackCategory } from '../lib/feedback';
 
 type FeedbackContextValue = {
   openFeedback: (category?: FeedbackCategory) => void;
+  openCommunityFeedback: () => void;
   setRoomContext: (context: FeedbackRoomContext | null) => void;
 };
 
@@ -30,6 +32,7 @@ export function useFeedback(): FeedbackContextValue | null {
  */
 export default function FeedbackProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [communityOpen, setCommunityOpen] = useState(false);
   const [initialCategory, setInitialCategory] = useState<FeedbackCategory>('bug');
   const [roomContext, setRoomContextState] = useState<FeedbackRoomContext>({
     roomId: null,
@@ -40,6 +43,16 @@ export default function FeedbackProvider({ children }: { children: ReactNode }) 
 
   const openFeedback = useCallback((category: FeedbackCategory = 'bug') => {
     setInitialCategory(category);
+    setOpen(true);
+  }, []);
+
+  const openCommunityFeedback = useCallback(() => {
+    setCommunityOpen(true);
+  }, []);
+
+  const shareFromCommunity = useCallback(() => {
+    setCommunityOpen(false);
+    setInitialCategory('bug');
     setOpen(true);
   }, []);
 
@@ -66,8 +79,8 @@ export default function FeedbackProvider({ children }: { children: ReactNode }) 
   );
 
   const value = useMemo(
-    () => ({ openFeedback, setRoomContext }),
-    [openFeedback, setRoomContext],
+    () => ({ openFeedback, openCommunityFeedback, setRoomContext }),
+    [openFeedback, openCommunityFeedback, setRoomContext],
   );
 
   return (
@@ -79,6 +92,11 @@ export default function FeedbackProvider({ children }: { children: ReactNode }) 
         initialCategory={initialCategory}
         roomContext={roomContext}
         onResult={handleResult}
+      />
+      <CommunityFeedbackModal
+        open={communityOpen}
+        onClose={() => setCommunityOpen(false)}
+        onShare={shareFromCommunity}
       />
       <Toasts
         toasts={toasts}
