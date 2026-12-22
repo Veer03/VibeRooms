@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { RoomRegistry } from './RoomRegistry.js';
 import { MemoryRoomStore } from '../db/roomStore.js';
+import type { RoomSnapshot } from '../engine/RoomEngine.js';
+
+class SlowMemoryStore extends MemoryRoomStore {
+  private release: (() => void) | null = null;
+  private readonly gate = new Promise<void>((resolve) => {
+    this.release = resolve;
+  });
+
+  releaseSaves() {
+    this.release?.();
+  }
+
+  override async save(snapshot: RoomSnapshot): Promise<void> {
+    await this.gate;
+    await super.save(snapshot);
+  }
+}
 
 const MINUTE = 60_000;
 
@@ -92,6 +109,39 @@ describe('RoomRegistry', () => {
     registry.get(room.id)!.join({ userId: 'u1', nickname: 'Aman', now: 1 });
     expect(await registry.pruneEmpty(1_000 * MINUTE, 120 * MINUTE)).toEqual([]);
     expect(registry.count()).toBe(1);
+  });
+
+  it('deletes occupied rooms on request and removes their snapshot', async () => {
+    const store = new MemoryRoomStore();
+    const registry = new RoomRegistry(store);
+    const room = registry.create({ name: 'Busy Room' });
+    registry.get(room.id)!.join({ userId: 'u1', nickname: 'Aman' });
+    await registry.flush();
+    expect(await store.loadAll()).toHaveLength(1);
+
+    expect(await registry.delete(room.id)).toBe(true);
+    expect(registry.get(room.id)).toBeUndefined();
+    expect(registry.count()).toBe(0);
+    expect(await store.loadAll()).toHaveLength(0);
+    expect(await registry.delete(room.id)).toBe(false);
+  });
+
+  it('does not let an in-flight save or flush resurrect a deleted room', async () => {
+    const store = new SlowMemoryStore();
+    const registry = new RoomRegistry(store);
+    const room = registry.create({ name: 'Racing Room' });
+    registry.get(room.id)!.join({ userId: 'u1', nickname: 'Aman' });
+
+    const flushing = registry.flush();
+    const deletion = registry.delete(room.id);
+    store.releaseSaves();
+    const [flushed] = await Promise.all([flushing, deletion]);
+    expect(flushed).toBe(1);
+    expect(registry.get(room.id)).toBeUndefined();
+
+    await registry.flush();
+    expect(registry.get(room.id)).toBeUndefined();
+    expect(await store.loadAll()).toHaveLength(0);
   });
 
   it('returns a room from randomPublic when one exists', () => {

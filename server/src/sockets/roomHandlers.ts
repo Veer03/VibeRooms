@@ -195,6 +195,30 @@ export function attachRoomHandlers(
       leaveRoom(io, registry, socket, roomId);
     });
 
+    socket.on('room:delete', async (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not delete this room' });
+        return;
+      }
+      if (!engine.isHost(guestId)) {
+        ack?.({ ok: false, error: 'Only the host can delete this room' });
+        return;
+      }
+
+      const roomId = parsed.data.roomId;
+      const deleted = await registry.delete(roomId);
+      if (!deleted) {
+        ack?.({ ok: false, error: 'Room not found' });
+        return;
+      }
+      io.to(roomId).emit('room:deleted', { roomId });
+      clearRoom(io, roomId);
+      ack?.({ ok: true });
+    });
+
     socket.on('chat:send', (payload, ack) => {
       const parsed = chatSchema.safeParse(payload);
       if (!parsed.success) {
@@ -641,6 +665,10 @@ async function resolveAndQueue(
 
   try {
     const resolved = await resolve(value);
+    if (registry.get(roomId) !== engine) {
+      ack?.({ ok: false, error: 'This room was closed' });
+      return;
+    }
     const added = engine.addSongToQueue({
       song: resolved.song,
       source: resolved.source,
@@ -669,6 +697,15 @@ function forceLeave(io: VibeSocketServer, _registry: RoomRegistry, roomId: strin
     const targetData = target.data as RoomSocketData;
     if (joinedIdentity(targetData, roomId) !== userId) continue;
     if (target.rooms.has(roomId)) target.leave(roomId);
+    targetData.joinedRooms?.delete(roomId);
+  }
+}
+
+/** Detach every socket from a room after it has been deleted. */
+function clearRoom(io: VibeSocketServer, roomId: string) {
+  for (const target of io.sockets.sockets.values()) {
+    if (target.rooms.has(roomId)) target.leave(roomId);
+    const targetData = target.data as RoomSocketData;
     targetData.joinedRooms?.delete(roomId);
   }
 }

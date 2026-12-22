@@ -34,6 +34,7 @@
   --live: #1f7a55;
   --live-soft: color-mix(in srgb, var(--live) 13%, transparent);
   --danger: #b3261e;
+  --on-danger: #fff8f0;
   --danger-soft: #f7dcd5;
   --warn: #8a5b05;
   --favorite: #a86f08;
@@ -84,6 +85,7 @@
   --live: #63d488;
   --live-soft: color-mix(in srgb, var(--live) 15%, transparent);
   --danger: #ff8073;
+  --on-danger: #221007;
   --danger-soft: rgba(255, 128, 115, 0.12);
   --warn: #f2c15c;
   --favorite: #f6c453;
@@ -607,6 +609,71 @@
   }
   .btn-danger:hover:not(:disabled) {
     background: var(--danger-soft);
+  }
+  .hold-delete {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--danger) 48%, transparent);
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    color: var(--danger);
+    padding: 0.68rem 1.1rem;
+    font-family: var(--font-sans);
+    font-size: 0.86rem;
+    font-weight: 650;
+    line-height: 1.1;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+    transition:
+      border-color 0.18s ease,
+      box-shadow 0.18s ease,
+      transform 0.18s cubic-bezier(0.2, 1.4, 0.3, 1);
+  }
+  .hold-delete:hover:not(:disabled) {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 22%, transparent);
+  }
+  .hold-delete:active:not(:disabled),
+  .hold-delete.is-holding {
+    transform: scale(0.985);
+  }
+  .hold-delete:focus-visible {
+    outline: 2px solid var(--danger);
+    outline-offset: 2px;
+  }
+  .hold-delete:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .hold-delete__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0%;
+    background: var(--danger);
+    transition: width 0.18s ease-out;
+  }
+  .hold-delete.is-holding .hold-delete__fill {
+    width: 100%;
+    transition: width var(--hold-duration, 1.2s) linear;
+  }
+  .hold-delete__label {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    transition: color 0.15s ease;
+  }
+  .hold-delete.is-holding .hold-delete__label {
+    color: var(--on-danger);
   }
   .btn-sm {
     min-height: 2rem;
@@ -1538,30 +1605,24 @@
     isolation: isolate;
   }
 
-  /* Hero headphones: floats gently over the headline with a layered 3D shadow. */
+  /* Hero headphones: a soft accent behind the live room preview card. */
   .vr-hero-art {
     animation: vr-hero-float 7.5s ease-in-out infinite;
     filter: drop-shadow(0 32px 30px color-mix(in srgb, var(--ink) 30%, transparent))
       drop-shadow(0 4px 0 color-mix(in srgb, var(--ink) 10%, transparent));
     will-change: transform;
   }
-  /* Band and cups sit behind the headline, so let them recede and keep words crisp. */
-  .vr-hero-art--phones {
-    opacity: 0.55;
+  .vr-hero-art--backdrop {
+    opacity: 0.42;
   }
-  .vr-hero-art__halo {
+  .vr-hero-preview-glow {
     background: radial-gradient(
-      circle at 50% 48%,
-      color-mix(in srgb, var(--accent) 30%, transparent) 0,
-      color-mix(in srgb, var(--teal) 18%, transparent) 42%,
+      circle at 52% 46%,
+      color-mix(in srgb, var(--accent) 26%, transparent) 0,
+      color-mix(in srgb, var(--teal) 16%, transparent) 42%,
       transparent 70%
     );
-    filter: blur(22px);
-  }
-  .vr-hero-art__spin {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: vr-spin 18s linear infinite;
+    filter: blur(26px);
   }
 
   /* Closing invitation card shares the glass-lens treatment. */
@@ -2608,7 +2669,6 @@
   .eq > span,
   .vr-float,
   .vr-hero-art,
-  .vr-hero-art__spin,
   .scroll-thread__dot,
   .tactile,
   .tactile__burst,

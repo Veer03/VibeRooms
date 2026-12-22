@@ -43,6 +43,8 @@ export class RoomRegistry {
   private readonly rooms = new Map<string, RoomEngine>();
   /** Serializes writes per room so an older snapshot can never overwrite a newer one. */
   private readonly writes = new Map<string, Promise<void>>();
+  /** Rooms currently being deleted; blocks new persists from resurrecting them. */
+  private readonly deleting = new Set<string>();
   private persistenceWarned = false;
 
   constructor(private readonly store: RoomStore = new NoopRoomStore()) {}
@@ -96,7 +98,7 @@ export class RoomRegistry {
   async flush(): Promise<number> {
     let saved = 0;
     for (const room of this.rooms.values()) {
-      if (!room.isDirty()) continue;
+      if (this.deleting.has(room.id) || !room.isDirty()) continue;
       await this.persist(room);
       saved += 1;
     }
@@ -104,6 +106,7 @@ export class RoomRegistry {
   }
 
   private persist(engine: RoomEngine): Promise<void> {
+    if (this.deleting.has(engine.id)) return Promise.resolve();
     const snapshot = engine.toSnapshot();
     const revision = engine.getRevision();
     const previous = this.writes.get(engine.id) ?? Promise.resolve();
@@ -163,6 +166,33 @@ export class RoomRegistry {
     const rooms = this.listPublic(now);
     if (rooms.length === 0) return null;
     return rooms[Math.floor(Math.random() * rooms.length)] ?? null;
+  }
+
+  /**
+   * Delete a room on the host's request, even while people are still inside.
+   * Waits for any in-flight save, then removes the snapshot so a periodic
+   * flush cannot bring the room back.
+   */
+  async delete(roomId: string): Promise<boolean> {
+    const existing = this.rooms.get(roomId);
+    if (!existing || this.deleting.has(roomId)) return false;
+    this.deleting.add(roomId);
+    try {
+      // Wait for any in-flight save so it cannot resurrect the snapshot.
+      await (this.writes.get(roomId) ?? Promise.resolve());
+      if (this.rooms.has(roomId)) {
+        this.rooms.delete(roomId);
+        this.writes.delete(roomId);
+        try {
+          await this.store.remove(roomId);
+        } catch (error) {
+          console.error(`[persistence] could not delete room ${roomId}`, error);
+        }
+      }
+      return true;
+    } finally {
+      this.deleting.delete(roomId);
+    }
   }
 
   /** Remove a room from memory and its persisted snapshot. */

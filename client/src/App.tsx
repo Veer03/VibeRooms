@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import LobbyPage from './pages/LobbyPage';
 import RoomPage from './pages/RoomPage';
 import LandingPage from './pages/LandingPage';
@@ -118,6 +119,7 @@ export default function App() {
         </Routes>
         <LoveNote open={loveNoteOpen} onClose={() => setLoveNoteOpen(false)} />
       </FeedbackProvider>
+      {import.meta.env.PROD && <Analytics />}
     </>
   );
 }

@@ -347,6 +347,50 @@ describe('room socket handlers', () => {
     expect(registry.get(room.id)?.getPlayback().status).toBe('playing');
   });
 
+  it('lets the host delete a room and notifies everyone inside', async () => {
+    const room = registry.create({
+      name: 'Closing Time',
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member] = await Promise.all([connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+
+    const hostDeleted = waitFor<{ roomId: string }>(host, 'room:deleted');
+    const memberDeleted = waitFor<{ roomId: string }>(member, 'room:deleted');
+    const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      host.emit('room:delete', { roomId: room.id }, resolve);
+    });
+
+    expect(ack.ok).toBe(true);
+    await expect(hostDeleted).resolves.toEqual({ roomId: room.id });
+    await expect(memberDeleted).resolves.toEqual({ roomId: room.id });
+    expect(registry.get(room.id)).toBeUndefined();
+    await expect(join(member, room.id, 'guest-b', 'Sam')).resolves.toBeNull();
+  });
+
+  it('rejects room deletion from non-hosts, including moderators', async () => {
+    const room = registry.create({
+      name: 'Safe Room',
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member] = await Promise.all([connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+    const promote = await new Promise<{ ok: boolean }>((resolve) => {
+      host.emit('mod:role', { roomId: room.id, userId: 'guest-b', role: 'mod' }, resolve);
+    });
+    expect(promote.ok).toBe(true);
+
+    const ack = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      member.emit('room:delete', { roomId: room.id }, resolve);
+    });
+    expect(ack).toEqual({ ok: false, error: 'Only the host can delete this room' });
+    expect(registry.get(room.id)).toBeDefined();
+  });
+
   it('broadcasts a leave and updates members on disconnect', async () => {
     const room = registry.create({ name: 'Test Room' });
     const [a, b] = await Promise.all([connect(), connect()]);

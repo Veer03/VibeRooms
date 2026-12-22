@@ -222,6 +222,11 @@ export default function RoomPage() {
     function onModChanged() {
       refreshInbox();
     }
+    function onRoomDeleted(payload: { roomId: string }) {
+      if (payload.roomId !== roomId) return;
+      setJoined(false);
+      navigate('/rooms');
+    }
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
@@ -238,6 +243,7 @@ export default function RoomPage() {
     socket.on('room:kicked', onKicked);
     socket.on('chat:delete', onChatDelete);
     socket.on('mod:changed', onModChanged);
+    socket.on('room:deleted', onRoomDeleted);
 
     if (socket.connected) joinRoom();
 
@@ -259,6 +265,7 @@ export default function RoomPage() {
       socket.off('room:kicked', onKicked);
       socket.off('chat:delete', onChatDelete);
       socket.off('mod:changed', onModChanged);
+      socket.off('room:deleted', onRoomDeleted);
       setJoined(false);
     };
   }, [roomId, guest.id, guest.nickname]);
@@ -423,6 +430,12 @@ export default function RoomPage() {
   function updateSettings(patch: Partial<RoomSettings>) {
     getSocket().emit('room:settings', { roomId, settings: patch }, (result) => {
       if (!result.ok) notify('error', result.error ?? 'Could not update settings');
+    });
+  }
+
+  function deleteRoom() {
+    getSocket().emit('room:delete', { roomId }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not delete this room');
     });
   }
 
@@ -789,6 +802,7 @@ export default function RoomPage() {
           onDismissReport={dismissReport}
           bans={bans}
           onUnban={unban}
+          onDeleteRoom={deleteRoom}
         />
       )}
 

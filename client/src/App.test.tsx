@@ -60,6 +60,9 @@ describe('App landing page', () => {
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/same moment/i);
     await waitFor(() => expect(screen.getByRole('button', { name: /Join Punjabi Night/ })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Open live room Punjabi Night' })).toBeInTheDocument();
+    expect(screen.queryByText(/Bela queued a pick/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/6 here right now/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: /Start a room/i })[0]!);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -72,6 +75,30 @@ describe('App landing page', () => {
     expect(screen.getAllByRole('heading')[0]).toHaveTextContent('VibeRooms');
     const stored = JSON.parse(localStorage.getItem('viberooms.guest') ?? '{}');
     expect(stored.nickname).toBe('Aman');
+  });
+
+  it('shows an honest hero preview fallback when no rooms are live', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes('/api/rooms')) {
+          return { ok: true, json: async () => ({ rooms: [] }) };
+        }
+        return { ok: true, json: async () => ({ ok: true }) };
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Nothing live yet')).toBeInTheDocument();
+    expect(screen.getByText('Your room could be here.')).toBeInTheDocument();
+    expect(screen.getByText(/This is a preview/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Bela queued a pick/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/6 here right now/i)).not.toBeInTheDocument();
   });
 
   it('pings /health on load to wake a sleeping server', async () => {

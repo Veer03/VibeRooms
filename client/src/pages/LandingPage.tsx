@@ -26,11 +26,11 @@ import NicknameSheet from '../components/NicknameSheet';
 import {
   HeadphonesArt,
   HeroPhonesArt,
-  HeroPlayDiscArt,
   RoomPulseArt,
   ScreenArt,
   VinylArt,
 } from '../components/landing/LandingArt';
+import HeroRoomPreview from '../components/landing/HeroRoomPreview';
 import { apiGet } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
 import { useDelayedLoading, useScrolled } from '../lib/hooks';
@@ -195,6 +195,8 @@ export default function LandingPage() {
   const liveRooms = [...rooms]
     .sort((a, b) => b.listenerCount - a.listenerCount || Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, 6);
+  const featuredRoom = liveRooms[0] ?? null;
+  const otherLiveRooms = liveRooms.slice(1, 4);
 
   return (
     <div className="relative min-h-dvh overflow-x-clip text-ink">
@@ -251,129 +253,89 @@ export default function LandingPage() {
           onPointerLeave={onHeroPointerLeave}
           className="relative isolate overflow-hidden"
         >
-          <div className="mx-auto flex w-full max-w-5xl flex-col items-center px-4 pb-14 pt-12 text-center sm:px-6 sm:pb-20 sm:pt-16">
-            <MaskReveal>
-              <p className="vr-eyebrow inline-flex items-center gap-2">
-                <EqBars playing className="text-live" />
-                Listen &amp; watch together
-              </p>
-            </MaskReveal>
+          <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-12 pt-10 sm:px-6 sm:pb-16 sm:pt-14 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:gap-10 lg:pb-16 lg:pt-16">
+            <div className="relative z-10 flex flex-col items-start text-left">
+              <MaskReveal>
+                <p className="vr-eyebrow inline-flex items-center gap-2">
+                  <EqBars playing className="text-live" />
+                  Listen &amp; watch together
+                </p>
+              </MaskReveal>
 
-            <div className="relative mt-5 w-full">
-              <MaskReveal delay={0.08} y={28} className="relative z-10">
-                <h1 className="text-balance font-display text-[clamp(2.8rem,8.4vw,6.6rem)] font-semibold leading-[0.92] tracking-[-0.045em]">
+              <MaskReveal delay={0.08} y={28}>
+                <h1 className="mt-5 text-balance font-display text-[clamp(2.75rem,7.2vw,5.8rem)] font-semibold leading-[0.93] tracking-[-0.045em]">
                   The same moment,
                   <span className="block italic text-accent">played together.</span>
                 </h1>
               </MaskReveal>
 
-              {/* Headphone band and cups sit behind the headline so every word reads cleanly */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center"
-              >
-                <motion.div
-                  initial={reduced ? false : { y: -48, opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 68, damping: 14, delay: 0.12 }}
-                  style={{ x: parallaxX, y: parallaxY }}
-                  className="relative w-[min(72vw,17rem)] sm:w-[min(44vw,22rem)]"
-                >
-                  <span className="vr-hero-art__halo absolute inset-[10%] rounded-full" />
-                  <div className="vr-hero-art vr-hero-art--phones relative">
-                    <HeroPhonesArt className="h-auto w-full" />
-                  </div>
-                </motion.div>
-              </div>
+              <MaskReveal delay={0.16}>
+                <p className="mt-6 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted">
+                  Music and watch parties in one shared room. No account — just pick a name.
+                </p>
+              </MaskReveal>
 
-              {/* Play disc stays in front of the center words for the layered 3D feel */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
-              >
-                <motion.div
-                  initial={reduced ? false : { y: -48, opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 68, damping: 14, delay: 0.12 }}
-                  style={{ x: parallaxX, y: parallaxY }}
-                  className="relative w-[min(72vw,17rem)] sm:w-[min(44vw,22rem)]"
-                >
-                  <div className="vr-hero-art vr-hero-art--disc relative">
-                    <HeroPlayDiscArt className="h-auto w-full" />
-                  </div>
-                </motion.div>
-              </div>
+              <MaskReveal delay={0.22}>
+                <div className="mt-7 flex flex-wrap items-center gap-3">
+                  <Magnetic>
+                    <TactileButton
+                      type="button"
+                      onClick={() => openEntry('/rooms?create=1')}
+                      className="btn btn-primary px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--btn-bg)]"
+                    >
+                      Start a room
+                      <Icon name="arrowRight" size={17} />
+                    </TactileButton>
+                  </Magnetic>
+                  <a href="#rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
+                    <span className="live-dot" aria-hidden="true" />
+                    See who&apos;s live
+                  </a>
+                </div>
+              </MaskReveal>
 
-              {/* Two floating room pills */}
-              <motion.div
-                initial={reduced ? false : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.5, duration: 0.5 }}
-                className="pointer-events-none absolute left-2 top-[10%] z-30 hidden -rotate-6 md:block xl:-left-[8%]"
-              >
-                <div className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur">
-                  <span className="grid h-7 w-7 place-items-center rounded-full bg-teal text-[0.62rem] font-bold text-[var(--on-teal)]">
-                    B
+              <MaskReveal delay={0.3}>
+                <p className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.78rem] text-faint">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon name="check" size={13} /> No account
                   </span>
-                  <span>
-                    <span className="font-semibold">Bela</span>{' '}
-                    <span className="text-muted">queued a pick</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon name="check" size={13} /> Works on your phone
                   </span>
-                </div>
-              </motion.div>
-              <motion.div
-                initial={reduced ? false : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.66, duration: 0.5 }}
-                className="pointer-events-none absolute right-2 top-[58%] z-30 hidden rotate-3 md:block xl:-right-[8%]"
-              >
-                <div
-                  className="vr-float flex items-center gap-2 rounded-2xl border border-line bg-surface/90 px-3 py-2 text-xs shadow-lg backdrop-blur"
-                  style={{ animationDelay: '-2.8s' }}
-                >
-                  <span className="live-dot" aria-hidden="true" />
-                  <span className="font-semibold">6 here</span>
-                  <span className="text-muted">right now</span>
-                </div>
-              </motion.div>
+                </p>
+              </MaskReveal>
             </div>
 
-            <MaskReveal delay={0.18} className="relative z-30">
-              <p className="mx-auto mt-8 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted">
-                Music and watch parties in one shared room. No account — just pick a name.
-              </p>
-            </MaskReveal>
-            <MaskReveal delay={0.26} className="relative z-30">
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-                <Magnetic>
-                  <TactileButton
-                    type="button"
-                    onClick={() => openEntry('/rooms?create=1')}
-                    className="btn btn-primary px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--btn-bg)]"
-                  >
-                    Start a room
-                    <Icon name="arrowRight" size={17} />
-                  </TactileButton>
-                </Magnetic>
-                <a href="#rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
-                  <span className="live-dot" aria-hidden="true" />
-                  See who&apos;s live
-                </a>
+            <motion.div
+              initial={reduced ? false : { opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+              className="relative z-10 mx-auto w-full max-w-[31rem]"
+            >
+              <div
+                aria-hidden="true"
+                className="vr-hero-preview-glow pointer-events-none absolute -inset-8 z-0 rounded-full"
+              />
+              <motion.div
+                aria-hidden="true"
+                style={{ x: parallaxX, y: parallaxY }}
+                className="pointer-events-none absolute -inset-x-10 -top-16 z-0"
+              >
+                <HeroPhonesArt className="vr-hero-art vr-hero-art--backdrop h-auto w-full" />
+              </motion.div>
+              <div className="relative z-10">
+                <HeroRoomPreview
+                  room={featuredRoom}
+                  otherRooms={otherLiveRooms}
+                  loading={roomsLoading}
+                  unavailable={roomsError && liveRooms.length === 0}
+                  onOpen={openRoom}
+                />
               </div>
-            </MaskReveal>
-            <MaskReveal delay={0.34} className="relative z-30">
-              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[0.78rem] text-faint">
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="check" size={13} /> No account
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="check" size={13} /> Works on your phone
-                </span>
-              </p>
-            </MaskReveal>
+            </motion.div>
           </div>
 
-          <div className="mx-auto flex max-w-6xl items-center justify-center pb-8">
+          <div className="mx-auto flex max-w-6xl items-center justify-center pb-6 sm:pb-8">
             <ScrollThread />
           </div>
         </section>

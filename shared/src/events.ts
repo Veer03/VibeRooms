@@ -18,6 +18,10 @@ export type ClientToServerEvents = {
     ack?: (state: RoomState | null) => void,
   ) => void;
   'room:leave': (payload: { roomId: string }) => void;
+  'room:delete': (
+    payload: { roomId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
   'chat:send': (payload: { roomId: string; body: string }, ack?: (result: { ok: boolean; error?: string }) => void) => void;
   'queue:add': (
     payload: { roomId: string; link: string },
@@ -109,6 +113,7 @@ export type ServerToClientEvents = {
   'reaction': (payload: Reaction) => void;
   'room:settingsUpdated': (payload: { roomId: string; settings: RoomSettings }) => void;
   'room:kicked': (payload: { roomId: string; userId: string; reason: 'kicked' | 'banned' }) => void;
+  'room:deleted': (payload: { roomId: string }) => void;
   'chat:delete': (payload: { roomId: string; messageId: string }) => void;
   /** A moderation-related change happened; mods should refresh their inbox. */
   'mod:changed': (payload: { roomId: string }) => void;
