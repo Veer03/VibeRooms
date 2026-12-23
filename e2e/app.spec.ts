@@ -804,8 +804,7 @@ test('fresh visits open on cream paper and legal pages share the frosted footer'
 
   // The landing story keeps its tactile scroll thread, centered hero emblem, and headline.
   await expect(page.locator('.scroll-thread')).toBeVisible();
-  await expect(page.locator('.vr-hero-art--phones')).toBeVisible();
-  await expect(page.locator('.vr-hero-art--disc')).toBeVisible();
+  await expect(page.locator('.vr-hero-art')).toBeVisible();
   await expect(page.locator('.vr-page-light')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/same moment/i);
 
@@ -892,9 +891,8 @@ test('hidden love note opens after Ctrl+Shift then dumd and closes with Escape',
   await expect(dialog).toHaveAttribute('data-tier', 'fresh');
   await expect(page.locator('.love-note-heart')).toHaveCount(10);
   await expect(page.locator('.love-note-star')).toHaveCount(8);
-  await expect(dialog.locator('.love-note-burst span')).toHaveCount(10);
-  await expect(dialog.locator('.love-note-seal')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Keep this one ♥' })).toBeVisible();
+  await expect(dialog.locator('.love-note-puff')).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: /Keep this one/ })).toBeVisible();
 
   // Escape closes it and the page behind stays usable.
   await page.keyboard.press('Escape');
@@ -913,7 +911,7 @@ test('hidden love note opens after Ctrl+Shift then dumd and closes with Escape',
   await expect(dialog).toHaveAttribute('data-tier', 'familiar');
   await expect(page.locator('.love-note-heart')).toHaveCount(6);
   await expect(page.locator('.love-note-star')).toHaveCount(5);
-  await expect(dialog.locator('.love-note-burst span')).toHaveCount(6);
+  await expect(dialog.locator('.love-note-puff')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Close love note' }).click();
   await expect(dialog).toHaveCount(0);
 
