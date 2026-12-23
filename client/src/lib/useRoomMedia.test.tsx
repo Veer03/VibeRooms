@@ -232,4 +232,60 @@ describe('useRoomMedia', () => {
 
     expect(trackOf(stream)?.stopped).toBe(true);
   });
+
+  it('clears the audio alert on the next user gesture once playback is allowed', async () => {
+    const { socket } = makeSocket();
+    const { result } = renderHook((props) => useRoomMedia(props), {
+      initialProps: makeProps({ socket }),
+    });
+    const play = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('NotAllowedError'))
+      .mockResolvedValue(undefined);
+    const element = {
+      muted: false,
+      paused: true,
+      srcObject: {},
+      play,
+    } as unknown as HTMLMediaElement;
+
+    await act(async () => {
+      result.current.registerMedia('voice:peer', element);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(result.current.audioBlocked).toBe(true);
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pointerdown'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(result.current.audioBlocked).toBe(false);
+  });
+
+  it('ignores silent or empty audio sinks when checking autoplay', async () => {
+    const { socket } = makeSocket();
+    const { result } = renderHook((props) => useRoomMedia(props), {
+      initialProps: makeProps({ socket }),
+    });
+    const play = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('NotAllowedError'));
+
+    await act(async () => {
+      result.current.registerMedia(
+        'muted',
+        { muted: true, paused: true, srcObject: {}, play } as unknown as HTMLMediaElement,
+      );
+      result.current.registerMedia(
+        'empty',
+        { muted: false, paused: true, srcObject: null, play } as unknown as HTMLMediaElement,
+      );
+      await Promise.resolve();
+    });
+
+    expect(play).not.toHaveBeenCalled();
+    expect(result.current.audioBlocked).toBe(false);
+  });
 });

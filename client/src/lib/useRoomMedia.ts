@@ -35,6 +35,7 @@ type PeerEntry = {
   remoteDescriptionSet: boolean;
   streams: RemoteMediaStreams;
   closed: boolean;
+  createdAt: number;
 };
 
 type UseRoomMediaOptions = {
@@ -271,6 +272,40 @@ export function useRoomMedia({
     for (const entry of peersRef.current.values()) attachLocalTracks(entry);
   }, [attachLocalTracks]);
 
+  const syncRemoteTracks = useCallback((peerId: string, entry: PeerEntry) => {
+    if (entry.closed) return;
+    let changed = false;
+    const transceivers = entry.pc.getTransceivers();
+    transceivers.forEach((transceiver, index) => {
+      const track = transceiver.receiver?.track ?? null;
+      if (!track) return;
+      let key: keyof RemoteMediaStreams;
+      if (index === VOICE) key = 'voice';
+      else if (index === CAMERA) key = 'camera';
+      else if (index === SCREEN_VIDEO || index === SCREEN_AUDIO) key = 'screen';
+      else return;
+      let stream = entry.streams[key];
+      if (!stream) {
+        stream = new MediaStream();
+        entry.streams[key] = stream;
+        changed = true;
+      }
+      if (!stream.getTracks().includes(track)) {
+        stream.addTrack(track);
+        changed = true;
+      }
+    });
+    if (!changed) return;
+    setRemote((prev) => ({
+      ...prev,
+      [peerId]: {
+        voice: entry.streams.voice,
+        camera: entry.streams.camera,
+        screen: entry.streams.screen,
+      },
+    }));
+  }, []);
+
   const createPeer = useCallback(
     (peerId: string) => {
       const pc = new RTCPeerConnection({ iceServers: iceServers() });
@@ -281,6 +316,7 @@ export function useRoomMedia({
         remoteDescriptionSet: false,
         streams: { voice: null, camera: null, screen: null },
         closed: false,
+        createdAt: Date.now(),
       };
       pendingSignalsRef.current.delete(peerId);
       peersRef.current.set(peerId, entry);
@@ -306,7 +342,7 @@ export function useRoomMedia({
           stream = new MediaStream();
           entry.streams[key] = stream;
         }
-        stream.addTrack(event.track);
+        if (!stream.getTracks().includes(event.track)) stream.addTrack(event.track);
         setRemote((prev) => ({
           ...prev,
           [peerId]: {
@@ -375,6 +411,9 @@ export function useRoomMedia({
         await entry.pc.setRemoteDescription({ type: 'offer', sdp });
         if (entry.closed) return;
         entry.remoteDescriptionSet = true;
+        // The remote answer may not include an msid for transceivers that were
+        // silent at negotiation time, so bind the receiver tracks explicitly.
+        syncRemoteTracks(peerId, entry);
         entry.senders = entry.pc.getTransceivers().map((transceiver) => transceiver.sender);
         attachLocalTracks(entry);
         const answer = await entry.pc.createAnswer();
@@ -387,7 +426,7 @@ export function useRoomMedia({
         if (peersRef.current.get(peerId) === entry) closePeer(peerId);
       }
     },
-    [attachLocalTracks, closePeer, createPeer, flushCandidates, sendSignal],
+    [attachLocalTracks, closePeer, createPeer, flushCandidates, sendSignal, syncRemoteTracks],
   );
 
   const handleAnswer = useCallback(
@@ -397,12 +436,15 @@ export function useRoomMedia({
       try {
         await entry.pc.setRemoteDescription({ type: 'answer', sdp });
         entry.remoteDescriptionSet = true;
+        // Bind every receiver track even when the answerer was silent when the
+        // connection was negotiated (replaceTrack later needs no renegotiation).
+        syncRemoteTracks(peerId, entry);
         await flushCandidates(entry);
       } catch {
         if (peersRef.current.get(peerId) === entry) closePeer(peerId);
       }
     },
-    [closePeer, flushCandidates],
+    [closePeer, flushCandidates, syncRemoteTracks],
   );
 
   const handleIce = useCallback(
@@ -476,6 +518,35 @@ export function useRoomMedia({
         void initiateOffer(peerId);
       }
     }
+
+    // Watchdog: if an offer was lost or a connection stalled, the initiator
+    // retries with a fresh negotiation. Both sides still tear down on leave.
+    const retryTimer = window.setInterval(() => {
+      const localActiveNow =
+        localFlagsRef.current.voice || localFlagsRef.current.camera || localFlagsRef.current.screen;
+      for (const member of members) {
+        const peerId = member.userId;
+        if (peerId === guestId || guestId >= peerId) continue;
+        const remoteState = mediaStates.find((state) => state.userId === peerId);
+        const remoteActiveNow = Boolean(
+          remoteState?.voice || remoteState?.camera || remoteState?.screen,
+        );
+        if (!localActiveNow && !remoteActiveNow) continue;
+        const entry = peersRef.current.get(peerId);
+        if (!entry) {
+          void initiateOffer(peerId);
+          continue;
+        }
+        const state = entry.pc.connectionState;
+        const stale = Date.now() - entry.createdAt > 8_000;
+        if (state === 'failed' || state === 'closed' || (stale && state !== 'connected')) {
+          closePeer(peerId);
+          void initiateOffer(peerId);
+        }
+      }
+    }, 4_000);
+
+    return () => window.clearInterval(retryTimer);
   }, [joined, connected, members, mediaStates, local, guestId, closePeer, initiateOffer]);
 
   // If a host revokes permission (or mutes everyone), stop the local track now.
@@ -615,28 +686,63 @@ export function useRoomMedia({
     else await acquire('screen');
   }, [acquire, stopKindLocal]);
 
-  const registerMedia = useCallback((id: string, element: HTMLMediaElement | null) => {
-    if (!element) {
-      mediaElsRef.current.delete(id);
-      return;
-    }
-    mediaElsRef.current.set(id, element);
-    if (element.muted) return;
-    const attempt = element.play?.();
-    if (attempt && typeof attempt.catch === 'function') {
-      attempt.catch(() => setAudioBlocked(true));
-    }
+  const retryAudio = useCallback(async () => {
+    const elements = [...mediaElsRef.current.values()].filter(
+      (element) => Boolean(element.srcObject) && !element.muted,
+    );
+    const results = await Promise.all(
+      elements.map((element) => {
+        try {
+          const attempt = element.play?.();
+          if (attempt && typeof attempt.then === 'function') {
+            return attempt.then(
+              () => true,
+              () => false,
+            );
+          }
+          return Promise.resolve(!element.paused);
+        } catch {
+          return Promise.resolve(false);
+        }
+      }),
+    );
+    const blocked = results.some((ok) => !ok);
+    setAudioBlocked(blocked);
+    return !blocked;
   }, []);
 
+  const registerMedia = useCallback(
+    (id: string, element: HTMLMediaElement | null) => {
+      if (!element) {
+        mediaElsRef.current.delete(id);
+        if (mediaElsRef.current.size === 0) setAudioBlocked(false);
+        return;
+      }
+      mediaElsRef.current.set(id, element);
+      if (element.muted || !element.srcObject) return;
+      void retryAudio();
+    },
+    [retryAudio],
+  );
+
   const resumeAudio = useCallback(() => {
-    const attempts = [...mediaElsRef.current.values()].map((element) =>
-      element.play?.().catch(() => Promise.reject(new Error('blocked'))),
-    );
-    Promise.allSettled(attempts).then((results) => {
-      const stillBlocked = results.some((result) => result.status === 'rejected');
-      setAudioBlocked(stillBlocked);
-    });
-  }, []);
+    void retryAudio();
+  }, [retryAudio]);
+
+  // Browsers may block the first remote audio until the viewer interacts with
+  // the page. Retry on any gesture so the alert clears once sound is allowed.
+  useEffect(() => {
+    if (!audioBlocked) return;
+    function unlock() {
+      void retryAudio();
+    }
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    return () => {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    };
+  }, [audioBlocked, retryAudio]);
 
   const stopAll = useCallback(() => {
     cleanupAll();

@@ -21,5 +21,7 @@ export default function MediaAudioSink({ id, stream, registerMedia }: Props) {
     };
   }, [id, stream, registerMedia]);
 
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+  return (
+    <audio ref={audioRef} data-media-sink={id} autoPlay playsInline className="hidden" />
+  );
 }

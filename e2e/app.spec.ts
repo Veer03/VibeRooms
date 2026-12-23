@@ -80,7 +80,7 @@ async function openChat(page: Page) {
 }
 
 async function openHostTools(page: Page) {
-  await page.getByRole('button', { name: 'Host tools' }).click();
+  await page.getByRole('button', { name: 'Host tools', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 }
 

@@ -82,4 +82,17 @@ describe('MediaBar', () => {
     fireEvent.click(screen.getByRole('button', { name: /Enable room audio/i }));
     expect(props.onResumeAudio).toHaveBeenCalledTimes(1);
   });
+
+  it('renders an inline variant without the voice-off hint text', () => {
+    renderBar({
+      variant: 'inline',
+      isPrivate: true,
+      permissions: { voice: false, camera: false, screen: false },
+    });
+    expect(screen.getByRole('group', { name: 'Voice and media controls' })).toHaveClass(
+      'media-inline',
+    );
+    expect(screen.queryByText('Voice is off')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Voice is off/i })).toBeDisabled();
+  });
 });

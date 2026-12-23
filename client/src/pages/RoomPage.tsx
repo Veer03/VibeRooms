@@ -50,8 +50,28 @@ import { useFeedback } from '../components/FeedbackProvider';
 type RightTab = 'chat' | 'people';
 type MobileTab = 'queue' | 'chat' | 'people';
 
+const CAMERAS_PREF_KEY = 'viberooms.camerasHidden';
+const QUEUE_PREF_KEY = 'viberooms.queueCollapsed';
+
 const NO_MEMBERS: RoomState['members'] = [];
 const NO_MEDIA: MediaState[] = [];
+
+function readBoolPref(key: string): boolean | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? null : raw === '1';
+  } catch {
+    return null;
+  }
+}
+
+function writeBoolPref(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // Storage can be unavailable in private browsing; the toggle still works.
+  }
+}
 
 export default function RoomPage() {
   const { roomId = '' } = useParams();
@@ -78,6 +98,12 @@ export default function RoomPage() {
   const [hostOpen, setHostOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const [camerasHidden, setCamerasHidden] = useState(
+    () => readBoolPref(CAMERAS_PREF_KEY) ?? false,
+  );
+  const [queueCollapsedPref, setQueueCollapsedPref] = useState<boolean | null>(() =>
+    readBoolPref(QUEUE_PREF_KEY),
+  );
   const toastId = useRef(0);
   /** True while this viewer is in Theater mode (the stage covers the panels). */
   const theaterActiveRef = useRef(false);
@@ -502,6 +528,23 @@ export default function RoomPage() {
     });
   }
 
+  function toggleCamerasHidden() {
+    setCamerasHidden((prev) => {
+      const next = !prev;
+      writeBoolPref(CAMERAS_PREF_KEY, next);
+      return next;
+    });
+  }
+
+  function toggleQueueCollapsed() {
+    setQueueCollapsedPref((prev) => {
+      const current = prev ?? (state?.room.kind === 'watch');
+      const next = !current;
+      writeBoolPref(QUEUE_PREF_KEY, next);
+      return next;
+    });
+  }
+
   function deleteRoom() {
     getSocket().emit('room:delete', { roomId }, (result) => {
       if (!result.ok) notify('error', result.error ?? 'Could not delete this room');
@@ -590,6 +633,24 @@ export default function RoomPage() {
     </span>
   ));
 
+  const mediaBar = (variant: 'bar' | 'inline' = 'bar') => (
+    <MediaBar
+      variant={variant}
+      local={media.local}
+      permissions={mediaPermissions}
+      busy={media.busy}
+      audioBlocked={media.audioBlocked}
+      isPrivate={isPrivate}
+      isHost={isHost}
+      anyVoiceActive={anyVoiceActive}
+      onToggleVoice={() => void media.toggleVoice()}
+      onToggleCamera={() => void media.toggleCamera()}
+      onToggleScreen={() => void media.toggleScreen()}
+      onResumeAudio={media.resumeAudio}
+      onMuteAll={muteAllMics}
+    />
+  );
+
   const stage = (
     <StageCard
       playback={state.playback}
@@ -634,35 +695,25 @@ export default function RoomPage() {
             }
           : null
       }
-      presenceRail={
-        <PresenceRail
-          members={state.members}
-          currentUserId={guest.id}
-          activeFlags={media.activeFlags}
-          streams={media.localStreams}
-        />
-      }
+      mediaControls={isDesktop ? mediaBar('inline') : undefined}
     />
   );
 
-  const mediaBar = (
-    <MediaBar
-      local={media.local}
-      permissions={mediaPermissions}
-      busy={media.busy}
-      audioBlocked={media.audioBlocked}
-      isPrivate={isPrivate}
-      isHost={isHost}
-      anyVoiceActive={anyVoiceActive}
-      onToggleVoice={() => void media.toggleVoice()}
-      onToggleCamera={() => void media.toggleCamera()}
-      onToggleScreen={() => void media.toggleScreen()}
-      onResumeAudio={media.resumeAudio}
-      onMuteAll={muteAllMics}
+  const presenceDock = (variant: 'rail' | 'strip') => (
+    <PresenceRail
+      members={state.members}
+      currentUserId={guest.id}
+      activeFlags={media.activeFlags}
+      streams={media.localStreams}
+      hidden={camerasHidden}
+      onToggleHidden={toggleCamerasHidden}
+      variant={variant}
     />
   );
 
-  const queuePanel = (withAdd: boolean, embedded = false) => (
+  const queueCollapsed = queueCollapsedPref ?? state.room.kind === 'watch';
+
+  const queuePanel = (withAdd: boolean, embedded = false, collapsible = false) => (
     <QueuePanel
       queue={state.queue}
       currentUserId={guest.id}
@@ -673,6 +724,9 @@ export default function RoomPage() {
       onToggleFavorite={(song) => toggleFavorite(song)}
       onAdd={withAdd ? () => setAddOpen(true) : undefined}
       embedded={embedded}
+      collapsible={collapsible}
+      collapsed={collapsible && queueCollapsed}
+      onToggleCollapsed={collapsible ? toggleQueueCollapsed : undefined}
     />
   );
 
@@ -892,15 +946,17 @@ export default function RoomPage() {
       {isDesktop ? (
         <>
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_380px]">
-            {/* Stage + media bar + queue tray */}
+            {/* Stage + collapsible queue tray */}
             <div className="flex min-h-0 flex-col gap-3">
               {stage}
-              {mediaBar}
-              <div className="h-[10rem] shrink-0">{queuePanel(true)}</div>
+              <div className={`queue-tray shrink-0 ${queueCollapsed ? 'is-collapsed' : ''}`}>
+                {queuePanel(true, false, true)}
+              </div>
             </div>
 
-            {/* Chat / People rail */}
+            {/* Chat / People rail, with cameras docked above the tabs */}
             <aside className="flex min-h-0 flex-col overflow-hidden rounded-[1.15rem] border border-line bg-surface">
+              {presenceDock('rail')}
               <div className="shrink-0 border-b border-line p-1.5">
                 <SegmentedControl
                   role="tablist"
@@ -927,8 +983,9 @@ export default function RoomPage() {
       ) : (
         <div className="mobile-room-content flex min-h-0 flex-1 flex-col gap-2">
           {stage}
-          {mediaBar}
+          {mediaBar('bar')}
           <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+            {presenceDock('strip')}
             <div className="shrink-0 border-b border-line p-1.5">
               <SegmentedControl
                 role="tablist"

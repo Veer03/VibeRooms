@@ -16,6 +16,8 @@ type Props = {
   onToggleScreen: () => void;
   onResumeAudio: () => void;
   onMuteAll: () => void;
+  /** "inline" drops the labels and card chrome so it can sit in the stage header. */
+  variant?: 'bar' | 'inline';
 };
 
 export default function MediaBar({
@@ -31,7 +33,9 @@ export default function MediaBar({
   onToggleScreen,
   onResumeAudio,
   onMuteAll,
+  variant = 'bar',
 }: Props) {
+  const inline = variant === 'inline';
   const voiceTitle = local.voice
     ? 'Turn your microphone off'
     : permissions.voice
@@ -55,7 +59,11 @@ export default function MediaBar({
         : 'Screen share is off in this room';
 
   return (
-    <div className="media-bar card-soft" role="group" aria-label="Voice and media controls">
+    <div
+      className={inline ? 'media-inline' : 'media-bar card-soft'}
+      role="group"
+      aria-label="Voice and media controls"
+    >
       <div className="media-bar__buttons">
         <TactileButton
           type="button"
@@ -64,7 +72,9 @@ export default function MediaBar({
           aria-label={voiceTitle}
           title={voiceTitle}
           disabled={busy !== null || (!permissions.voice && !local.voice)}
-          className={`media-toggle ${local.voice ? 'is-on' : ''}`}
+          className={`media-toggle ${inline ? 'media-toggle--compact' : ''} ${
+            local.voice ? 'is-on' : ''
+          }`}
         >
           <Icon name={local.voice ? 'mic' : 'micOff'} size={16} />
           <span className="media-toggle__label">
@@ -81,7 +91,9 @@ export default function MediaBar({
               aria-label={cameraTitle}
               title={cameraTitle}
               disabled={busy !== null || (!permissions.camera && !local.camera)}
-              className={`media-toggle ${local.camera ? 'is-on' : ''}`}
+              className={`media-toggle ${inline ? 'media-toggle--compact' : ''} ${
+                local.camera ? 'is-on' : ''
+              }`}
             >
               <Icon name={local.camera ? 'camera' : 'cameraOff'} size={16} />
               <span className="media-toggle__label">
@@ -96,7 +108,9 @@ export default function MediaBar({
               aria-label={screenTitle}
               title={screenTitle}
               disabled={busy !== null || (!permissions.screen && !local.screen)}
-              className={`media-toggle media-toggle--accent ${local.screen ? 'is-on' : ''}`}
+              className={`media-toggle media-toggle--accent ${
+                inline ? 'media-toggle--compact' : ''
+              } ${local.screen ? 'is-on' : ''}`}
             >
               <Icon name={local.screen ? 'screen' : 'screenOff'} size={16} />
               <span className="media-toggle__label">
@@ -120,7 +134,7 @@ export default function MediaBar({
           </button>
         )}
 
-        {!audioBlocked && !permissions.voice && !local.voice && (
+        {!inline && !audioBlocked && !permissions.voice && !local.voice && (
           <span className="media-bar__hint">
             <Icon name="lock" size={12} />
             <span>{isHost ? 'Voice is off — enable in Host tools' : 'Voice is off'}</span>

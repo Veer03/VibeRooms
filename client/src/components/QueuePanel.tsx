@@ -23,6 +23,10 @@ type Props = {
   onAdd?: () => void;
   /** Drop the outer card chrome when the panel already sits inside one. */
   embedded?: boolean;
+  /** Show a chevron to fold the tray down to its header. */
+  collapsible?: boolean;
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
 };
 
 export default function QueuePanel({
@@ -35,6 +39,9 @@ export default function QueuePanel({
   onToggleFavorite,
   onAdd,
   embedded = false,
+  collapsible = false,
+  collapsed = false,
+  onToggleCollapsed,
 }: Props) {
   return (
     <section
@@ -44,15 +51,33 @@ export default function QueuePanel({
     >
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <h2 className="vr-panel-title">Up next ({queue.length})</h2>
-        {onAdd ? (
-          <TactileButton type="button" onClick={onAdd} className="btn btn-secondary btn-xs">
-            <Icon name="plus" size={12} />
-            Add to queue
-          </TactileButton>
-        ) : null}
+        <div className="flex items-center gap-1.5">
+          {onAdd ? (
+            <TactileButton type="button" onClick={onAdd} className="btn btn-secondary btn-xs">
+              <Icon name="plus" size={12} />
+              Add to queue
+            </TactileButton>
+          ) : null}
+          {collapsible && onToggleCollapsed ? (
+            <TactileButton
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? 'Expand queue' : 'Collapse queue'}
+              title={collapsed ? 'Show queue' : 'Hide queue'}
+              className="btn btn-ghost btn-icon !h-7 !w-7 rounded-full"
+            >
+              <Icon
+                name="chevronDown"
+                size={14}
+                className={`transition-transform duration-200 ${collapsed ? '-rotate-90' : ''}`}
+              />
+            </TactileButton>
+          ) : null}
+        </div>
       </div>
 
-      {queue.length === 0 ? (
+      {!collapsed && (queue.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center">
           <p className="text-sm text-muted">Queue is empty. Add a song or video.</p>
           {onAdd && (
@@ -134,7 +159,7 @@ export default function QueuePanel({
             );
           })}
         </ul>
-      )}
+      ))}
     </section>
   );
 }

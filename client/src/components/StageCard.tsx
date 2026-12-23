@@ -35,8 +35,8 @@ type Props = {
     isLocal: boolean;
     hasAudio: boolean;
   } | null;
-  /** Camera bubbles + voice avatars docked over the Stage. */
-  presenceRail?: ReactNode;
+  /** Mic/camera/share toggles folded into the stage header on desktop. */
+  mediaControls?: ReactNode;
 };
 
 const REACTIONS = ['🔥', '❤️', '😂', '🎉', '👏'];
@@ -66,7 +66,7 @@ export default function StageCard({
   onTheaterChange,
   reactionLayer,
   screenShare,
-  presenceRail,
+  mediaControls,
 }: Props) {
   const kindMeta = roomKindMeta(roomKind);
   const hasSong = Boolean(playback.song);
@@ -144,7 +144,8 @@ export default function StageCard({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {mediaControls}
           {hasSong && onToggleFavorite && (
             <TactileButton
               type="button"
@@ -217,7 +218,6 @@ export default function StageCard({
             hasAudio={screenShare.hasAudio}
           />
         )}
-        {presenceRail}
       </div>
 
       {/* Progress + controls */}
