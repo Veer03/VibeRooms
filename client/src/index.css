@@ -1536,24 +1536,21 @@
     isolation: isolate;
   }
 
-  /* Hero headphones: a soft accent behind the live room preview card. */
+  /* Hero headphones: the floating centerpiece beside the headline. */
   .vr-hero-art {
     animation: vr-hero-float 7.5s ease-in-out infinite;
     filter: drop-shadow(0 32px 30px color-mix(in srgb, var(--ink) 30%, transparent))
       drop-shadow(0 4px 0 color-mix(in srgb, var(--ink) 10%, transparent));
     will-change: transform;
   }
-  .vr-hero-art--backdrop {
-    opacity: 0.42;
-  }
-  .vr-hero-preview-glow {
+  .vr-hero-art-glow {
     background: radial-gradient(
       circle at 52% 46%,
-      color-mix(in srgb, var(--accent) 26%, transparent) 0,
-      color-mix(in srgb, var(--teal) 16%, transparent) 42%,
+      color-mix(in srgb, var(--accent) 30%, transparent) 0,
+      color-mix(in srgb, var(--teal) 20%, transparent) 42%,
       transparent 70%
     );
-    filter: blur(26px);
+    filter: blur(30px);
   }
 
   /* Closing invitation card shares the glass-lens treatment. */

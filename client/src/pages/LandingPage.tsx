@@ -30,7 +30,6 @@ import {
   ScreenArt,
   VinylArt,
 } from '../components/landing/LandingArt';
-import HeroRoomPreview from '../components/landing/HeroRoomPreview';
 import { apiGet } from '../lib/api';
 import { getGuest, saveNickname } from '../lib/guest';
 import { useDelayedLoading, useScrolled } from '../lib/hooks';
@@ -195,8 +194,6 @@ export default function LandingPage() {
   const liveRooms = [...rooms]
     .sort((a, b) => b.listenerCount - a.listenerCount || Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, 6);
-  const featuredRoom = liveRooms[0] ?? null;
-  const otherLiveRooms = liveRooms.slice(1, 4);
 
   return (
     <div className="relative min-h-dvh overflow-x-clip text-ink">
@@ -313,28 +310,16 @@ export default function LandingPage() {
               initial={reduced ? false : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
-              className="relative z-10 mx-auto w-full max-w-[31rem]"
+              aria-hidden="true"
+              className="relative z-10 mx-auto flex w-full max-w-[24rem] items-center justify-center self-center sm:max-w-[28rem] lg:max-w-[31rem]"
             >
-              <div
-                aria-hidden="true"
-                className="vr-hero-preview-glow pointer-events-none absolute -inset-8 z-0 rounded-full"
-              />
+              <div className="vr-hero-art-glow pointer-events-none absolute inset-2 z-0 rounded-full" />
               <motion.div
-                aria-hidden="true"
                 style={{ x: parallaxX, y: parallaxY }}
-                className="pointer-events-none absolute -inset-x-10 -top-16 z-0"
+                className="pointer-events-none relative z-10 w-full"
               >
-                <HeroPhonesArt className="vr-hero-art vr-hero-art--backdrop h-auto w-full" />
+                <HeroPhonesArt className="vr-hero-art h-auto w-full" />
               </motion.div>
-              <div className="relative z-10">
-                <HeroRoomPreview
-                  room={featuredRoom}
-                  otherRooms={otherLiveRooms}
-                  loading={roomsLoading}
-                  unavailable={roomsError && liveRooms.length === 0}
-                  onOpen={openRoom}
-                />
-              </div>
             </motion.div>
           </div>
 

@@ -60,7 +60,6 @@ describe('App landing page', () => {
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/same moment/i);
     await waitFor(() => expect(screen.getByRole('button', { name: /Join Punjabi Night/ })).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Open live room Punjabi Night' })).toBeInTheDocument();
     expect(screen.queryByText(/Bela queued a pick/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/6 here right now/i)).not.toBeInTheDocument();
 
@@ -77,7 +76,7 @@ describe('App landing page', () => {
     expect(stored.nickname).toBe('Aman');
   });
 
-  it('shows an honest hero preview fallback when no rooms are live', async () => {
+  it('shows the live-rooms empty state when no rooms are open', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string | URL) => {
@@ -94,9 +93,9 @@ describe('App landing page', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Nothing live yet')).toBeInTheDocument();
-    expect(screen.getByText('Your room could be here.')).toBeInTheDocument();
-    expect(screen.getByText(/This is a preview/i)).toBeInTheDocument();
+    expect(await screen.findByText(/It's quiet in here/)).toBeInTheDocument();
+    expect(screen.getByText(/No public rooms are open yet/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open the first room/i })).toBeInTheDocument();
     expect(screen.queryByText(/Bela queued a pick/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/6 here right now/i)).not.toBeInTheDocument();
   });
