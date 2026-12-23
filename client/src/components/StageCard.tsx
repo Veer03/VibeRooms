@@ -7,6 +7,7 @@ import EqBars from './ui/EqBars';
 import SwapIcon from './ui/SwapIcon';
 import TactileButton from './ui/TactileButton';
 import Player from './Player';
+import ScreenShareStage from './ScreenShareStage';
 
 type Props = {
   playback: PlaybackState;
@@ -27,6 +28,15 @@ type Props = {
   /** Reports Theater mode entering/leaving so chat messages can pop up over it. */
   onTheaterChange?: (active: boolean) => void;
   reactionLayer?: ReactNode;
+  /** When someone shares a screen, it takes over the Stage. */
+  screenShare?: {
+    presenterName: string;
+    stream: MediaStream | null;
+    isLocal: boolean;
+    hasAudio: boolean;
+  } | null;
+  /** Camera bubbles + voice avatars docked over the Stage. */
+  presenceRail?: ReactNode;
 };
 
 const REACTIONS = ['🔥', '❤️', '😂', '🎉', '👏'];
@@ -55,6 +65,8 @@ export default function StageCard({
   roomKind,
   onTheaterChange,
   reactionLayer,
+  screenShare,
+  presenceRail,
 }: Props) {
   const kindMeta = roomKindMeta(roomKind);
   const hasSong = Boolean(playback.song);
@@ -79,7 +91,10 @@ export default function StageCard({
   const progress = durationMs > 0 ? Math.min(1, Math.max(0, positionMs / durationMs)) : 0;
 
   return (
-    <section className="card relative flex min-h-0 flex-col overflow-hidden p-3 sm:p-4 lg:flex-1">
+    <section
+      className="stage-card card relative flex min-h-0 flex-col overflow-hidden p-3 sm:p-4 lg:flex-1"
+      data-sharing={screenShare ? 'true' : undefined}
+    >
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -153,7 +168,7 @@ export default function StageCard({
 
       {/* Stage */}
       <div className="stage-viewport mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[1.1rem] max-lg:h-[212px] max-lg:flex-none">
-        {idle ? (
+        {idle && !screenShare ? (
           <div className="flex h-full min-h-[13rem] w-full flex-col items-center justify-center gap-4 rounded-[1.1rem] border border-dashed border-line-strong/60 bg-surface-2/60 px-5 py-8 text-center">
             <div className="relative" aria-hidden="true">
               <div className="grid h-16 w-16 place-items-center rounded-2xl bg-accent-soft text-accent shadow-inner">
@@ -175,7 +190,7 @@ export default function StageCard({
               Add to queue
             </TactileButton>
           </div>
-        ) : (
+        ) : !idle ? (
           <div className="stage-frame max-lg:!w-full max-lg:!max-h-none max-lg:min-h-[212px]">
             <Player
               playback={playback}
@@ -192,7 +207,17 @@ export default function StageCard({
               onAddSong={onAddSong}
             />
           </div>
+        ) : null}
+
+        {screenShare && (
+          <ScreenShareStage
+            presenterName={screenShare.presenterName}
+            stream={screenShare.stream}
+            isLocal={screenShare.isLocal}
+            hasAudio={screenShare.hasAudio}
+          />
         )}
+        {presenceRail}
       </div>
 
       {/* Progress + controls */}

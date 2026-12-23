@@ -1,6 +1,7 @@
 import type {
   BannedUser,
   ChatMessage,
+  MediaState,
   QueueItem,
   RoomMember,
   RoomState,
@@ -9,6 +10,7 @@ import type {
   Report,
   ReportTarget,
   RoomSettings,
+  RtcSignal,
   SkipVoteState,
 } from './types.js';
 
@@ -98,6 +100,21 @@ export type ClientToServerEvents = {
     payload: { roomId: string; settings: Partial<RoomSettings> },
     ack?: (result: { ok: boolean; error?: string }) => void,
   ) => void;
+  /** Publish this member's current mic/camera/screen state (permission-checked). */
+  'media:state': (
+    payload: { roomId: string; voice: boolean; camera: boolean; screen: boolean },
+    ack?: (result: { ok: boolean; error?: string; media?: MediaState[] }) => void,
+  ) => void;
+  /** Host-only: drop every microphone in the room without changing the policy. */
+  'media:muteAll': (
+    payload: { roomId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  /** Relay an offer/answer/ICE candidate to one other member of the same room. */
+  'rtc:signal': (
+    payload: { roomId: string; targetId: string; signal: RtcSignal },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
   'time:ping': (payload: { t0: number }, ack?: (res: { t0: number; serverNow: number }) => void) => void;
 };
 
@@ -112,6 +129,10 @@ export type ServerToClientEvents = {
   'playback:skipState': (payload: { roomId: string } & SkipVoteState) => void;
   'reaction': (payload: Reaction) => void;
   'room:settingsUpdated': (payload: { roomId: string; settings: RoomSettings }) => void;
+  /** Current voice/camera/screen flags for everyone in the room. */
+  'media:state': (payload: { roomId: string; media: MediaState[] }) => void;
+  /** A WebRTC offer, answer, or ICE candidate from another room member. */
+  'rtc:signal': (payload: { roomId: string; fromId: string; signal: RtcSignal }) => void;
   'room:kicked': (payload: { roomId: string; userId: string; reason: 'kicked' | 'banned' }) => void;
   'room:deleted': (payload: { roomId: string }) => void;
   'chat:delete': (payload: { roomId: string; messageId: string }) => void;

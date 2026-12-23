@@ -402,4 +402,158 @@ describe('room socket handlers', () => {
     await expect(membersUpdate).resolves.toHaveLength(1);
     expect(registry.get(room.id)?.getMembers()).toHaveLength(1);
   });
+
+  it('enforces media policies on the server and revokes media when settings change', async () => {
+    const room = registry.create({
+      name: 'Private Night',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member] = await Promise.all([connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+
+    const ack = <T,>(client: TestClient, event: string, payload: unknown) =>
+      new Promise<T>((resolve) => {
+        const emit = client.emit as unknown as (
+          eventName: string,
+          body: unknown,
+          callback: (result: T) => void,
+        ) => void;
+        emit.call(client, event, payload, resolve);
+      });
+
+    const settingsAck = await ack<{ ok: boolean }>(host, 'room:settings', {
+      roomId: room.id,
+      settings: { voiceAccess: 'host', cameraAccess: 'off', screenShareAccess: 'host' },
+    });
+    expect(settingsAck.ok).toBe(true);
+
+    // Voice is host-only, camera is off, and only the host may share a screen.
+    expect((await ack<{ ok: boolean }>(member, 'media:state', { roomId: room.id, voice: true, camera: false, screen: false })).ok).toBe(false);
+    expect((await ack<{ ok: boolean }>(host, 'media:state', { roomId: room.id, voice: true, camera: false, screen: false })).ok).toBe(true);
+    expect((await ack<{ ok: boolean }>(host, 'media:state', { roomId: room.id, voice: true, camera: true, screen: false })).ok).toBe(false);
+    expect((await ack<{ ok: boolean }>(host, 'media:state', { roomId: room.id, voice: true, camera: false, screen: true })).ok).toBe(true);
+    expect((await ack<{ ok: boolean }>(member, 'media:state', { roomId: room.id, voice: false, camera: false, screen: true })).ok).toBe(false);
+
+    const opened = await ack<{ ok: boolean }>(host, 'room:settings', {
+      roomId: room.id,
+      settings: { voiceAccess: 'everyone', cameraAccess: 'everyone', screenShareAccess: 'everyone' },
+    });
+    expect(opened.ok).toBe(true);
+    const memberOn = await ack<{ ok: boolean; media?: { userId: string; voice: boolean; camera: boolean; screen: boolean }[] }>(
+      member,
+      'media:state',
+      { roomId: room.id, voice: true, camera: true, screen: true },
+    );
+    expect(memberOn.ok).toBe(true);
+    expect(memberOn.media?.find((entry) => entry.userId === 'guest-b')).toMatchObject({
+      voice: true,
+      camera: true,
+      screen: true,
+    });
+
+    // Closing screen share to everyone removes only the member's share flag.
+    const mediaUpdate = waitFor<{ media: { userId: string; voice: boolean; camera: boolean; screen: boolean }[] }>(
+      member,
+      'media:state',
+    );
+    await ack(host, 'room:settings', { roomId: room.id, settings: { screenShareAccess: 'host' } });
+    const afterClose = await mediaUpdate;
+    expect(afterClose.media.find((entry) => entry.userId === 'guest-b')).toMatchObject({
+      voice: true,
+      camera: true,
+      screen: false,
+    });
+
+    const muted = await ack<{ ok: boolean }>(host, 'media:muteAll', { roomId: room.id });
+    expect(muted.ok).toBe(true);
+    expect(registry.get(room.id)?.getMediaStates().some((entry) => entry.voice)).toBe(false);
+    expect((await ack<{ ok: boolean }>(member, 'media:muteAll', { roomId: room.id })).ok).toBe(false);
+
+    // Public rooms never accept camera or screen-share policies.
+    const publicRoom = registry.create({ name: 'Open Room' });
+    const publicHost = await connect();
+    await join(publicHost, publicRoom.id, 'guest-a', 'Host', 'secret-guest-a');
+    expect(
+      (
+        await ack<{ ok: boolean; error?: string }>(publicHost, 'room:settings', {
+          roomId: publicRoom.id,
+          settings: { cameraAccess: 'everyone' },
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (
+        await ack<{ ok: boolean }>(publicHost, 'media:state', {
+          roomId: publicRoom.id,
+          voice: false,
+          camera: true,
+          screen: false,
+        })
+      ).ok,
+    ).toBe(false);
+  });
+
+  it('relays WebRTC signals only between members of the same room', async () => {
+    const room = registry.create({
+      name: 'Signal Room',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const otherRoom = registry.create({ name: 'Elsewhere' });
+    const [host, member, outsider] = await Promise.all([connect(), connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+    await join(outsider, otherRoom.id, 'guest-c', 'Outsider');
+
+    const signal = { type: 'offer' as const, sdp: 'v=0 fake-offer' };
+    const received = waitFor<{ roomId: string; fromId: string; signal: typeof signal }>(host, 'rtc:signal');
+    const relayAck = await new Promise<{ ok: boolean }>((resolve) => {
+      member.emit('rtc:signal', { roomId: room.id, targetId: 'guest-a', signal }, resolve);
+    });
+    expect(relayAck.ok).toBe(true);
+    await expect(received).resolves.toEqual({ roomId: room.id, fromId: 'guest-b', signal });
+
+    let leaked = false;
+    host.on('rtc:signal', () => {
+      leaked = true;
+    });
+    const outsiderAck = await new Promise<{ ok: boolean }>((resolve) => {
+      outsider.emit('rtc:signal', { roomId: room.id, targetId: 'guest-a', signal }, resolve);
+    });
+    expect(outsiderAck.ok).toBe(false);
+    const missingAck = await new Promise<{ ok: boolean }>((resolve) => {
+      member.emit('rtc:signal', { roomId: room.id, targetId: 'nobody', signal }, resolve);
+    });
+    expect(missingAck.ok).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(leaked).toBe(false);
+  });
+
+  it('clears a member media state on disconnect and broadcasts the change', async () => {
+    const room = registry.create({
+      name: 'Clear Media',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member] = await Promise.all([connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+    await new Promise<void>((resolve) => {
+      host.emit('room:settings', { roomId: room.id, settings: { voiceAccess: 'everyone' } }, () => resolve());
+    });
+    await new Promise<void>((resolve) => {
+      member.emit('media:state', { roomId: room.id, voice: true, camera: false, screen: false }, () => resolve());
+    });
+    expect(registry.get(room.id)?.getMediaStates()).toHaveLength(1);
+
+    const cleared = waitFor<{ media: unknown[] }>(host, 'media:state');
+    member.disconnect();
+    await expect(cleared).resolves.toMatchObject({ media: [] });
+    expect(registry.get(room.id)?.getMediaStates()).toEqual([]);
+  });
 });

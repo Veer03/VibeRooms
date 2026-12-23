@@ -9,6 +9,9 @@ const settings: RoomSettings = {
   matureFilter: false,
   maxSongsPerUser: 3,
   skipThreshold: 0.5,
+  voiceAccess: 'off',
+  cameraAccess: 'off',
+  screenShareAccess: 'host',
 };
 
 function renderSheet(isHost: boolean, onDeleteRoom = vi.fn()) {
@@ -17,8 +20,11 @@ function renderSheet(isHost: boolean, onDeleteRoom = vi.fn()) {
       open
       onClose={() => {}}
       isHost={isHost}
+      isPrivate
       settings={settings}
       onUpdateSettings={() => {}}
+      onMuteAll={() => {}}
+      hasActiveVoice={false}
       reports={[]}
       onDismissReport={() => {}}
       bans={[]}

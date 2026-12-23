@@ -331,9 +331,9 @@ export default function LobbyPage() {
         </div>
       </header>
 
-      <main className="relative mx-auto w-full max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
+      <main className="relative mx-auto w-full max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pb-20 sm:pt-14">
         {/* Hero */}
-        <section className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+        <section className="flex flex-col gap-5 sm:gap-8 lg:flex-row lg:items-end lg:justify-between">
           <MaskReveal className="max-w-2xl">
             <p className="vr-eyebrow inline-flex items-center gap-2">
               <span className="live-dot" aria-hidden="true" />
@@ -362,12 +362,12 @@ export default function LobbyPage() {
             )}
           </MaskReveal>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Magnetic>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
+            <Magnetic className="col-span-2 w-full sm:col-span-1 sm:w-auto">
               <TactileButton
                 type="button"
                 onClick={openCreate}
-                className="btn btn-primary px-5 py-3"
+                className="btn btn-primary w-full justify-center px-5 py-3 sm:w-auto"
               >
                 <Icon name="plus" size={16} />
                 Create a room
@@ -378,7 +378,7 @@ export default function LobbyPage() {
               onClick={() => void joinRandom()}
               disabled={joiningRandom}
               pulse={randomPulse}
-              className="btn btn-secondary px-4 py-3"
+              className="btn btn-secondary w-full justify-center px-3 py-3 sm:w-auto sm:px-4"
             >
               <Icon name="sparkles" size={15} />
               {joiningRandom ? 'Finding a room…' : 'Join a random room'}
@@ -389,7 +389,7 @@ export default function LobbyPage() {
                 setJoinError(null);
                 setShowJoinLink(true);
               }}
-              className="btn btn-ghost px-4 py-3"
+              className="btn btn-ghost w-full justify-center px-3 py-3 sm:w-auto sm:px-4"
             >
               <Icon name="link" size={15} />
               Join with a link
@@ -420,10 +420,10 @@ export default function LobbyPage() {
         )}
 
         {/* Room list */}
-        <section id="rooms" className="mt-12 scroll-mt-24">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        <section id="rooms" className="mt-8 scroll-mt-24 sm:mt-12">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
             <div>
-              <h2 className="font-display text-[1.7rem] font-semibold tracking-tight">
+              <h2 className="font-display text-[1.55rem] font-semibold tracking-tight sm:text-[1.7rem]">
                 Public rooms
               </h2>
               {rooms.length > 0 && (
@@ -433,8 +433,8 @@ export default function LobbyPage() {
               )}
             </div>
             {rooms.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
+              <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:w-auto sm:flex-wrap">
+                <div className="relative min-w-0">
                   <Icon
                     name="search"
                     size={15}
@@ -445,14 +445,14 @@ export default function LobbyPage() {
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search rooms or tags"
                     aria-label="Search rooms"
-                    className="input w-48 py-1.5 pl-9 text-sm sm:w-60"
+                    className="input w-full py-1.5 pl-9 text-sm sm:w-48 md:w-60"
                   />
                 </div>
                 <select
                   value={sort}
                   onChange={(e) => setSort(e.target.value as typeof sort)}
                   aria-label="Sort rooms"
-                  className="input w-auto py-1.5 pr-8 text-sm"
+                  className="input w-auto min-w-0 py-1.5 pr-8 text-sm"
                 >
                   <option value="people">Most people</option>
                   <option value="newest">Newest</option>
@@ -463,17 +463,19 @@ export default function LobbyPage() {
           </div>
 
           {rooms.length > 0 && (
-            <SegmentedControl
-              items={kindFilterItems}
-              value={kindFilter}
-              onChange={setKindFilter}
-              ariaLabel="Filter rooms by type"
-              className="vr-seg--wrap mt-4"
-            />
+            <div className="vr-filter-scroll mt-3 sm:mt-4">
+              <SegmentedControl
+                items={kindFilterItems}
+                value={kindFilter}
+                onChange={setKindFilter}
+                ariaLabel="Filter rooms by type"
+                className="vr-seg--wrap"
+              />
+            </div>
           )}
 
           {rooms.length > 0 && tagSummaries.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="vr-filter-scroll mt-2.5 sm:mt-3">
               <SegmentedControl
                 items={tagFilterItems}
                 value={activeTag}
@@ -496,11 +498,11 @@ export default function LobbyPage() {
             </div>
           )}
 
-          <div className="mt-6">
+          <div className="mt-5 sm:mt-6">
             {loading ? (
               skeletonVisible ? (
                 <div
-                  className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  className="vr-handoff grid gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3"
                   aria-hidden="true"
                 >
                   {Array.from({ length: 6 }, (_, index) => (
@@ -511,7 +513,7 @@ export default function LobbyPage() {
                 <div className="min-h-[20rem]" aria-hidden="true" />
               )
             ) : rooms.length === 0 ? (
-              <div className="card-soft flex flex-col items-center gap-3 px-6 py-16 text-center">
+              <div className="card-soft flex flex-col items-center gap-3 px-5 py-12 text-center sm:px-6 sm:py-16">
                 <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-accent">
                   <Icon name="disc" size={28} />
                 </span>
@@ -525,7 +527,7 @@ export default function LobbyPage() {
                 </button>
               </div>
             ) : visibleRooms.length === 0 ? (
-              <div className="card-soft flex flex-col items-center gap-2 px-6 py-14 text-center">
+              <div className="card-soft flex flex-col items-center gap-2 px-5 py-12 text-center sm:px-6 sm:py-14">
                 <p className="font-display text-xl font-semibold tracking-tight">
                   No rooms match those filters.
                 </p>
@@ -543,7 +545,7 @@ export default function LobbyPage() {
                 </button>
               </div>
             ) : (
-              <ul className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="vr-handoff grid gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                 {visibleRooms.map((room) => (
                   <li key={room.id}>
                     <RoomCard room={room} onOpen={(next) => enterRoom(next.id)} />
@@ -554,7 +556,7 @@ export default function LobbyPage() {
           </div>
         </section>
 
-        <p className="mt-14 text-center text-xs text-faint">
+        <p className="mt-10 text-center text-xs text-faint sm:mt-14">
           New here?{' '}
           <Link to="/" className="underline decoration-line-strong underline-offset-4 hover:text-ink">
             Read how VibeRooms works

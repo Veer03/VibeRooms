@@ -17,6 +17,7 @@ export function startRoomTicker(
       if (handoff) {
         io.to(room.id).emit('room:members', room.getMembers());
         io.to(room.id).emit('mod:changed', { roomId: room.id });
+        io.to(room.id).emit('media:state', { roomId: room.id, media: room.getMediaStates() });
         if (handoff.action === 'promoted') {
           io.to(room.id).emit('notice', {
             roomId: room.id,

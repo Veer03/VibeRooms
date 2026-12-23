@@ -25,7 +25,17 @@ export type IconName =
   | 'sparkles'
   | 'send'
   | 'disc'
-  | 'clock';
+  | 'clock'
+  | 'mic'
+  | 'micOff'
+  | 'camera'
+  | 'cameraOff'
+  | 'screen'
+  | 'screenOff'
+  | 'more'
+  | 'volume'
+  | 'volumeX'
+  | 'lock';
 
 type Props = {
   name: IconName;
@@ -168,6 +178,74 @@ function paths(name: IconName, solid: boolean) {
         <>
           <circle cx="12" cy="12" r="8.6" />
           <path d="M12 7.5V12l3 1.8" />
+        </>
+      );
+    case 'mic':
+      return (
+        <>
+          <rect x="9" y="3.2" width="6" height="11" rx="3" />
+          <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" />
+        </>
+      );
+    case 'micOff':
+      return (
+        <>
+          <path d="M9 9.2V6.2a3 3 0 0 1 5.8-1M15 11.5a3 3 0 0 1-5.6 1.4M5.5 11.5a6.5 6.5 0 0 0 10.6 5M12 18v3M9 21h6M4 4l16 16" />
+        </>
+      );
+    case 'camera':
+      return (
+        <>
+          <rect x="3" y="6" width="18" height="13.5" rx="3" />
+          <circle cx="12" cy="12.8" r="3.2" />
+          <path d="M8 6l1.3-2h5.4L16 6" />
+        </>
+      );
+    case 'cameraOff':
+      return (
+        <>
+          <path d="M7.5 6h9A3.5 3.5 0 0 1 20 9.5v7a3.4 3.4 0 0 1-.7 2.1M16.5 19.5H6.5A3.5 3.5 0 0 1 3 16V9.5a3.5 3.5 0 0 1 2.5-3.35M9 12.8a3.2 3.2 0 0 0 5.2 2.4M8 6l1.3-2h5.4L16 6M4 4l16 16" />
+        </>
+      );
+    case 'screen':
+      return (
+        <>
+          <rect x="3" y="4.5" width="18" height="12" rx="2.2" />
+          <path d="M8.5 20h7M12 16.5V20" />
+        </>
+      );
+    case 'screenOff':
+      return (
+        <>
+          <path d="M6 4.5h12.8A2.2 2.2 0 0 1 21 6.7v7.6a2.2 2.2 0 0 1-1 1.85M17.5 16.5H4.2A1.2 1.2 0 0 1 3 15.3V6.7a2.2 2.2 0 0 1 1.2-2M8.5 20h7M12 16.5V20M4 4l16 16" />
+        </>
+      );
+    case 'more':
+      return (
+        <>
+          <circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'volume':
+      return (
+        <>
+          <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" />
+          <path d="M15.5 9.2a4.2 4.2 0 0 1 0 5.6M18.2 6.6a7.8 7.8 0 0 1 0 10.8" />
+        </>
+      );
+    case 'volumeX':
+      return (
+        <>
+          <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4zM15.5 9.5l4.5 5M20 9.5l-4.5 5" />
+        </>
+      );
+    case 'lock':
+      return (
+        <>
+          <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
+          <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2" />
         </>
       );
   }

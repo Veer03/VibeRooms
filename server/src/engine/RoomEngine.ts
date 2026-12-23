@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type {
   BannedUser,
+  CameraAccess,
   ChatMessage,
+  MediaPermissions,
+  MediaState,
   Playable,
   PlaybackState,
   PublicRoom,
@@ -12,7 +15,9 @@ import type {
   RoomMember,
   RoomSettings,
   RoomState,
+  ScreenShareAccess,
   Song,
+  VoiceAccess,
 } from '@viberooms/shared';
 import { QueueEngine, MAX_QUEUE_LENGTH } from './QueueEngine.js';
 import { isFinished } from './PlaybackClock.js';
@@ -75,7 +80,32 @@ const DEFAULT_SETTINGS: RoomSettings = {
   matureFilter: false,
   maxSongsPerUser: 3,
   skipThreshold: 0.5,
+  voiceAccess: 'off',
+  cameraAccess: 'off',
+  screenShareAccess: 'host',
 };
+
+const VOICE_ACCESS: VoiceAccess[] = ['off', 'host', 'everyone'];
+const CAMERA_ACCESS: CameraAccess[] = ['off', 'everyone'];
+const SCREEN_ACCESS: ScreenShareAccess[] = ['off', 'host', 'everyone'];
+
+/** Keep media policies safe for the room type and for older snapshots. */
+function normalizeSettings(settings: RoomSettings, isPublic: boolean): RoomSettings {
+  return {
+    ...settings,
+    voiceAccess: VOICE_ACCESS.includes(settings.voiceAccess) ? settings.voiceAccess : 'off',
+    cameraAccess: isPublic
+      ? 'off'
+      : CAMERA_ACCESS.includes(settings.cameraAccess)
+        ? settings.cameraAccess
+        : 'off',
+    screenShareAccess: isPublic
+      ? 'off'
+      : SCREEN_ACCESS.includes(settings.screenShareAccess)
+        ? settings.screenShareAccess
+        : 'host',
+  };
+}
 
 function emptyPlayback(): PlaybackState {
   return {
@@ -106,6 +136,8 @@ export class RoomEngine {
   private readonly chatTimes = new Map<string, number[]>();
   private readonly addTimes = new Map<string, number[]>();
   private settings: RoomSettings;
+  /** Ephemeral voice/camera/screen flags. Never written to snapshots. */
+  private readonly media = new Map<string, MediaState>();
   private readonly banned = new Map<string, BannedUser>();
   private readonly reports: Report[] = [];
   private readonly queue = new QueueEngine();
@@ -121,7 +153,7 @@ export class RoomEngine {
 
   constructor(config: RoomConfig, now = config.createdAt) {
     this.config = { ...config, kind: config.kind ?? DEFAULT_ROOM_KIND };
-    this.settings = { ...DEFAULT_SETTINGS, ...config.settings };
+    this.settings = normalizeSettings({ ...DEFAULT_SETTINGS, ...config.settings }, this.config.isPublic);
     this.emptySince = now;
   }
 
@@ -136,7 +168,12 @@ export class RoomEngine {
     for (const [itemId, votes] of Object.entries(snapshot.votes ?? {})) {
       room.votes.set(itemId, new Map(Object.entries(votes)));
     }
-    if (snapshot.settings) room.settings = { ...room.settings, ...snapshot.settings };
+    if (snapshot.settings) {
+      room.settings = normalizeSettings(
+        { ...room.settings, ...snapshot.settings },
+        room.config.isPublic,
+      );
+    }
     for (const ban of snapshot.bannedUsers ?? []) room.banned.set(ban.userId, ban);
     for (const userId of snapshot.bannedUserIds ?? []) {
       if (!room.banned.has(userId)) {
@@ -310,6 +347,7 @@ export class RoomEngine {
     this.members.delete(userId);
     this.credentials.delete(userId);
     this.chatTimes.delete(userId);
+    this.media.delete(userId);
     if (this.members.size === 0) this.emptySince = now;
     if (this.config.hostId === userId) {
       // Give the host a short grace period to reconnect (e.g. refresh or a
@@ -340,6 +378,7 @@ export class RoomEngine {
       if (!this.config.hostId) return null;
       this.config.hostId = null;
       this.config.hostCredentialHash = null;
+      this.media.clear();
       this.markDirty();
       return { action: 'cleared' };
     }
@@ -350,6 +389,7 @@ export class RoomEngine {
     this.config.hostId = next.userId;
     this.config.hostCredentialHash = this.credentials.get(next.userId) ?? null;
     next.role = 'host';
+    this.sanitizeMedia();
     this.markDirty();
     return { action: 'promoted', member: next };
   }
@@ -575,6 +615,97 @@ export class RoomEngine {
     return this.banned.has(userId);
   }
 
+  /** Voice is available in every room, but only to the people the host allows. */
+  canUseVoice(userId: string): boolean {
+    const member = this.members.get(userId);
+    if (!member) return false;
+    if (this.settings.voiceAccess === 'everyone') return true;
+    return this.settings.voiceAccess === 'host' && member.role === 'host';
+  }
+
+  /** Cameras are private-room only and must be opened by the host. */
+  canUseCamera(userId: string): boolean {
+    const member = this.members.get(userId);
+    if (!member || this.config.isPublic) return false;
+    return this.settings.cameraAccess === 'everyone';
+  }
+
+  /** Screen share is private-room only and follows the host's share policy. */
+  canUseScreenShare(userId: string): boolean {
+    const member = this.members.get(userId);
+    if (!member || this.config.isPublic) return false;
+    if (this.settings.screenShareAccess === 'everyone') return true;
+    return this.settings.screenShareAccess === 'host' && member.role === 'host';
+  }
+
+  getMediaPermissions(userId: string): MediaPermissions {
+    return {
+      voice: this.canUseVoice(userId),
+      camera: this.canUseCamera(userId),
+      screen: this.canUseScreenShare(userId),
+    };
+  }
+
+  getMediaStates(): MediaState[] {
+    return [...this.media.values()].map((state) => ({ ...state }));
+  }
+
+  /** Update a member's published media flags after enforcing room policy. */
+  setMediaState(
+    userId: string,
+    desired: { voice: boolean; camera: boolean; screen: boolean },
+    now = Date.now(),
+  ): EngineResult<MediaState> {
+    const member = this.members.get(userId);
+    if (!member) return { ok: false, error: 'Join the room first' };
+    const permissions = this.getMediaPermissions(userId);
+    if (desired.voice && !permissions.voice) {
+      return { ok: false, error: 'Voice chat is not enabled for you in this room' };
+    }
+    if (desired.camera && !permissions.camera) {
+      return {
+        ok: false,
+        error: this.config.isPublic
+          ? 'Cameras are only available in private rooms'
+          : 'Cameras are not enabled for you in this room',
+      };
+    }
+    if (desired.screen && !permissions.screen) {
+      return {
+        ok: false,
+        error: this.config.isPublic
+          ? 'Screen share is only available in private rooms'
+          : 'Screen share is not enabled for you in this room',
+      };
+    }
+
+    const next: MediaState = {
+      userId,
+      voice: desired.voice && permissions.voice,
+      camera: desired.camera && permissions.camera,
+      screen: desired.screen && permissions.screen,
+      updatedAt: now,
+    };
+    if (!next.voice && !next.camera && !next.screen) {
+      this.media.delete(userId);
+    } else {
+      this.media.set(userId, next);
+    }
+    return { ok: true, value: { ...next } };
+  }
+
+  /** Host-only quick action: stop every mic without changing the voice policy. */
+  muteAllMics(userId: string): EngineResult<MediaState[]> {
+    if (!this.isHost(userId)) return { ok: false, error: 'Only the host can mute everyone' };
+    for (const [memberId, state] of this.media) {
+      if (!state.voice) continue;
+      const next = { ...state, voice: false };
+      if (!next.camera && !next.screen) this.media.delete(memberId);
+      else this.media.set(memberId, next);
+    }
+    return { ok: true, value: this.getMediaStates() };
+  }
+
   getSettings(): RoomSettings {
     return { ...this.settings };
   }
@@ -600,10 +731,50 @@ export class RoomEngine {
     if (typeof patch.skipThreshold === 'number' && Number.isFinite(patch.skipThreshold)) {
       next.skipThreshold = Math.min(0.9, Math.max(0.3, patch.skipThreshold));
     }
+    if (patch.voiceAccess !== undefined) {
+      if (!VOICE_ACCESS.includes(patch.voiceAccess)) {
+        return { ok: false, error: 'Invalid voice setting' };
+      }
+      next.voiceAccess = patch.voiceAccess;
+    }
+    if (patch.cameraAccess !== undefined) {
+      if (!CAMERA_ACCESS.includes(patch.cameraAccess)) {
+        return { ok: false, error: 'Invalid camera setting' };
+      }
+      if (this.config.isPublic && patch.cameraAccess !== 'off') {
+        return { ok: false, error: 'Cameras are only available in private rooms' };
+      }
+      next.cameraAccess = this.config.isPublic ? 'off' : patch.cameraAccess;
+    }
+    if (patch.screenShareAccess !== undefined) {
+      if (!SCREEN_ACCESS.includes(patch.screenShareAccess)) {
+        return { ok: false, error: 'Invalid screen-share setting' };
+      }
+      if (this.config.isPublic && patch.screenShareAccess !== 'off') {
+        return { ok: false, error: 'Screen share is only available in private rooms' };
+      }
+      next.screenShareAccess = this.config.isPublic ? 'off' : patch.screenShareAccess;
+    }
 
-    this.settings = next;
+    this.settings = normalizeSettings(next, this.config.isPublic);
+    this.sanitizeMedia();
     this.markDirty();
     return { ok: true, value: this.getSettings() };
+  }
+
+  /** Drop any active media that the current policy no longer allows. */
+  private sanitizeMedia(): void {
+    for (const [userId, state] of this.media) {
+      const permissions = this.getMediaPermissions(userId);
+      const next: MediaState = {
+        ...state,
+        voice: state.voice && permissions.voice,
+        camera: state.camera && permissions.camera,
+        screen: state.screen && permissions.screen,
+      };
+      if (!next.voice && !next.camera && !next.screen) this.media.delete(userId);
+      else this.media.set(userId, next);
+    }
   }
 
   kickMember(userId: string, byUserId: string, now = Date.now()): EngineResult<RoomMember> {
@@ -683,6 +854,7 @@ export class RoomEngine {
     target.role = 'host';
     this.hostGraceUntil = null;
     if (previous && previous.userId !== userId) previous.role = 'mod';
+    this.sanitizeMedia();
     this.markDirty();
     return { ok: true, value: target };
   }
@@ -752,6 +924,7 @@ export class RoomEngine {
     this.members.delete(userId);
     this.credentials.delete(userId);
     this.chatTimes.delete(userId);
+    this.media.delete(userId);
     if (this.members.size === 0) this.emptySince = now;
     this.pushMessage({
       userId,
@@ -815,6 +988,7 @@ export class RoomEngine {
       messages: this.getMessages(),
       playback: this.getPlayback(),
       settings: this.getSettings(),
+      media: this.getMediaStates(),
       serverNow: now,
     };
   }

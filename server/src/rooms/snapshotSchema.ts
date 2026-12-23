@@ -46,6 +46,9 @@ const settingsSchema = z.object({
   skipThreshold: finiteNumber.optional().transform((v) =>
     v === undefined ? undefined : Math.min(0.9, Math.max(0.3, v)),
   ),
+  voiceAccess: z.enum(['off', 'host', 'everyone']).optional(),
+  cameraAccess: z.enum(['off', 'everyone']).optional(),
+  screenShareAccess: z.enum(['off', 'host', 'everyone']).optional(),
 });
 
 const configSchema = z.object({

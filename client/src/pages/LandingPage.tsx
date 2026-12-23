@@ -214,7 +214,7 @@ export default function LandingPage() {
       >
         <nav
           aria-label="Main navigation"
-          className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6"
+          className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6"
         >
           <Brand to="/" />
           <div className="hidden items-center gap-1 text-sm text-muted md:flex">
@@ -253,7 +253,7 @@ export default function LandingPage() {
           onPointerLeave={onHeroPointerLeave}
           className="relative isolate overflow-hidden"
         >
-          <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pb-12 pt-10 sm:px-6 sm:pb-16 sm:pt-14 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:gap-10 lg:pb-16 lg:pt-16">
+          <div className="mx-auto grid w-full max-w-6xl items-center gap-8 px-4 pb-10 pt-6 sm:gap-12 sm:px-6 sm:pb-16 sm:pt-14 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:gap-10 lg:pb-16 lg:pt-16">
             <div className="relative z-10 flex flex-col items-start text-left">
               <MaskReveal>
                 <p className="vr-eyebrow inline-flex items-center gap-2">
@@ -263,31 +263,34 @@ export default function LandingPage() {
               </MaskReveal>
 
               <MaskReveal delay={0.08} y={28}>
-                <h1 className="mt-5 text-balance font-display text-[clamp(2.75rem,7.2vw,5.8rem)] font-semibold leading-[0.93] tracking-[-0.045em]">
+                <h1 className="mt-4 text-balance font-display text-[clamp(2.75rem,7.2vw,5.8rem)] font-semibold leading-[0.93] tracking-[-0.045em] sm:mt-5">
                   The same moment,
                   <span className="block italic text-accent">played together.</span>
                 </h1>
               </MaskReveal>
 
               <MaskReveal delay={0.16}>
-                <p className="mt-6 max-w-lg text-pretty text-[1.05rem] leading-relaxed text-muted">
+                <p className="mt-4 max-w-lg text-pretty text-[1rem] leading-relaxed text-muted sm:mt-6 sm:text-[1.05rem]">
                   Music and watch parties in one shared room. No account — just pick a name.
                 </p>
               </MaskReveal>
 
-              <MaskReveal delay={0.22}>
-                <div className="mt-7 flex flex-wrap items-center gap-3">
-                  <Magnetic>
+              <MaskReveal delay={0.22} className="w-full sm:w-auto">
+                <div className="mt-5 grid w-full grid-cols-1 gap-2.5 sm:mt-7 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-3">
+                  <Magnetic className="w-full sm:w-auto">
                     <TactileButton
                       type="button"
                       onClick={() => openEntry('/rooms?create=1')}
-                      className="btn btn-primary px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--btn-bg)]"
+                      className="btn btn-primary w-full justify-center px-6 py-3.5 text-[0.95rem] shadow-[0_14px_30px_-14px_var(--btn-bg)] sm:w-auto"
                     >
                       Start a room
                       <Icon name="arrowRight" size={17} />
                     </TactileButton>
                   </Magnetic>
-                  <a href="#rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
+                  <a
+                    href="#rooms"
+                    className="btn btn-secondary w-full justify-center px-5 py-3.5 text-[0.95rem] sm:w-auto"
+                  >
                     <span className="live-dot" aria-hidden="true" />
                     See who&apos;s live
                   </a>
@@ -295,7 +298,7 @@ export default function LandingPage() {
               </MaskReveal>
 
               <MaskReveal delay={0.3}>
-                <p className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.78rem] text-faint">
+                <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.78rem] text-faint sm:mt-5">
                   <span className="inline-flex items-center gap-1.5">
                     <Icon name="check" size={13} /> No account
                   </span>
@@ -335,7 +338,7 @@ export default function LandingPage() {
             </motion.div>
           </div>
 
-          <div className="mx-auto flex max-w-6xl items-center justify-center pb-6 sm:pb-8">
+          <div className="mx-auto flex max-w-6xl items-center justify-center pb-4 sm:pb-8">
             <ScrollThread />
           </div>
         </section>
@@ -352,7 +355,7 @@ export default function LandingPage() {
         {/* Use cases */}
         <section
           id="together"
-          className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28"
+          className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-28"
         >
           <MaskReveal className="max-w-2xl">
             <p className="vr-eyebrow">For every kind of together</p>
@@ -360,7 +363,7 @@ export default function LandingPage() {
               However you hang out, there&apos;s a seat for you.
             </h2>
           </MaskReveal>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-7 grid gap-3 sm:mt-10 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             {USE_CASES.map((item, index) => (
               <motion.article
                 key={item.tag}
@@ -368,18 +371,18 @@ export default function LandingPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-60px' }}
                 transition={{ duration: 0.5, delay: index * 0.06, ease: [0.2, 0.8, 0.2, 1] }}
-                className="card lift group relative overflow-hidden p-5"
+                className="card lift group relative overflow-hidden p-4 sm:p-5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent-soft text-accent">
-                    <Icon name={item.icon} size={20} />
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent-soft text-accent sm:h-10 sm:w-10">
+                    <Icon name={item.icon} size={19} />
                   </span>
                   <span className="chip">{item.tag}</span>
                 </div>
-                <h3 className="mt-5 font-display text-[1.3rem] font-semibold leading-snug tracking-tight">
+                <h3 className="mt-3.5 font-display text-[1.2rem] font-semibold leading-snug tracking-tight sm:mt-5 sm:text-[1.3rem]">
                   {item.title}
                 </h3>
-                <p className="mt-2 text-[0.86rem] leading-relaxed text-muted">{item.body}</p>
+                <p className="mt-1.5 text-[0.86rem] leading-relaxed text-muted sm:mt-2">{item.body}</p>
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute -bottom-10 -right-10 h-28 w-28 rounded-full bg-accent-soft opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100"
@@ -391,7 +394,7 @@ export default function LandingPage() {
 
         {/* Live rooms shelf */}
         <section id="rooms" className="vr-section-stage relative">
-          <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-24">
+          <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-24">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <MaskReveal className="max-w-xl">
                 <p className="vr-eyebrow inline-flex items-center gap-2">
@@ -423,10 +426,13 @@ export default function LandingPage() {
               </p>
             )}
 
-            <div className="mt-9">
+            <div className="mt-6 sm:mt-9">
               {roomsLoading ? (
                 skeletonVisible ? (
-                  <div className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+                  <div
+                    className="vr-handoff grid gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3"
+                    aria-hidden="true"
+                  >
                     {Array.from({ length: 3 }, (_, index) => (
                       <RoomCardSkeleton key={index} />
                     ))}
@@ -466,7 +472,7 @@ export default function LandingPage() {
                   </Link>
                 </div>
               ) : (
-                <div className="vr-handoff grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="vr-handoff grid gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                   {liveRooms.map((room) => (
                     <RoomCard key={room.id} room={room} onOpen={openRoom} />
                   ))}
@@ -479,9 +485,9 @@ export default function LandingPage() {
         {/* How it works */}
         <section
           id="how"
-          className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-20 sm:px-6 sm:py-28"
+          className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-28"
         >
-          <div className="grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
+          <div className="grid gap-8 sm:gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
             <div>
               <MaskReveal>
                 <p className="vr-eyebrow">How it works</p>
@@ -496,7 +502,7 @@ export default function LandingPage() {
                 <RoomPulseArt className="h-56" />
               </div>
             </div>
-            <ol className="relative space-y-3">
+            <ol className="relative space-y-2.5 sm:space-y-3">
               {STEPS.map((step, index) => (
                 <motion.li
                   key={step.title}
@@ -504,14 +510,14 @@ export default function LandingPage() {
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={{ once: true, margin: '-50px' }}
                   transition={{ duration: 0.5, delay: index * 0.08, ease: [0.2, 0.8, 0.2, 1] }}
-                  className="card flex items-start gap-4 p-5 sm:p-6"
+                  className="card flex items-start gap-3.5 p-4 sm:gap-4 sm:p-6"
                 >
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line-strong font-display text-lg font-semibold text-accent">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line-strong font-display text-base font-semibold text-accent sm:h-11 sm:w-11 sm:text-lg">
                     {index + 1}
                   </span>
                   <div>
-                    <h3 className="font-display text-[1.35rem] font-semibold tracking-tight">{step.title}</h3>
-                    <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">{step.body}</p>
+                    <h3 className="font-display text-[1.2rem] font-semibold tracking-tight sm:text-[1.35rem]">{step.title}</h3>
+                    <p className="mt-1 text-[0.88rem] leading-relaxed text-muted sm:text-[0.9rem]">{step.body}</p>
                   </div>
                 </motion.li>
               ))}
@@ -520,8 +526,8 @@ export default function LandingPage() {
         </section>
 
         {/* Closing CTA */}
-        <section className="px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-20">
-          <div className="vr-cta-card vr-section-stage relative mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] px-6 py-14 text-center sm:px-12 sm:py-20">
+        <section className="px-4 pb-12 pt-12 sm:px-6 sm:pb-24 sm:pt-20">
+          <div className="vr-cta-card vr-section-stage relative mx-auto w-full max-w-6xl overflow-hidden rounded-[1.75rem] px-5 py-12 text-center sm:rounded-[2rem] sm:px-12 sm:py-20">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_90%_at_50%_0%,var(--accent-soft),transparent_65%),radial-gradient(45%_60%_at_88%_100%,var(--pink-soft),transparent_70%)]"
@@ -537,18 +543,21 @@ export default function LandingPage() {
                 Pick a name, open a room, send the link.
               </p>
             </MaskReveal>
-            <div className="relative mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Magnetic>
+            <div className="relative mt-6 flex flex-col items-stretch gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-3">
+              <Magnetic className="w-full sm:w-auto">
                 <TactileButton
                   type="button"
                   onClick={() => openEntry('/rooms?create=1')}
-                  className="btn btn-primary px-6 py-3.5 text-[0.95rem]"
+                  className="btn btn-primary w-full justify-center px-6 py-3.5 text-[0.95rem] sm:w-auto"
                 >
                   Start a room
                   <Icon name="arrowRight" size={17} />
                 </TactileButton>
               </Magnetic>
-              <Link to="/rooms" className="btn btn-secondary px-5 py-3.5 text-[0.95rem]">
+              <Link
+                to="/rooms"
+                className="btn btn-secondary w-full justify-center px-5 py-3.5 text-[0.95rem] sm:w-auto"
+              >
                 Browse live rooms
               </Link>
             </div>
@@ -624,11 +633,11 @@ function PinnedStory() {
   return (
     <div ref={ref} className="relative h-[420vh]">
       <div className="sticky top-0 flex h-dvh flex-col overflow-hidden">
-        <div className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 pb-24 pt-16 sm:px-6 sm:pb-20 sm:pt-20">
-          <div className="grid w-full items-center gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-14">
+        <div className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 pb-16 pt-10 sm:px-6 sm:pb-20 sm:pt-20">
+          <div className="grid w-full items-center gap-4 sm:gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-14">
             {/* Copy */}
-            <div className="relative order-2 min-h-[15rem] lg:order-1 lg:min-h-[19rem]">
-              <div className="mb-6 flex items-center gap-2">
+            <div className="relative order-2 min-h-[12.5rem] sm:min-h-[15rem] lg:order-1 lg:min-h-[19rem]">
+              <div className="mb-4 flex items-center gap-2 sm:mb-6">
                 {CHAPTERS.map((item, index) => (
                   <button
                     key={item.kicker}
@@ -674,7 +683,7 @@ function PinnedStory() {
             </div>
 
             {/* Morphing art */}
-            <div className="relative order-1 flex h-[38vh] items-center justify-center sm:h-[46vh] lg:order-2 lg:h-[62vh]">
+            <div className="relative order-1 flex h-[30vh] items-center justify-center sm:h-[46vh] lg:order-2 lg:h-[62vh]">
               <div
                 aria-hidden="true"
                 className="absolute h-[70%] w-[70%] rounded-full bg-[radial-gradient(circle,var(--accent-soft),transparent_68%)] blur-2xl"
@@ -700,7 +709,7 @@ function PinnedStory() {
 
         {/* Progress rail */}
         <div className="absolute inset-x-0 bottom-0">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 pb-5 sm:px-6">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 pb-4 sm:px-6 sm:pb-5">
             <span className="vr-eyebrow">Keep scrolling</span>
             <div className="ml-6 h-[3px] flex-1 overflow-hidden rounded-full bg-line">
               <motion.div className="h-full rounded-full bg-accent" style={{ width: progressWidth }} />
@@ -724,7 +733,7 @@ function StaticStory() {
     <RoomPulseArt key="pulse" className="h-60 w-full max-w-sm" />,
   ];
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-14 px-4 py-16 sm:px-6 sm:py-20">
+    <div className="mx-auto w-full max-w-6xl space-y-14 px-4 py-12 sm:px-6 sm:py-20">
       {CHAPTERS.map((chapter, index) => (
         <div key={chapter.kicker} className="grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
           <div className={index % 2 === 1 ? 'lg:order-2' : ''}>

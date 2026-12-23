@@ -15,6 +15,13 @@ export type Playable = {
 
 export type RoomRole = 'host' | 'mod' | 'member';
 
+/** Who may open a microphone. Voice works in every room, but only when allowed. */
+export type VoiceAccess = 'off' | 'host' | 'everyone';
+/** Cameras are private-room only. */
+export type CameraAccess = 'off' | 'everyone';
+/** Screen share is private-room only. */
+export type ScreenShareAccess = 'off' | 'host' | 'everyone';
+
 export type RoomSettings = {
   whoCanAdd: 'everyone' | 'members' | 'host';
   slowModeSeconds: number;
@@ -23,7 +30,41 @@ export type RoomSettings = {
   maxSongsPerUser: number;
   /** Fraction of listeners that must vote to skip the current song (0–1). */
   skipThreshold: number;
+  /** Voice policy for this room. Defaults to off; host can open it up. */
+  voiceAccess: VoiceAccess;
+  /** Camera policy. Always off in public rooms. */
+  cameraAccess: CameraAccess;
+  /** Screen-share policy. Always off in public rooms. */
+  screenShareAccess: ScreenShareAccess;
 };
+
+/** What the signed-in member is currently sending. Ephemeral — never persisted. */
+export type MediaState = {
+  userId: string;
+  voice: boolean;
+  camera: boolean;
+  screen: boolean;
+  updatedAt: number;
+};
+
+export type MediaPermissions = {
+  voice: boolean;
+  camera: boolean;
+  screen: boolean;
+};
+
+export type RtcIceCandidate = {
+  candidate: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  usernameFragment?: string | null;
+};
+
+/** WebRTC signaling relayed peer-to-peer through the room socket channel. */
+export type RtcSignal =
+  | { type: 'offer'; sdp: string }
+  | { type: 'answer'; sdp: string }
+  | { type: 'ice'; candidate: RtcIceCandidate | null };
 
 export type NowPlayingSummary = {
   title: string;
@@ -103,6 +144,8 @@ export type RoomState = {
   messages: ChatMessage[];
   playback: PlaybackState;
   settings: RoomSettings;
+  /** Ephemeral voice/camera/screen flags for members currently on media. */
+  media?: MediaState[];
   serverNow: number;
 };
 

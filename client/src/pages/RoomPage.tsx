@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
   BannedUser,
   ChatMessage,
+  MediaPermissions,
+  MediaState,
   PlaybackState,
   QueueItem,
   Reaction,
@@ -14,7 +16,10 @@ import type {
 import AddSongDialog from '../components/AddSongDialog';
 import ChatPanel from '../components/ChatPanel';
 import HostToolsSheet from '../components/HostToolsSheet';
+import MediaAudioSinks from '../components/MediaAudioSinks';
+import MediaBar from '../components/MediaBar';
 import MemberList from '../components/MemberList';
+import PresenceRail from '../components/PresenceRail';
 import QueuePanel from '../components/QueuePanel';
 import StageCard from '../components/StageCard';
 import Toasts, { type Toast } from '../components/Toasts';
@@ -38,11 +43,15 @@ import { roomTagLabels } from '../lib/roomTags';
 import { getSocket, type VibeSocket } from '../lib/socket';
 import { medianOffset } from '../lib/sync';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { useRoomMedia } from '../lib/useRoomMedia';
 import { WAKE_HINT } from '../lib/wake';
 import { useFeedback } from '../components/FeedbackProvider';
 
 type RightTab = 'chat' | 'people';
 type MobileTab = 'queue' | 'chat' | 'people';
+
+const NO_MEMBERS: RoomState['members'] = [];
+const NO_MEDIA: MediaState[] = [];
 
 export default function RoomPage() {
   const { roomId = '' } = useParams();
@@ -67,6 +76,8 @@ export default function RoomPage() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat');
   const [addOpen, setAddOpen] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
   const toastId = useRef(0);
   /** True while this viewer is in Theater mode (the stage covers the panels). */
   const theaterActiveRef = useRef(false);
@@ -187,6 +198,10 @@ export default function RoomPage() {
     function onSettingsUpdated(payload: { roomId: string; settings: RoomSettings }) {
       setState((prev) => (prev ? { ...prev, settings: payload.settings } : prev));
     }
+    function onMediaState(payload: { roomId: string; media: MediaState[] }) {
+      if (payload.roomId !== roomId) return;
+      setState((prev) => (prev ? { ...prev, media: payload.media } : prev));
+    }
     function onKicked(payload: { roomId: string; userId: string; reason: string }) {
       if (payload.userId !== guest.id) return;
       setJoined(false);
@@ -240,6 +255,7 @@ export default function RoomPage() {
     socket.on('chat:message', onChatMessage);
     socket.on('notice', onNotice);
     socket.on('room:settingsUpdated', onSettingsUpdated);
+    socket.on('media:state', onMediaState);
     socket.on('room:kicked', onKicked);
     socket.on('chat:delete', onChatDelete);
     socket.on('mod:changed', onModChanged);
@@ -262,6 +278,7 @@ export default function RoomPage() {
       socket.off('chat:message', onChatMessage);
       socket.off('notice', onNotice);
       socket.off('room:settingsUpdated', onSettingsUpdated);
+      socket.off('media:state', onMediaState);
       socket.off('room:kicked', onKicked);
       socket.off('chat:delete', onChatDelete);
       socket.off('mod:changed', onModChanged);
@@ -324,9 +341,55 @@ export default function RoomPage() {
   const me = state?.members.find((member) => member.userId === guest.id);
   const isHost = me?.role === 'host';
   const isMod = isHost || me?.role === 'mod';
+  const isPrivate = Boolean(state && !state.room.isPublic);
+  const mediaPermissions: MediaPermissions = {
+    voice:
+      Boolean(me) &&
+      (state?.settings.voiceAccess === 'everyone' ||
+        (state?.settings.voiceAccess === 'host' && isHost)),
+    camera: Boolean(me) && isPrivate && state?.settings.cameraAccess === 'everyone',
+    screen:
+      Boolean(me) &&
+      isPrivate &&
+      (state?.settings.screenShareAccess === 'everyone' ||
+        (state?.settings.screenShareAccess === 'host' && isHost)),
+  };
+  const media = useRoomMedia({
+    socket: getSocket(),
+    roomId,
+    guestId: guest.id,
+    joined,
+    connected,
+    members: state?.members ?? NO_MEMBERS,
+    mediaStates: state?.media ?? NO_MEDIA,
+    permissions: mediaPermissions,
+    notify,
+  });
+  const mediaStates = state?.media ?? NO_MEDIA;
+  const anyVoiceActive = mediaStates.some((entry) => entry.voice);
+  const screenSharer =
+    state?.members.find((member) => media.activeFlags[member.userId]?.screen) ?? null;
+
   useEffect(() => {
     if (!isMod) setHostOpen(false);
   }, [isMod]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && mobileMenuRef.current?.contains(event.target)) return;
+      setMobileMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   function sendMessage(body: string) {
     getSocket().emit('chat:send', { roomId, body }, (result) => {
@@ -430,6 +493,12 @@ export default function RoomPage() {
   function updateSettings(patch: Partial<RoomSettings>) {
     getSocket().emit('room:settings', { roomId, settings: patch }, (result) => {
       if (!result.ok) notify('error', result.error ?? 'Could not update settings');
+    });
+  }
+
+  function muteAllMics() {
+    getSocket().emit('media:muteAll', { roomId }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not mute everyone');
     });
   }
 
@@ -554,10 +623,46 @@ export default function RoomPage() {
         theaterActiveRef.current = active;
       }}
       reactionLayer={reactionLayer}
+      screenShare={
+        screenSharer
+          ? {
+              presenterName:
+                screenSharer.userId === guest.id ? guest.nickname : screenSharer.nickname,
+              stream: media.localStreams[screenSharer.userId]?.screen ?? null,
+              isLocal: screenSharer.userId === guest.id,
+              hasAudio: media.hasScreenAudio(screenSharer.userId),
+            }
+          : null
+      }
+      presenceRail={
+        <PresenceRail
+          members={state.members}
+          currentUserId={guest.id}
+          activeFlags={media.activeFlags}
+          streams={media.localStreams}
+        />
+      }
     />
   );
 
-  const queuePanel = (withAdd: boolean) => (
+  const mediaBar = (
+    <MediaBar
+      local={media.local}
+      permissions={mediaPermissions}
+      busy={media.busy}
+      audioBlocked={media.audioBlocked}
+      isPrivate={isPrivate}
+      isHost={isHost}
+      anyVoiceActive={anyVoiceActive}
+      onToggleVoice={() => void media.toggleVoice()}
+      onToggleCamera={() => void media.toggleCamera()}
+      onToggleScreen={() => void media.toggleScreen()}
+      onResumeAudio={media.resumeAudio}
+      onMuteAll={muteAllMics}
+    />
+  );
+
+  const queuePanel = (withAdd: boolean, embedded = false) => (
     <QueuePanel
       queue={state.queue}
       currentUserId={guest.id}
@@ -567,6 +672,7 @@ export default function RoomPage() {
       onRemove={removeSong}
       onToggleFavorite={(song) => toggleFavorite(song)}
       onAdd={withAdd ? () => setAddOpen(true) : undefined}
+      embedded={embedded}
     />
   );
 
@@ -604,17 +710,36 @@ export default function RoomPage() {
     },
   ];
 
+  const mobilePanelTabs: SegmentItem<MobileTab>[] = [
+    {
+      id: 'queue',
+      label: 'Queue',
+      icon: <Icon name="music" size={14} />,
+      badge:
+        state.queue.length > 0 ? (
+          <span className="vr-tab-badge">{state.queue.length}</span>
+        ) : undefined,
+    },
+    { id: 'chat', label: 'Chat', icon: <Icon name="send" size={14} /> },
+    {
+      id: 'people',
+      label: 'People',
+      icon: <Icon name="users" size={14} />,
+      badge: <span className="vr-tab-badge">{state.members.length}</span>,
+    },
+  ];
+
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden bg-bg text-ink">
       {/* Top bar */}
       <header
-        className="site-header flex h-14 shrink-0 items-center gap-2 border-b border-line px-2.5 sm:gap-3 sm:px-4"
+        className="site-header relative flex h-12 shrink-0 items-center gap-2 border-b border-line px-2.5 sm:h-14 sm:gap-3 sm:px-4"
         data-scrolled="false"
       >
         <Brand to="/" compact />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate font-display text-[1.05rem] font-semibold leading-tight tracking-tight">
+            <h1 className="truncate font-display text-[1rem] font-semibold leading-tight tracking-tight sm:text-[1.05rem]">
               {state.room.name}
             </h1>
             <span
@@ -630,7 +755,7 @@ export default function RoomPage() {
               </span>
             ))}
           </div>
-          <p className="flex items-center gap-1.5 text-[0.7rem] leading-tight text-faint">
+          <p className="flex items-center gap-1.5 text-[0.66rem] leading-tight text-faint sm:text-[0.7rem]">
             {joined ? (
               <span className="inline-flex items-center gap-1.5">
                 <span className="live-dot !h-1.5 !w-1.5" aria-hidden="true" />
@@ -644,19 +769,18 @@ export default function RoomPage() {
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+        {/* Desktop actions */}
+        <div className="hidden shrink-0 items-center gap-1.5 md:flex">
           <TactileButton
             type="button"
             onClick={() => void copyLink()}
             aria-label={copied ? 'Room link copied' : 'Copy room link'}
             title="Copy room link"
             pulse={linkPulse}
-            className="btn btn-secondary btn-sm !px-2.5 sm:!px-3"
+            className="btn btn-secondary btn-sm !px-3"
           >
             <SwapIcon name="copy" activeName="check" active={copied} size={15} />
-            <span className="hidden md:inline" aria-hidden="true">
-              {copied ? 'Copied!' : 'Copy room link'}
-            </span>
+            <span aria-hidden="true">{copied ? 'Copied!' : 'Copy room link'}</span>
           </TactileButton>
           {isMod && (
             <TactileButton
@@ -664,19 +788,87 @@ export default function RoomPage() {
               onClick={() => setHostOpen(true)}
               aria-label="Host tools"
               title="Host tools"
-              className="btn btn-secondary btn-sm !px-2.5 sm:!px-3"
+              className="btn btn-secondary btn-sm !px-3"
             >
               <Icon name="settings" size={15} />
-              <span className="hidden md:inline">Host tools</span>
+              <span>Host tools</span>
             </TactileButton>
           )}
           <ThemeLamp />
           <Link to="/rooms" aria-label="Leave room" title="Leave room" className="btn btn-ghost btn-sm !px-2.5">
             <Icon name="door" size={15} />
-            <span className="hidden sm:inline">Leave</span>
+            <span>Leave</span>
           </Link>
         </div>
+
+        {/* Mobile actions: leave + one overflow menu keeps the header calm. */}
+        <div ref={mobileMenuRef} className="relative flex shrink-0 items-center gap-0.5 md:hidden">
+          <Link
+            to="/rooms"
+            aria-label="Leave room"
+            title="Leave room"
+            className="btn btn-ghost btn-sm !px-2.5"
+          >
+            <Icon name="door" size={15} />
+          </Link>
+          <TactileButton
+            type="button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            aria-label="Room menu"
+            aria-haspopup="menu"
+            aria-expanded={mobileMenuOpen}
+            className="btn btn-secondary btn-sm !px-2.5"
+          >
+            <Icon name={mobileMenuOpen ? 'x' : 'more'} size={16} />
+          </TactileButton>
+
+          {mobileMenuOpen && (
+            <div role="menu" aria-label="Room menu" className="room-menu card-soft">
+              <button
+                type="button"
+                role="menuitem"
+                className="room-menu__item"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void copyLink();
+                }}
+              >
+                <SwapIcon name="copy" activeName="check" active={copied} size={15} />
+                <span>{copied ? 'Link copied' : 'Copy room link'}</span>
+              </button>
+              {isMod && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="room-menu__item"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setHostOpen(true);
+                  }}
+                >
+                  <Icon name="settings" size={15} />
+                  <span>Host tools</span>
+                </button>
+              )}
+              <div className="room-menu__row">
+                <span className="flex items-center gap-2 text-sm text-muted">
+                  <Icon name="sparkles" size={15} />
+                  Night lights
+                </span>
+                <ThemeLamp />
+              </div>
+            </div>
+          )}
+        </div>
       </header>
+
+      <MediaAudioSinks
+        members={state.members}
+        currentUserId={guest.id}
+        activeFlags={media.activeFlags}
+        streams={media.localStreams}
+        registerMedia={media.registerMedia}
+      />
 
       {!connected && (
         <div
@@ -700,9 +892,10 @@ export default function RoomPage() {
       {isDesktop ? (
         <>
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_380px]">
-            {/* Stage + queue tray */}
+            {/* Stage + media bar + queue tray */}
             <div className="flex min-h-0 flex-col gap-3">
               {stage}
+              {mediaBar}
               <div className="h-[10rem] shrink-0">{queuePanel(true)}</div>
             </div>
 
@@ -732,51 +925,33 @@ export default function RoomPage() {
           <SiteFooter compact className="shrink-0" />
         </>
       ) : (
-        <>
-          <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
-            {stage}
-            <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
-              {mobileTab === 'queue' && queuePanel(true)}
+        <div className="mobile-room-content flex min-h-0 flex-1 flex-col gap-2">
+          {stage}
+          {mediaBar}
+          <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="shrink-0 border-b border-line p-1.5">
+              <SegmentedControl
+                role="tablist"
+                ariaLabel="Room panels"
+                idPrefix="mobile-room-panel"
+                items={mobilePanelTabs}
+                value={mobileTab}
+                onChange={setMobileTab}
+                stretch
+              />
+            </div>
+            <div
+              id={`mobile-room-panel-panel-${mobileTab}`}
+              role="tabpanel"
+              aria-labelledby={`mobile-room-panel-tab-${mobileTab}`}
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            >
+              {mobileTab === 'queue' && queuePanel(true, true)}
               {mobileTab === 'chat' && chatPanel}
               {mobileTab === 'people' && memberList}
             </div>
           </div>
-          <nav
-            aria-label="Room panels"
-            className="grid h-[3.6rem] shrink-0 grid-cols-3 border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)]"
-          >
-            {(
-              [
-                { id: 'queue', label: 'Queue', icon: 'music', badge: state.queue.length },
-                { id: 'chat', label: 'Chat', icon: 'send', badge: null },
-                { id: 'people', label: 'People', icon: 'users', badge: state.members.length },
-              ] as const
-            ).map((tab) => {
-              const active = mobileTab === tab.id;
-              return (
-                <TactileButton
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setMobileTab(tab.id)}
-                  aria-pressed={active}
-                  className={`flex flex-col items-center justify-center gap-0.5 text-[0.66rem] font-semibold transition-colors ${
-                    active ? 'text-accent' : 'text-faint hover:text-ink'
-                  }`}
-                >
-                  <span className="relative">
-                    <Icon name={tab.icon} size={19} />
-                    {tab.badge !== null && tab.badge > 0 && (
-                      <span className="absolute -right-2.5 -top-1.5 min-w-[1rem] rounded-full bg-accent px-1 text-center text-[0.56rem] font-bold leading-4 text-[var(--on-accent)]">
-                        {tab.badge}
-                      </span>
-                    )}
-                  </span>
-                  {tab.label}
-                </TactileButton>
-              );
-            })}
-          </nav>
-        </>
+        </div>
       )}
 
       <AddSongDialog
@@ -796,8 +971,11 @@ export default function RoomPage() {
           open={hostOpen}
           onClose={() => setHostOpen(false)}
           isHost={isHost}
+          isPrivate={isPrivate}
           settings={state.settings}
           onUpdateSettings={updateSettings}
+          onMuteAll={muteAllMics}
+          hasActiveVoice={anyVoiceActive}
           reports={reports}
           onDismissReport={dismissReport}
           bans={bans}

@@ -9,8 +9,11 @@ type Props = {
   open: boolean;
   onClose: () => void;
   isHost: boolean;
+  isPrivate: boolean;
   settings: RoomSettings;
   onUpdateSettings: (patch: Partial<RoomSettings>) => void;
+  onMuteAll?: () => void;
+  hasActiveVoice?: boolean;
   reports: Report[];
   onDismissReport: (reportId: string) => void;
   bans: BannedUser[];
@@ -22,8 +25,11 @@ export default function HostToolsSheet({
   open,
   onClose,
   isHost,
+  isPrivate,
   settings,
   onUpdateSettings,
+  onMuteAll,
+  hasActiveVoice,
   reports,
   onDismissReport,
   bans,
@@ -43,7 +49,15 @@ export default function HostToolsSheet({
       wide
     >
       <div className="space-y-4">
-        {isHost && <SettingsPanel settings={settings} onUpdate={onUpdateSettings} />}
+        {isHost && (
+          <SettingsPanel
+            settings={settings}
+            onUpdate={onUpdateSettings}
+            isPrivate={isPrivate}
+            onMuteAll={onMuteAll}
+            hasActiveVoice={hasActiveVoice}
+          />
+        )}
         <ReportInbox reports={reports} onDismiss={onDismissReport} />
         {isHost && <BanList bans={bans} onUnban={onUnban} />}
         {isHost && (

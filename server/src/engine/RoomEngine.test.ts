@@ -184,4 +184,123 @@ describe('RoomEngine', () => {
     expect(next.ok && next.value.role).toBe('host');
     expect(room.getConfig().hostId).toBe('newcomer');
   });
+
+  it('defaults media safely: voice off everywhere, camera off, screen share host-only in private rooms', () => {
+    const publicRoom = makeRoom();
+    expect(publicRoom.getSettings()).toMatchObject({
+      voiceAccess: 'off',
+      cameraAccess: 'off',
+      screenShareAccess: 'off',
+    });
+
+    const privateRoom = makeRoom({ isPublic: false });
+    expect(privateRoom.getSettings()).toMatchObject({
+      voiceAccess: 'off',
+      cameraAccess: 'off',
+      screenShareAccess: 'host',
+    });
+  });
+
+  it('forces cameras and screen share off in public rooms, including restored snapshots', () => {
+    const room = makeRoom();
+    room.join({ userId: 'host-1', nickname: 'Host' });
+    expect(room.updateSettings('host-1', { cameraAccess: 'everyone' }).ok).toBe(false);
+    expect(room.updateSettings('host-1', { screenShareAccess: 'host' }).ok).toBe(false);
+
+    const source = makeRoom({ isPublic: false });
+    const snapshot = source.toSnapshot();
+    snapshot.config.isPublic = true;
+    snapshot.settings = {
+      ...source.getSettings(),
+      cameraAccess: 'everyone',
+      screenShareAccess: 'everyone',
+    };
+    const restored = RoomEngine.fromSnapshot(snapshot);
+    expect(restored.getSettings()).toMatchObject({
+      cameraAccess: 'off',
+      screenShareAccess: 'off',
+      voiceAccess: 'off',
+    });
+  });
+
+  it('enforces voice policies for host-only and everyone', () => {
+    const room = makeRoom({ maxMembers: 5 });
+    room.join({ userId: 'host-1', nickname: 'Host' });
+    room.join({ userId: 'member-1', nickname: 'Member' });
+
+    expect(room.setMediaState('host-1', { voice: true, camera: false, screen: false }).ok).toBe(false);
+
+    expect(room.updateSettings('host-1', { voiceAccess: 'host' }).ok).toBe(true);
+    expect(room.setMediaState('host-1', { voice: true, camera: false, screen: false }).ok).toBe(true);
+    expect(room.setMediaState('member-1', { voice: true, camera: false, screen: false }).ok).toBe(false);
+
+    expect(room.updateSettings('host-1', { voiceAccess: 'everyone' }).ok).toBe(true);
+    expect(room.setMediaState('member-1', { voice: true, camera: false, screen: false }).ok).toBe(true);
+    expect(room.getMediaStates().map((state) => state.userId).sort()).toEqual(['host-1', 'member-1']);
+
+    // Turning voice off for everyone revokes active mics.
+    expect(room.updateSettings('host-1', { voiceAccess: 'off' }).ok).toBe(true);
+    expect(room.getMediaStates()).toEqual([]);
+  });
+
+  it('allows cameras and screen share only in private rooms and follows host policy', () => {
+    const publicRoom = makeRoom({ maxMembers: 5 });
+    publicRoom.join({ userId: 'host-1', nickname: 'Host' });
+    publicRoom.join({ userId: 'member-1', nickname: 'Member' });
+    publicRoom.updateSettings('host-1', { voiceAccess: 'everyone' });
+    expect(publicRoom.setMediaState('host-1', { voice: false, camera: true, screen: false }).ok).toBe(false);
+    expect(publicRoom.setMediaState('host-1', { voice: false, camera: false, screen: true }).ok).toBe(false);
+
+    const room = makeRoom({ isPublic: false, maxMembers: 5 });
+    room.join({ userId: 'host-1', nickname: 'Host' });
+    room.join({ userId: 'member-1', nickname: 'Member' });
+
+    // Default: only the host can share their screen, nobody can use a camera.
+    expect(room.setMediaState('member-1', { voice: false, camera: false, screen: true }).ok).toBe(false);
+    expect(room.setMediaState('host-1', { voice: false, camera: false, screen: true }).ok).toBe(true);
+    expect(room.setMediaState('member-1', { voice: false, camera: true, screen: false }).ok).toBe(false);
+
+    expect(room.updateSettings('host-1', { cameraAccess: 'everyone', screenShareAccess: 'everyone' }).ok).toBe(true);
+    expect(room.setMediaState('member-1', { voice: false, camera: true, screen: true }).ok).toBe(true);
+
+    // Revoking a policy removes just that track from published state.
+    expect(room.updateSettings('host-1', { screenShareAccess: 'host' }).ok).toBe(true);
+    expect(room.getMediaStates().find((state) => state.userId === 'member-1')).toMatchObject({
+      camera: true,
+      screen: false,
+    });
+  });
+
+  it('mutes all mics for the host and clears media when members leave or are removed', () => {
+    const room = makeRoom({ isPublic: false, maxMembers: 5 });
+    room.join({ userId: 'host-1', nickname: 'Host' });
+    room.join({ userId: 'member-1', nickname: 'Member' });
+    room.updateSettings('host-1', { voiceAccess: 'everyone', cameraAccess: 'everyone' });
+    room.setMediaState('host-1', { voice: true, camera: false, screen: false });
+    room.setMediaState('member-1', { voice: true, camera: true, screen: false });
+
+    expect(room.muteAllMics('member-1').ok).toBe(false);
+    const muted = room.muteAllMics('host-1');
+    expect(muted.ok).toBe(true);
+    expect(room.getMediaStates().find((state) => state.userId === 'host-1')).toBeUndefined();
+    expect(room.getMediaStates().find((state) => state.userId === 'member-1')).toMatchObject({
+      voice: false,
+      camera: true,
+    });
+
+    room.leave('member-1');
+    expect(room.getMediaStates()).toEqual([]);
+  });
+
+  it('keeps media flags out of persisted snapshots', () => {
+    const room = makeRoom({ isPublic: false, maxMembers: 5 });
+    room.join({ userId: 'host-1', nickname: 'Host' });
+    room.updateSettings('host-1', { voiceAccess: 'everyone' });
+    room.setMediaState('host-1', { voice: true, camera: false, screen: false });
+
+    expect(room.snapshot().media).toHaveLength(1);
+    const persisted = room.toSnapshot() as unknown as Record<string, unknown>;
+    expect(persisted.media).toBeUndefined();
+    expect(room.toSnapshot().settings).toMatchObject({ voiceAccess: 'everyone' });
+  });
 });

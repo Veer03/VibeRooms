@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Socket } from 'socket.io';
-import type { QueueItem } from '@viberooms/shared';
+import type { QueueItem, RtcSignal } from '@viberooms/shared';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
 import { HOST_HANDOFF_GRACE_MS, QUEUE_ADD_RATE_LIMIT, type RoomEngine } from '../engine/RoomEngine.js';
@@ -70,7 +70,34 @@ const settingsSchema = z.object({
     matureFilter: z.boolean().optional(),
     maxSongsPerUser: z.number().optional(),
     skipThreshold: z.number().optional(),
+    voiceAccess: z.enum(['off', 'host', 'everyone']).optional(),
+    cameraAccess: z.enum(['off', 'everyone']).optional(),
+    screenShareAccess: z.enum(['off', 'host', 'everyone']).optional(),
   }),
+});
+
+const mediaStateSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  voice: z.boolean(),
+  camera: z.boolean(),
+  screen: z.boolean(),
+});
+
+const iceCandidateSchema = z.object({
+  candidate: z.string().max(4_000),
+  sdpMid: z.string().max(100).nullable().optional(),
+  sdpMLineIndex: z.number().int().min(0).max(100).nullable().optional(),
+  usernameFragment: z.string().max(200).nullable().optional(),
+});
+
+const rtcSignalSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  targetId: z.string().trim().min(1).max(80),
+  signal: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('offer'), sdp: z.string().min(1).max(120_000) }),
+    z.object({ type: z.literal('answer'), sdp: z.string().min(1).max(120_000) }),
+    z.object({ type: z.literal('ice'), candidate: iceCandidateSchema.nullable() }),
+  ]),
 });
 
 const reportSchema = z.object({
@@ -187,6 +214,10 @@ export function attachRoomHandlers(
       }
 
       io.to(parsed.data.roomId).emit('room:members', engine.getMembers());
+      io.to(parsed.data.roomId).emit('media:state', {
+        roomId: parsed.data.roomId,
+        media: engine.getMediaStates(),
+      });
       ack?.(engine.snapshot());
     });
 
@@ -456,6 +487,7 @@ export function attachRoomHandlers(
       const roomId = parsed.data.roomId;
       io.to(roomId).emit('room:members', engine.getMembers());
       io.to(roomId).emit('mod:changed', { roomId });
+      io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
       io.to(roomId).emit('notice', { text: `${result.value.nickname} is now the host` });
       ack?.({ ok: true });
     });
@@ -534,6 +566,7 @@ export function attachRoomHandlers(
         forceLeave(io, registry, roomId, targetId);
         io.to(roomId).emit('room:members', engine.getMembers());
         io.to(roomId).emit('mod:changed', { roomId });
+        io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
         io.to(roomId).emit('notice', {
           text: `${result.value.nickname} was ${reason === 'banned' ? 'banned' : 'removed'}`,
         });
@@ -558,6 +591,72 @@ export function attachRoomHandlers(
         roomId: parsed.data.roomId,
         settings: result.value,
       });
+      // Changing a policy may have revoked microphones, cameras, or shares.
+      io.to(parsed.data.roomId).emit('media:state', {
+        roomId: parsed.data.roomId,
+        media: engine.getMediaStates(),
+      });
+      ack?.({ ok: true });
+    });
+
+    socket.on('media:state', (payload, ack) => {
+      const parsed = mediaStateSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not update your media' });
+        return;
+      }
+      const result = engine.setMediaState(guestId, {
+        voice: parsed.data.voice,
+        camera: parsed.data.camera,
+        screen: parsed.data.screen,
+      });
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      const media = engine.getMediaStates();
+      io.to(parsed.data.roomId).emit('media:state', { roomId: parsed.data.roomId, media });
+      ack?.({ ok: true, media });
+    });
+
+    socket.on('media:muteAll', (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not mute everyone' });
+        return;
+      }
+      const result = engine.muteAllMics(guestId);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      const roomId = parsed.data.roomId;
+      io.to(roomId).emit('media:state', { roomId, media: result.value });
+      io.to(roomId).emit('notice', { roomId, text: 'The host muted everyone’s mic' });
+      ack?.({ ok: true });
+    });
+
+    socket.on('rtc:signal', (payload, ack) => {
+      const parsed = rtcSignalSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not send that media signal' });
+        return;
+      }
+      if (parsed.data.targetId === guestId) {
+        ack?.({ ok: false, error: 'Cannot signal yourself' });
+        return;
+      }
+      if (!engine.getMembers().some((member) => member.userId === parsed.data.targetId)) {
+        ack?.({ ok: false, error: 'That person is no longer in the room' });
+        return;
+      }
+      relaySignal(io, parsed.data.roomId, guestId, parsed.data.targetId, parsed.data.signal);
       ack?.({ ok: true });
     });
 
@@ -710,6 +809,22 @@ function clearRoom(io: VibeSocketServer, roomId: string) {
   }
 }
 
+/** Relay a WebRTC signal to every socket of one room member. */
+function relaySignal(
+  io: VibeSocketServer,
+  roomId: string,
+  fromId: string,
+  targetId: string,
+  signal: RtcSignal,
+) {
+  for (const target of io.sockets.sockets.values()) {
+    const targetData = target.data as RoomSocketData;
+    if (joinedIdentity(targetData, roomId) !== targetId) continue;
+    if (!target.rooms.has(roomId)) continue;
+    target.emit('rtc:signal', { roomId, fromId, signal });
+  }
+}
+
 /** Send a moderation notice to hosts/mods only (or the room if it has nobody in charge). */
 function notifyMods(io: VibeSocketServer, engine: RoomEngine, text: string) {
   const hostId = engine.getConfig().hostId;
@@ -763,6 +878,7 @@ function leaveRoom(
     io.to(roomId).emit('chat:message', lastMessage);
   }
   io.to(roomId).emit('room:members', engine.getMembers());
+  io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
   if (wasHost && !engine.isEmpty()) {
     const seconds = Math.round(HOST_HANDOFF_GRACE_MS / 1000);
     io.to(roomId).emit('notice', {

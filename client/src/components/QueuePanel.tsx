@@ -21,6 +21,8 @@ type Props = {
   onRemove: (queueItemId: string) => void;
   onToggleFavorite?: (song: Song) => void;
   onAdd?: () => void;
+  /** Drop the outer card chrome when the panel already sits inside one. */
+  embedded?: boolean;
 };
 
 export default function QueuePanel({
@@ -32,9 +34,14 @@ export default function QueuePanel({
   onRemove,
   onToggleFavorite,
   onAdd,
+  embedded = false,
 }: Props) {
   return (
-    <section className="card flex h-full min-h-0 flex-col overflow-hidden">
+    <section
+      className={`${
+        embedded ? '' : 'card '
+      }flex h-full min-h-0 flex-col overflow-hidden`}
+    >
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <h2 className="vr-panel-title">Up next ({queue.length})</h2>
         {onAdd ? (
