@@ -14,6 +14,7 @@ import {
   resolveSongFromQueryWithFallback,
 } from '../sources/musicResolver.js';
 import { hashGuestSecret } from '../auth/guestCredential.js';
+import { NetflixPairingStore } from './netflixPairing.js';
 
 const joinSchema = z.object({
   roomId: z.string().trim().min(1).max(80),
@@ -152,12 +153,33 @@ const reportDismissSchema = z.object({
   reportId: z.string().trim().min(1).max(80),
 });
 
+const netflixPairSchema = z.object({
+  code: z.string().trim().min(1).max(32),
+});
+
+const netflixResumeSchema = z.object({
+  token: z.string().trim().min(16).max(200),
+});
+
+const netflixUnpairSchema = z.object({
+  token: z.string().trim().min(1).max(200),
+});
+
+const netflixSyncSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  action: z.enum(['play', 'pause', 'seek', 'sync']),
+  positionMs: z.number().finite().min(0).max(86_400_000),
+  playing: z.boolean(),
+});
+
 type RoomSocketData = {
   /** roomId -> guestId this socket joined that room as (identity is per-room). */
   joinedRooms?: Map<string, string>;
   lastReactionAt?: number;
   lastReportAt?: number;
   lastFileSyncAt?: number;
+  lastNetflixSyncAt?: number;
+  netflixPairAttempts?: { count: number; resetAt: number };
   addTimes?: number[];
 };
 
@@ -179,6 +201,18 @@ function allowAddAttempt(data: RoomSocketData, now = Date.now()): boolean {
   return true;
 }
 
+/** Limit pairing-code guesses per socket before the 10-minute expiry does its job. */
+function allowNetflixPairAttempt(data: RoomSocketData, now = Date.now()): boolean {
+  const bucket = data.netflixPairAttempts;
+  if (!bucket || now >= bucket.resetAt) {
+    data.netflixPairAttempts = { count: 1, resetAt: now + 60_000 };
+    return true;
+  }
+  if (bucket.count >= 10) return false;
+  bucket.count += 1;
+  return true;
+}
+
 export type RoomHandlerDeps = {
   resolveLink: (link: string) => Promise<ResolvedSong>;
   searchSong: (query: string) => Promise<ResolvedSong>;
@@ -194,6 +228,8 @@ export function attachRoomHandlers(
   registry: RoomRegistry,
   deps: RoomHandlerDeps = defaultDeps,
 ) {
+  const netflix = new NetflixPairingStore();
+
   io.on('connection', (socket) => {
     const data = socket.data as RoomSocketData;
     if (!data.joinedRooms) data.joinedRooms = new Map();
@@ -270,6 +306,7 @@ export function attachRoomHandlers(
         return;
       }
       io.to(roomId).emit('room:deleted', { roomId });
+      netflix.clearRoom(roomId);
       clearRoom(io, roomId);
       ack?.({ ok: true });
     });
@@ -589,6 +626,8 @@ export function attachRoomHandlers(
         const roomId = parsed.data.roomId;
         const targetId = parsed.data.userId;
         const reason = action === 'kick' ? 'kicked' : 'banned';
+        // A kicked/banned guest's paired extension must not silently reconnect.
+        netflix.removeGuest(roomId, targetId);
         io.to(roomId).emit('room:kicked', { roomId, userId: targetId, reason });
         forceLeave(io, registry, roomId, targetId);
         io.to(roomId).emit('room:members', engine.getMembers());
@@ -785,6 +824,177 @@ export function attachRoomHandlers(
       ack?.({ ok: true });
     });
 
+    socket.on('netflix:code', (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Join the room before starting Netflix night' });
+        return;
+      }
+      const member = engine.getMembers().find((entry) => entry.userId === guestId);
+      if (!member) {
+        ack?.({ ok: false, error: 'Join the room before starting Netflix night' });
+        return;
+      }
+      if (engine.getConfig().isPublic) {
+        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        return;
+      }
+      const created = netflix.createCode({
+        roomId: parsed.data.roomId,
+        guestId,
+        nickname: member.nickname,
+      });
+      ack?.({
+        ok: true,
+        code: created.code,
+        expiresAt: created.expiresAt,
+        roomId: parsed.data.roomId,
+        roomName: engine.getConfig().name,
+      });
+    });
+
+    socket.on('netflix:pair', (payload, ack) => {
+      if (!allowNetflixPairAttempt(data)) {
+        ack?.({ ok: false, error: 'Too many pairing attempts. Wait a minute and try again.' });
+        return;
+      }
+      const parsed = netflixPairSchema.safeParse(payload);
+      const record = parsed.success ? netflix.redeemCode(parsed.data.code) : null;
+      if (!parsed.success || !record) {
+        ack?.({ ok: false, error: 'That pairing code is invalid or has expired' });
+        return;
+      }
+      const engine = registry.get(record.roomId);
+      if (!engine) {
+        ack?.({ ok: false, error: 'That room has closed' });
+        return;
+      }
+      if (engine.getConfig().isPublic) {
+        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        return;
+      }
+      const joined = joinPairedClient(io, registry, socket, engine, record.roomId, record.guestId, record.nickname);
+      if (!joined.ok) {
+        ack?.({ ok: false, error: joined.error });
+        return;
+      }
+      const session = netflix.createSession({
+        roomId: record.roomId,
+        guestId: joined.member.userId,
+        nickname: joined.member.nickname,
+      });
+      ack?.({
+        ok: true,
+        token: session.token,
+        roomId: record.roomId,
+        roomName: engine.getConfig().name,
+        guestId: joined.member.userId,
+        nickname: joined.member.nickname,
+        state: joined.snapshot,
+        sync: netflix.getLatestSync(record.roomId),
+      });
+    });
+
+    socket.on('netflix:resume', (payload, ack) => {
+      const parsed = netflixResumeSchema.safeParse(payload);
+      if (!parsed.success) {
+        ack?.({ ok: false, error: 'This pairing has expired. Get a fresh code from the private room' });
+        return;
+      }
+      const session = netflix.getSession(parsed.data.token);
+      if (!session) {
+        ack?.({ ok: false, error: 'This pairing has expired. Get a fresh code from the private room' });
+        return;
+      }
+      const engine = registry.get(session.roomId);
+      if (!engine) {
+        netflix.deleteSession(session.token);
+        ack?.({ ok: false, error: 'That room has closed' });
+        return;
+      }
+      if (engine.getConfig().isPublic) {
+        netflix.deleteSession(session.token);
+        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        return;
+      }
+      const joined = joinPairedClient(
+        io,
+        registry,
+        socket,
+        engine,
+        session.roomId,
+        session.guestId,
+        session.nickname,
+      );
+      if (!joined.ok) {
+        netflix.deleteSession(session.token);
+        ack?.({ ok: false, error: joined.error });
+        return;
+      }
+      session.nickname = joined.member.nickname;
+      ack?.({
+        ok: true,
+        roomId: session.roomId,
+        roomName: engine.getConfig().name,
+        guestId: joined.member.userId,
+        nickname: joined.member.nickname,
+        state: joined.snapshot,
+        sync: netflix.getLatestSync(session.roomId),
+      });
+    });
+
+    socket.on('netflix:unpair', (payload, ack) => {
+      const parsed = netflixUnpairSchema.safeParse(payload);
+      if (!parsed.success) {
+        ack?.({ ok: false, error: 'Could not disconnect Netflix Sync' });
+        return;
+      }
+      const session = netflix.getSession(parsed.data.token);
+      netflix.deleteSession(parsed.data.token);
+      if (session && joinedIdentity(data, session.roomId) === session.guestId) {
+        leaveRoom(io, registry, socket, session.roomId);
+      }
+      ack?.({ ok: true });
+    });
+
+    socket.on('netflix:sync', (payload, ack) => {
+      const parsed = netflixSyncSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      const member =
+        engine && guestId ? engine.getMembers().find((entry) => entry.userId === guestId) : undefined;
+      if (!parsed.success || !engine || !guestId || !member) {
+        ack?.({ ok: false, error: 'Could not sync Netflix playback' });
+        return;
+      }
+      if (engine.getConfig().isPublic) {
+        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        return;
+      }
+      const now = Date.now();
+      // Native play/pause/seek events can arrive in a burst; keep one relay
+      // per 200ms without surfacing the dropped update as an error.
+      if (now - (data.lastNetflixSyncAt ?? 0) < 200) {
+        ack?.({ ok: true });
+        return;
+      }
+      data.lastNetflixSyncAt = now;
+      const sync = {
+        roomId: parsed.data.roomId,
+        fromId: guestId,
+        fromNickname: member.nickname,
+        action: parsed.data.action,
+        positionMs: Math.max(0, Math.round(parsed.data.positionMs)),
+        playing: parsed.data.playing,
+        at: now,
+      };
+      netflix.setLatestSync(sync);
+      socket.to(parsed.data.roomId).emit('netflix:state', sync);
+      ack?.({ ok: true });
+    });
+
     socket.on('report:create', (payload, ack) => {
       const parsed = reportSchema.safeParse(payload);
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
@@ -841,6 +1051,32 @@ export function attachRoomHandlers(
       data.joinedRooms?.clear();
     });
   });
+}
+
+/** True when another socket is still joined to this room as the same guest. */
+function hasOtherRoomSocket(
+  io: VibeSocketServer,
+  roomId: string,
+  guestId: string,
+  excludeSocketId: string,
+): boolean {
+  for (const target of io.sockets.sockets.values()) {
+    if (target.id === excludeSocketId) continue;
+    const targetData = target.data as RoomSocketData;
+    if (joinedIdentity(targetData, roomId) !== guestId) continue;
+    if (target.rooms.has(roomId)) return true;
+  }
+  return false;
+}
+
+function broadcastRoomMeta(
+  io: VibeSocketServer,
+  roomId: string,
+  engine: RoomEngine,
+) {
+  io.to(roomId).emit('room:members', engine.getMembers());
+  io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+  io.to(roomId).emit('file:state', { roomId, file: engine.getLocalFile() });
 }
 
 async function resolveAndQueue(
@@ -934,6 +1170,39 @@ function clearRoom(io: VibeSocketServer, roomId: string) {
   }
 }
 
+/** Keep more than one socket (e.g. VibeRooms tab + Netflix extension) on the same guest in a room. */
+function joinPairedClient(
+  io: VibeSocketServer,
+  registry: RoomRegistry,
+  socket: Socket,
+  engine: RoomEngine,
+  roomId: string,
+  guestId: string,
+  nickname: string,
+): { ok: true; member: ReturnType<RoomEngine['getMembers']>[number]; snapshot: ReturnType<RoomEngine['snapshot']> } | { ok: false; error: string } {
+  const data = socket.data as RoomSocketData;
+  const previousIdentity = joinedIdentity(data, roomId);
+  if (previousIdentity && previousIdentity !== guestId) {
+    leaveRoom(io, registry, socket, roomId);
+  }
+  const wasMember = engine.getMembers().some((member) => member.userId === guestId);
+  const result = engine.joinPaired({ userId: guestId, nickname });
+  if (!result.ok) return { ok: false, error: result.error };
+
+  if (!data.joinedRooms) data.joinedRooms = new Map();
+  data.joinedRooms.set(roomId, guestId);
+  socket.join(roomId);
+
+  if (!wasMember) {
+    const lastMessage = engine.getMessages().at(-1);
+    if (lastMessage?.system) socket.to(roomId).emit('chat:message', lastMessage);
+    io.to(roomId).emit('room:members', engine.getMembers());
+    io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+    io.to(roomId).emit('file:state', { roomId, file: engine.getLocalFile() });
+  }
+  return { ok: true, member: result.value, snapshot: engine.snapshot() };
+}
+
 /** Forward a play/pause/seek request to every active socket of the file owner. */
 function emitFileControlToOwner(
   io: VibeSocketServer,
@@ -1002,24 +1271,23 @@ function leaveRoom(
     socket.leave(roomId);
     return;
   }
+  data.joinedRooms?.delete(roomId);
+  socket.leave(roomId);
   if (!engine) {
-    data.joinedRooms?.delete(roomId);
-    socket.leave(roomId);
     return;
   }
+  // A guest can have both the VibeRooms tab and the paired extension socket.
+  // Removing one socket must not kick the member while the other is still here.
+  if (hasOtherRoomSocket(io, roomId, guestId, socket.id)) return;
 
   const wasHost = engine.getConfig().hostId === guestId;
   engine.leave(guestId);
-  data.joinedRooms?.delete(roomId);
-  socket.leave(roomId);
 
   const lastMessage = engine.getMessages().at(-1);
   if (lastMessage?.system) {
     io.to(roomId).emit('chat:message', lastMessage);
   }
-  io.to(roomId).emit('room:members', engine.getMembers());
-  io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
-  io.to(roomId).emit('file:state', { roomId, file: engine.getLocalFile() });
+  broadcastRoomMeta(io, roomId, engine);
   if (wasHost && !engine.isEmpty()) {
     const seconds = Math.round(HOST_HANDOFF_GRACE_MS / 1000);
     io.to(roomId).emit('notice', {

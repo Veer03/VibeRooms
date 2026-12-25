@@ -211,3 +211,51 @@ export type Reaction = {
   emoji: string;
   at: number;
 };
+
+/** Playback actions relayed between paired Netflix Sync extension clients. */
+export type NetflixSyncAction = 'play' | 'pause' | 'seek' | 'sync';
+
+/** One playback sync update for a private room's Netflix party. */
+export type NetflixSyncPayload = {
+  roomId: string;
+  fromId: string;
+  fromNickname: string;
+  action: NetflixSyncAction;
+  /** Playback position at `at` (milliseconds). */
+  positionMs: number;
+  playing: boolean;
+  /** Server clock time when the relay happened (ms). */
+  at: number;
+};
+
+export type NetflixCodeResult = {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  expiresAt?: number;
+  roomId?: string;
+  roomName?: string;
+};
+
+export type NetflixPairResult = {
+  ok: boolean;
+  error?: string;
+  token?: string;
+  roomId?: string;
+  roomName?: string;
+  guestId?: string;
+  nickname?: string;
+  state?: RoomState;
+  sync?: NetflixSyncPayload | null;
+};
+
+export type NetflixResumeResult = {
+  ok: boolean;
+  error?: string;
+  roomId?: string;
+  roomName?: string;
+  guestId?: string;
+  nickname?: string;
+  state?: RoomState;
+  sync?: NetflixSyncPayload | null;
+};

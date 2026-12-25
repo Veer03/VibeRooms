@@ -349,6 +349,65 @@ export class RoomEngine {
     return { ok: true, value: member };
   }
 
+  /**
+   * Re-attach a paired companion client (the Netflix Sync extension) that has
+   * already proved ownership of a one-time pairing code or session token for
+   * this guest. Reuses the existing member when the VibeRooms tab is still
+   * here; otherwise restores membership without touching the host credential
+   * binding, so the browser tab's own secret still works when it returns.
+   */
+  joinPaired(params: {
+    userId: string;
+    nickname: string;
+    now?: number;
+  }): EngineResult<RoomMember> {
+    const userId = params.userId.trim();
+    const nickname = clampName(params.nickname);
+    if (!userId) return { ok: false, error: 'Missing user id' };
+    if (!nickname) return { ok: false, error: 'Pick a nickname first' };
+    if (this.banned.has(userId)) return { ok: false, error: 'You are banned from this room' };
+
+    const existing = this.members.get(userId);
+    if (existing) {
+      this.emptySince = null;
+      if (this.config.hostId === userId) this.hostGraceUntil = null;
+      return { ok: true, value: existing };
+    }
+
+    if (this.members.size >= this.config.maxMembers) {
+      return { ok: false, error: 'This room is full' };
+    }
+
+    if (!this.config.hostId) {
+      // An empty room with no host left: the returning paired member is the
+      // first person back, so they lead until a real host claim arrives.
+      this.config.hostId = userId;
+      this.hostGraceUntil = null;
+      this.markDirty();
+    }
+
+    const member: RoomMember = {
+      userId,
+      nickname,
+      role: this.config.hostId === userId ? 'host' : 'member',
+      joinedAt: params.now ?? Date.now(),
+    };
+    this.members.set(userId, member);
+    this.emptySince = null;
+    if (this.config.hostId === userId) this.hostGraceUntil = null;
+    this.pushMessage({
+      userId,
+      nickname,
+      body: `${nickname} joined the room`,
+      createdAt: member.joinedAt,
+      system: true,
+    });
+    if (this.playback.status === 'idle' && !this.localFile && this.queue.length > 0) {
+      this.startNext(member.joinedAt);
+    }
+    return { ok: true, value: member };
+  }
+
   leave(userId: string, now = Date.now()): void {
     const member = this.members.get(userId);
     if (!member) return;

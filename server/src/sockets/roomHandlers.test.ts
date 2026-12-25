@@ -89,6 +89,27 @@ describe('room socket handlers', () => {
     return new Promise((resolve) => client.once(event, resolve as never));
   }
 
+  function ack<T>(client: TestClient, event: string, payload: unknown): Promise<T> {
+    return new Promise<T>((resolve) => {
+      const emit = client.emit as unknown as (
+        eventName: string,
+        body: unknown,
+        callback: (result: T) => void,
+      ) => void;
+      emit.call(client, event, payload, resolve);
+    });
+  }
+
+  async function waitUntil(check: () => boolean, timeoutMs = 500): Promise<void> {
+    const start = Date.now();
+    while (!check()) {
+      if (Date.now() - start > timeoutMs) throw new Error('Timed out waiting for condition');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
   it('lets two clients join, chat, and see membership updates', async () => {
     const room = registry.create({ name: 'Test Room' });
     const [a, b] = await Promise.all([connect(), connect()]);
@@ -647,5 +668,325 @@ describe('room socket handlers', () => {
     host.disconnect();
     await expect(cleared).resolves.toEqual({ roomId: room.id, file: null });
     expect(registry.get(room.id)?.getLocalFile()).toBeNull();
+  });
+
+  it('issues one-time private-room Netflix pairing codes and pairs as the same guest', async () => {
+    const pub = registry.create({ name: 'Public Room', isPublic: true });
+    const priv = registry.create({
+      name: 'Private Room',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, ext, unjoined] = await Promise.all([connect(), connect(), connect()]);
+    await join(host, pub.id, 'guest-a', 'Host');
+    await join(host, priv.id, 'guest-a', 'Host');
+
+    // Must be joined and in a private room.
+    expect((await ack<{ ok: boolean }>(unjoined, 'netflix:code', { roomId: priv.id })).ok).toBe(false);
+    expect((await ack<{ ok: boolean }>(host, 'netflix:code', { roomId: pub.id })).ok).toBe(false);
+
+    const created = await ack<{ ok: boolean; code: string; expiresAt: number; roomName: string }>(
+      host,
+      'netflix:code',
+      { roomId: priv.id },
+    );
+    expect(created.ok).toBe(true);
+    expect(created.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    expect(created.expiresAt).toBeGreaterThan(Date.now());
+    expect(created.roomName).toBe('Private Room');
+
+    expect((await ack<{ ok: boolean }>(ext, 'netflix:pair', { code: 'ZZZZZZZZ' })).ok).toBe(false);
+
+    // Codes are case-insensitive and ignore spacing.
+    const typed = `${created.code.slice(0, 4).toLowerCase()} ${created.code.slice(4).toLowerCase()}`;
+    const paired = await ack<{
+      ok: boolean;
+      token: string;
+      roomId: string;
+      guestId: string;
+      nickname: string;
+      state: { members: unknown[] };
+    }>(ext, 'netflix:pair', { code: typed });
+    expect(paired).toMatchObject({
+      ok: true,
+      roomId: priv.id,
+      guestId: 'guest-a',
+      nickname: 'Host',
+    });
+    expect(paired.token.length).toBeGreaterThanOrEqual(16);
+    expect(paired.state.members).toHaveLength(1);
+    // The extension attaches to the existing member rather than duplicating it.
+    expect(registry.get(priv.id)?.getMembers()).toHaveLength(1);
+
+    // Pairing codes are one-time.
+    const replay = await ack<{ ok: boolean }>(ext, 'netflix:pair', { code: created.code });
+    expect(replay.ok).toBe(false);
+  });
+
+  it('relays Netflix sync only in private rooms, rate-limits bursts, and replays the latest sync to late joiners', async () => {
+    const pub = registry.create({ name: 'Public Room', isPublic: true });
+    const priv = registry.create({
+      name: 'Private Room',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member, ext, late] = await Promise.all([connect(), connect(), connect(), connect()]);
+    await join(host, pub.id, 'guest-pub', 'Pub Host');
+    await join(host, priv.id, 'guest-a', 'Host');
+    await join(member, priv.id, 'guest-b', 'Sam');
+
+    const hostCode = await ack<{ code: string }>(host, 'netflix:code', { roomId: priv.id });
+    const paired = await ack<{ ok: boolean; token: string }>(ext, 'netflix:pair', { code: hostCode.code });
+    expect(paired.ok).toBe(true);
+
+    const updates: Array<{
+      roomId: string;
+      fromId: string;
+      fromNickname: string;
+      action: string;
+      positionMs: number;
+      playing: boolean;
+      at: number;
+    }> = [];
+    member.on('netflix:state', (payload) => updates.push(payload));
+
+    // Non-members and public rooms are rejected.
+    expect(
+      (await ack<{ ok: boolean }>(late, 'netflix:sync', {
+        roomId: priv.id,
+        action: 'play',
+        positionMs: 0,
+        playing: true,
+      })).ok,
+    ).toBe(false);
+    expect(
+      (await ack<{ ok: boolean }>(host, 'netflix:sync', {
+        roomId: pub.id,
+        action: 'play',
+        positionMs: 0,
+        playing: true,
+      })).ok,
+    ).toBe(false);
+
+    expect(
+      (await ack<{ ok: boolean }>(ext, 'netflix:sync', {
+        roomId: priv.id,
+        action: 'seek',
+        positionMs: 12_345.6,
+        playing: true,
+      })).ok,
+    ).toBe(true);
+    await waitUntil(() => updates.length === 1);
+    expect(updates[0]).toMatchObject({
+      roomId: priv.id,
+      fromId: 'guest-a',
+      fromNickname: 'Host',
+      action: 'seek',
+      positionMs: 12_346,
+      playing: true,
+    });
+    expect(typeof updates[0]!.at).toBe('number');
+
+    // A burst within 200ms is acknowledged without relaying.
+    expect(
+      (await ack<{ ok: boolean }>(ext, 'netflix:sync', {
+        roomId: priv.id,
+        action: 'play',
+        positionMs: 1,
+        playing: true,
+      })).ok,
+    ).toBe(true);
+    await sleep(30);
+    expect(updates).toHaveLength(1);
+
+    await sleep(220);
+    expect(
+      (await ack<{ ok: boolean }>(ext, 'netflix:sync', {
+        roomId: priv.id,
+        action: 'pause',
+        positionMs: 20_000,
+        playing: false,
+      })).ok,
+    ).toBe(true);
+    await waitUntil(() => updates.length === 2);
+    expect(updates[1]).toMatchObject({
+      fromId: 'guest-a',
+      action: 'pause',
+      positionMs: 20_000,
+      playing: false,
+    });
+
+    // A late joiner gets the latest sync along with its new pairing.
+    const memberCode = await ack<{ code: string }>(member, 'netflix:code', { roomId: priv.id });
+    const latePair = await ack<{
+      ok: boolean;
+      sync: { action: string; positionMs: number; playing: boolean } | null;
+    }>(late, 'netflix:pair', { code: memberCode.code });
+    expect(latePair.ok).toBe(true);
+    expect(latePair.sync).toMatchObject({ action: 'pause', positionMs: 20_000, playing: false });
+
+    // And that late joiner can relay back to the room.
+    const fromLate = waitFor<{ fromId: string; action: string }>(ext, 'netflix:state');
+    expect(
+      (await ack<{ ok: boolean }>(late, 'netflix:sync', {
+        roomId: priv.id,
+        action: 'play',
+        positionMs: 20_500,
+        playing: true,
+      })).ok,
+    ).toBe(true);
+    await expect(fromLate).resolves.toMatchObject({ fromId: 'guest-b', action: 'play' });
+  });
+
+  it('keeps a member while any of their paired sockets remain and restores membership on resume', async () => {
+    const room = registry.create({
+      name: 'Private Room',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, ext] = await Promise.all([connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    const created = await ack<{ code: string }>(host, 'netflix:code', { roomId: room.id });
+    const paired = await ack<{ ok: boolean; token: string }>(ext, 'netflix:pair', {
+      code: created.code,
+    });
+    expect(paired.ok).toBe(true);
+
+    // The tab leaves, but the extension socket keeps the host in the room.
+    host.emit('room:leave', { roomId: room.id });
+    await sleep(40);
+    expect(registry.get(room.id)?.getMembers()).toHaveLength(1);
+    expect(registry.get(room.id)?.isHost('guest-a')).toBe(true);
+
+    // The extension disconnects; the room becomes empty but the token resumes.
+    ext.disconnect();
+    await waitUntil(() => registry.get(room.id)?.getMembers().length === 0);
+
+    const ext2 = await connect();
+    const resumed = await ack<{
+      ok: boolean;
+      roomId: string;
+      guestId: string;
+      nickname: string;
+      state: { members: Array<{ userId: string; role: string }> };
+    }>(ext2, 'netflix:resume', { token: paired.token });
+    expect(resumed.ok).toBe(true);
+    expect(resumed.roomId).toBe(room.id);
+    expect(resumed.guestId).toBe('guest-a');
+    expect(resumed.nickname).toBe('Host');
+    expect(resumed.state.members).toEqual([
+      expect.objectContaining({ userId: 'guest-a', role: 'host' }),
+    ]);
+    expect(registry.get(room.id)?.getMembers()).toHaveLength(1);
+
+    // The original host tab still owns the identity with its secret.
+    const impostor = await connect();
+    await expect(join(impostor, room.id, 'guest-a', 'Host', 'wrong-secret')).resolves.toBeNull();
+    const returned = await join(host, room.id, 'guest-a', 'Host', 'secret-guest-a');
+    expect(returned?.members).toHaveLength(1);
+    expect(registry.get(room.id)?.isHost('guest-a')).toBe(true);
+  });
+
+  it('unpairing the extension leaves the VibeRooms tab as the member and invalidates the token', async () => {
+    const room = registry.create({
+      name: 'Private Room',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member, ext] = await Promise.all([connect(), connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+    const created = await ack<{ code: string }>(member, 'netflix:code', { roomId: room.id });
+    const paired = await ack<{ ok: boolean; token: string }>(ext, 'netflix:pair', {
+      code: created.code,
+    });
+    expect(paired.ok).toBe(true);
+
+    expect((await ack<{ ok: boolean }>(ext, 'netflix:unpair', { token: paired.token })).ok).toBe(true);
+    expect(registry.get(room.id)?.getMembers()).toHaveLength(2);
+
+    // The extension socket left the room and cannot sync any more.
+    expect(
+      (await ack<{ ok: boolean }>(ext, 'netflix:sync', {
+        roomId: room.id,
+        action: 'play',
+        positionMs: 0,
+        playing: true,
+      })).ok,
+    ).toBe(false);
+
+    // The old token can no longer be resumed.
+    const other = await connect();
+    expect((await ack<{ ok: boolean }>(other, 'netflix:resume', { token: paired.token })).ok).toBe(false);
+
+    // The tab leaving now removes the member.
+    member.emit('room:leave', { roomId: room.id });
+    await waitUntil(() => registry.get(room.id)?.getMembers().length === 1);
+    expect(registry.get(room.id)?.getMembers().map((entry) => entry.userId)).toEqual(['guest-a']);
+  });
+
+  it('revokes Netflix sessions when a paired guest is kicked, banned, or the room is deleted', async () => {
+    const room = registry.create({
+      name: 'Private Room',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member, ext] = await Promise.all([connect(), connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+    const firstCode = await ack<{ code: string }>(member, 'netflix:code', { roomId: room.id });
+    const first = await ack<{ ok: boolean; token: string }>(ext, 'netflix:pair', {
+      code: firstCode.code,
+    });
+    expect(first.ok).toBe(true);
+
+    const kicked = waitFor<{ userId: string; reason: string }>(ext, 'room:kicked');
+    expect((await ack<{ ok: boolean }>(host, 'mod:kick', { roomId: room.id, userId: 'guest-b' })).ok).toBe(true);
+    await expect(kicked).resolves.toMatchObject({ userId: 'guest-b', reason: 'kicked' });
+    expect(registry.get(room.id)?.getMembers()).toHaveLength(1);
+    const resumeAfterKick = await ack<{ ok: boolean }>(await connect(), 'netflix:resume', {
+      token: first.token,
+    });
+    expect(resumeAfterKick.ok).toBe(false);
+
+    // Rejoin, pair a fresh extension socket, and ban: both token and member go away.
+    await join(member, room.id, 'guest-b', 'Sam');
+    const ext2 = await connect();
+    const secondCode = await ack<{ code: string }>(member, 'netflix:code', { roomId: room.id });
+    const second = await ack<{ ok: boolean; token: string }>(ext2, 'netflix:pair', {
+      code: secondCode.code,
+    });
+    expect(second.ok).toBe(true);
+    expect((await ack<{ ok: boolean }>(host, 'mod:ban', { roomId: room.id, userId: 'guest-b' })).ok).toBe(true);
+    expect((await ack<{ ok: boolean }>(await connect(), 'netflix:resume', { token: second.token })).ok).toBe(false);
+
+    // Deleting the room clears pairing state for a fresh private room, too.
+    const temp = registry.create({
+      name: 'Delete Me',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const hostTab = await connect();
+    const tempMember = await connect();
+    const tempExt = await connect();
+    await join(hostTab, temp.id, 'guest-a', 'Host');
+    await join(tempMember, temp.id, 'guest-c', 'Cara');
+    const tempCode = await ack<{ code: string }>(tempMember, 'netflix:code', { roomId: temp.id });
+    const tempPaired = await ack<{ ok: boolean; token: string }>(tempExt, 'netflix:pair', {
+      code: tempCode.code,
+    });
+    expect(tempPaired.ok).toBe(true);
+
+    expect((await ack<{ ok: boolean }>(hostTab, 'room:delete', { roomId: temp.id })).ok).toBe(true);
+    expect(registry.get(temp.id)).toBeUndefined();
+    expect(
+      (await ack<{ ok: boolean }>(await connect(), 'netflix:resume', { token: tempPaired.token })).ok,
+    ).toBe(false);
   });
 });

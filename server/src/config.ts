@@ -42,11 +42,18 @@ export function parseClientOrigins(raw: string): string[] {
     .filter(Boolean);
 }
 
+export function isExtensionOrigin(origin: string): boolean {
+  return /^(chrome|moz)-extension:\/\/[a-z0-9-]+$/i.test(origin.trim());
+}
+
 export function isOriginAllowed(origin: string | undefined, allowed: string[]): boolean {
   // Same-origin, server-to-server, and non-browser clients send no Origin.
   if (!origin) return true;
-  if (allowed.includes('*')) return true;
   const normalized = origin.trim().replace(/\/+$/, '');
+  // The Netflix Sync extension lives at chrome-extension:// or moz-extension://
+  // and pairs with an ephemeral code, so it never relies on browser cookies.
+  if (isExtensionOrigin(normalized)) return true;
+  if (allowed.includes('*')) return true;
   return allowed.includes(normalized);
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
   BannedUser,
@@ -8,6 +8,7 @@ import type {
   LocalFileState,
   MediaPermissions,
   MediaState,
+  NetflixCodeResult,
   PlaybackState,
   QueueItem,
   Reaction,
@@ -23,6 +24,7 @@ import LocalFileStage from '../components/LocalFileStage';
 import MediaAudioSinks from '../components/MediaAudioSinks';
 import MediaBar from '../components/MediaBar';
 import MemberList from '../components/MemberList';
+import NetflixNightDialog from '../components/NetflixNightDialog';
 import PresenceRail from '../components/PresenceRail';
 import QueuePanel from '../components/QueuePanel';
 import StageCard from '../components/StageCard';
@@ -137,6 +139,7 @@ export default function RoomPage() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat');
   const [addOpen, setAddOpen] = useState(false);
   const [hostOpen, setHostOpen] = useState(false);
+  const [netflixOpen, setNetflixOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const [camerasHidden, setCamerasHidden] = useState(
@@ -499,6 +502,10 @@ export default function RoomPage() {
   }, [isMod]);
 
   useEffect(() => {
+    if (!joined || !isPrivate) setNetflixOpen(false);
+  }, [joined, isPrivate]);
+
+  useEffect(() => {
     if (!mobileMenuOpen) return;
     function onPointerDown(event: PointerEvent) {
       if (event.target instanceof Node && mobileMenuRef.current?.contains(event.target)) return;
@@ -514,6 +521,26 @@ export default function RoomPage() {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [mobileMenuOpen]);
+
+  const requestNetflixCode = useCallback(
+    (targetRoomId: string) =>
+      new Promise<NetflixCodeResult>((resolve) => {
+        let done = false;
+        let timer = 0;
+        const finish = (result: NetflixCodeResult) => {
+          if (done) return;
+          done = true;
+          window.clearTimeout(timer);
+          resolve(result);
+        };
+        timer = window.setTimeout(
+          () => finish({ ok: false, error: 'The server did not respond. Try again.' }),
+          10_000,
+        );
+        getSocket().emit('netflix:code', { roomId: targetRoomId }, finish);
+      }),
+    [],
+  );
 
   function sendMessage(body: string) {
     getSocket().emit('chat:send', { roomId, body }, (result) => {
@@ -1050,6 +1077,18 @@ export default function RoomPage() {
             <SwapIcon name="copy" activeName="check" active={copied} size={15} />
             <span aria-hidden="true">{copied ? 'Copied!' : 'Copy room link'}</span>
           </TactileButton>
+          {joined && isPrivate && (
+            <TactileButton
+              type="button"
+              onClick={() => setNetflixOpen(true)}
+              aria-label="Netflix night"
+              title="Netflix night"
+              className="btn btn-secondary btn-sm !px-3"
+            >
+              <Icon name="theater" size={15} />
+              <span>Netflix night</span>
+            </TactileButton>
+          )}
           {isMod && (
             <TactileButton
               type="button"
@@ -1104,6 +1143,20 @@ export default function RoomPage() {
                 <SwapIcon name="copy" activeName="check" active={copied} size={15} />
                 <span>{copied ? 'Link copied' : 'Copy room link'}</span>
               </button>
+              {joined && isPrivate && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="room-menu__item"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setNetflixOpen(true);
+                  }}
+                >
+                  <Icon name="theater" size={15} />
+                  <span>Netflix night</span>
+                </button>
+              )}
               {isMod && (
                 <button
                   type="button"
@@ -1263,6 +1316,14 @@ export default function RoomPage() {
           onDeleteRoom={deleteRoom}
         />
       )}
+
+      <NetflixNightDialog
+        open={netflixOpen}
+        onClose={() => setNetflixOpen(false)}
+        roomId={roomId}
+        roomName={state.room.name}
+        onRequestCode={requestNetflixCode}
+      />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </main>

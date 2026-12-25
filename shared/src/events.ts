@@ -4,6 +4,11 @@ import type {
   LocalFileControl,
   LocalFileState,
   MediaState,
+  NetflixCodeResult,
+  NetflixPairResult,
+  NetflixResumeResult,
+  NetflixSyncAction,
+  NetflixSyncPayload,
   QueueItem,
   RoomMember,
   RoomState,
@@ -137,6 +142,36 @@ export type ClientToServerEvents = {
     payload: { roomId: string; targetId: string; signal: RtcSignal },
     ack?: (result: { ok: boolean; error?: string }) => void,
   ) => void;
+  /** Private-room member: create a one-time pairing code for the Netflix extension. */
+  'netflix:code': (
+    payload: { roomId: string },
+    ack?: (result: NetflixCodeResult) => void,
+  ) => void;
+  /** Extension: redeem a pairing code and join as the same guest identity. */
+  'netflix:pair': (
+    payload: { code: string },
+    ack?: (result: NetflixPairResult) => void,
+  ) => void;
+  /** Extension: reconnect with a stored session token after a disconnect. */
+  'netflix:resume': (
+    payload: { token: string },
+    ack?: (result: NetflixResumeResult) => void,
+  ) => void;
+  /** Extension: end the stored session and leave the room socket. */
+  'netflix:unpair': (
+    payload: { token: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  /** Extension: relay a Netflix play/pause/seek update to the rest of a private room. */
+  'netflix:sync': (
+    payload: {
+      roomId: string;
+      action: NetflixSyncAction;
+      positionMs: number;
+      playing: boolean;
+    },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
   'time:ping': (payload: { t0: number }, ack?: (res: { t0: number; serverNow: number }) => void) => void;
 };
 
@@ -164,4 +199,6 @@ export type ServerToClientEvents = {
   'chat:delete': (payload: { roomId: string; messageId: string }) => void;
   /** A moderation-related change happened; mods should refresh their inbox. */
   'mod:changed': (payload: { roomId: string }) => void;
+  /** A paired Netflix Sync client changed playback in a private room. */
+  'netflix:state': (payload: NetflixSyncPayload) => void;
 };

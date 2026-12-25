@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from './app.js';
-import { loadConfig, parseClientOrigins, resolveTrustProxy } from './config.js';
+import { isExtensionOrigin, loadConfig, parseClientOrigins, resolveTrustProxy } from './config.js';
 
 describe('GET /health', () => {
   it('returns ok with service metadata', async () => {
@@ -62,6 +62,19 @@ describe('GET /health', () => {
       .set('Origin', 'https://evil.example')
       .expect(200);
     expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('allows Chrome and Firefox extension origins for the Netflix Sync extension', async () => {
+    const app = createApp();
+    for (const origin of [
+      'chrome-extension://abcdefghijklmnopabcdefghijklmnop',
+      'moz-extension://1234abcd-5678-90ef-abcd-1234567890ef',
+    ]) {
+      const res = await request(app).get('/health').set('Origin', origin).expect(200);
+      expect(res.headers['access-control-allow-origin']).toBe(origin);
+    }
+    expect(isExtensionOrigin('https://chrome-extension.example')).toBe(false);
+    expect(isExtensionOrigin('chrome-extension://not valid')).toBe(false);
   });
 });
 

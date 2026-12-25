@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { hashGuestSecret } from '../auth/guestCredential.js';
 import { CHAT_HISTORY_LIMIT, HOST_HANDOFF_GRACE_MS, RoomEngine } from './RoomEngine.js';
 
 function makeRoom(overrides: Partial<ConstructorParameters<typeof RoomEngine>[0]> = {}) {
@@ -302,5 +303,41 @@ describe('RoomEngine', () => {
     const persisted = room.toSnapshot() as unknown as Record<string, unknown>;
     expect(persisted.media).toBeUndefined();
     expect(room.toSnapshot().settings).toMatchObject({ voiceAccess: 'everyone' });
+  });
+
+  it('re-attaches paired companion clients without changing identity or host ownership', () => {
+    const hostHash = hashGuestSecret('host-secret');
+    const guestHash = hashGuestSecret('guest-secret');
+    const room = makeRoom({ isPublic: false, maxMembers: 2 });
+    room.join({ userId: 'host-1', nickname: 'Host', credentialHash: hostHash, now: 1 });
+    room.join({ userId: 'guest-2', nickname: 'Sam', credentialHash: guestHash, now: 2 });
+
+    // Existing member is reused (even when the room is full).
+    const attached = room.joinPaired({ userId: 'guest-2', nickname: 'Sam' });
+    expect(attached.ok && attached.value.role).toBe('member');
+    expect(room.getMembers()).toHaveLength(2);
+
+    // After the original socket leaves, the paired client restores the member
+    // as host while keeping the host's secret binding intact.
+    room.leave('host-1', 10);
+    const restored = room.joinPaired({ userId: 'host-1', nickname: 'Host', now: 20 });
+    expect(restored.ok && restored.value.role).toBe('host');
+    expect(room.isHost('host-1')).toBe(true);
+    expect(room.getMembers()).toHaveLength(2); // host is back alongside guest-2
+
+    // Someone without the host secret cannot take the restored identity.
+    expect(
+      room.join({ userId: 'host-1', nickname: 'Host', credentialHash: hashGuestSecret('wrong') }).ok,
+    ).toBe(false);
+    const real = room.join({ userId: 'host-1', nickname: 'Host', credentialHash: hostHash });
+    expect(real.ok && real.value.role).toBe('host');
+
+    // Capacity and bans still apply.
+    room.leave('guest-2', 30);
+    room.join({ userId: 'guest-3', nickname: 'Cara' });
+    const full = room.joinPaired({ userId: 'guest-4', nickname: 'Dan' });
+    expect(full.ok).toBe(false);
+    room.banMember('guest-3', 'host-1');
+    expect(room.joinPaired({ userId: 'guest-3', nickname: 'Cara' }).ok).toBe(false);
   });
 });
