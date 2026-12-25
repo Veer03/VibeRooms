@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VibeRooms Netflix Sync</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="top">
+        <span class="logo" aria-hidden="true">N</span>
+        <div class="top-text">
+          <h1>Netflix Sync</h1>
+          <p id="connection" class="connection" data-status="connecting">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="connection-text">Connecting…</span>
+          </p>
+        </div>
+      </header>
+
+      <section id="pairing-view" class="view" hidden>
+        <form id="pair-form" novalidate>
+          <label for="pair-code">Pairing code</label>
+          <p class="hint">
+            In your private VibeRooms room, click <strong>Netflix night</strong> to get a one-time
+            8-character code.
+          </p>
+          <div class="code-row">
+            <input
+              id="pair-code"
+              name="code"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="9"
+              placeholder="ABCD-EFGH"
+              aria-describedby="pair-error"
+            />
+            <button id="pair-btn" type="submit" class="primary">Pair</button>
+          </div>
+          <p id="pair-error" class="error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section id="paired-view" class="view" hidden>
+        <div class="room-card">
+          <p class="eyebrow">Paired private room</p>
+          <h2 id="room-name"></h2>
+          <p id="room-meta" class="meta"></p>
+          <p id="sync-status" class="meta"></p>
+        </div>
+        <p class="hint">
+          Open <strong>netflix.com</strong> and start your show. Chat and playback sync live in the
+          Netflix overlay; no VibeRooms tab is needed after pairing.
+        </p>
+        <p id="paired-error" class="error" role="alert" hidden></p>
+        <button id="unpair-btn" type="button" class="secondary">Disconnect</button>
+      </section>
+
+      <p class="footnote">Private rooms only · Voice stays in your VibeRooms tab</p>
+    </main>
+    <script src="popup.js" defer></script>
+  </body>
+</html>

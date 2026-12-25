@@ -5,18 +5,20 @@
   "workspaces": [
     "shared",
     "server",
-    "client"
+    "client",
+    "extension"
   ],
   "scripts": {
     "build:shared": "npm run build -w @viberooms/shared",
     "build:server": "npm run build:shared && npm run build -w @viberooms/server",
+    "build:extension": "npm run build:shared && npm run build -w @viberooms/extension",
     "dev": "npm run build:shared && concurrently -n server,client -c blue,green \"npm run dev -w @viberooms/server\" \"npm run dev -w @viberooms/client\"",
     "dev:server": "npm run build:shared && npm run dev -w @viberooms/server",
     "dev:client": "npm run build:shared && npm run dev -w @viberooms/client",
-    "build": "npm run build:shared && npm run build -w @viberooms/server && npm run build -w @viberooms/client",
-    "test": "npm run build:shared && npm run test -w @viberooms/server && npm run test -w @viberooms/client",
+    "build": "npm run build:shared && npm run build -w @viberooms/server && npm run build -w @viberooms/client && npm run build -w @viberooms/extension",
+    "test": "npm run build:shared && npm run test -w @viberooms/server && npm run test -w @viberooms/client && npm run test -w @viberooms/extension",
     "test:e2e": "npm run build:shared && playwright test",
-    "typecheck": "npm run build:shared && npm run typecheck -w @viberooms/server && npm run typecheck -w @viberooms/client && npm run typecheck:e2e",
+    "typecheck": "npm run build:shared && npm run typecheck -w @viberooms/server && npm run typecheck -w @viberooms/client && npm run typecheck -w @viberooms/extension && npm run typecheck:e2e",
     "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit"
   },
   "devDependencies": {

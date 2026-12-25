@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "VibeRooms Netflix Sync",
+  "version": "0.1.0",
+  "description": "Sync Netflix playback and chat with your private VibeRooms room.",
+  "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "VibeRooms Netflix Sync",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "minimum_chrome_version": "110"
+}
