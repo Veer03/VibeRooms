@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '@viberooms/shared';
 import { avatarColor, hueFor, initialsFor } from '../lib/visual';
+import EmojiPicker from './EmojiPicker';
 import Icon from './ui/Icon';
 import TactileButton from './ui/TactileButton';
 
@@ -15,11 +16,40 @@ type Props = {
 
 export default function ChatPanel({ messages, onSend, onReport, onDelete, disabled, error }: Props) {
   const [body, setBody] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const caretRef = useRef<number | null>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' });
+    bottomRef.current?.scrollIntoView?.({ block: 'end' });
   }, [messages.length]);
+
+  useEffect(() => {
+    if (disabled) setEmojiOpen(false);
+  }, [disabled]);
+
+  // Return focus and caret to the input after inserting an emoji.
+  useEffect(() => {
+    const caret = caretRef.current;
+    if (caret === null) return;
+    caretRef.current = null;
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(caret, caret);
+  }, [body]);
+
+  function insertEmoji(emoji: string) {
+    if (disabled) return;
+    const input = inputRef.current;
+    const start = input?.selectionStart ?? body.length;
+    const end = input?.selectionEnd ?? start;
+    const next = `${body.slice(0, start)}${emoji}${body.slice(end)}`;
+    if (next.length > 500) return;
+    caretRef.current = start + emoji.length;
+    setBody(next);
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -27,6 +57,7 @@ export default function ChatPanel({ messages, onSend, onReport, onDelete, disabl
     if (!trimmed || disabled) return;
     onSend(trimmed);
     setBody('');
+    setEmojiOpen(false);
   }
 
   return (
@@ -94,8 +125,27 @@ export default function ChatPanel({ messages, onSend, onReport, onDelete, disabl
         <div ref={bottomRef} />
       </div>
       {error && <p className="px-3 pb-2 text-xs text-danger sm:px-4">{error}</p>}
-      <form onSubmit={submit} className="flex shrink-0 gap-2 border-t border-line p-3">
+      <form onSubmit={submit} className="chat-composer relative flex shrink-0 items-center gap-2 border-t border-line p-3">
+        <div className="relative shrink-0">
+          <TactileButton
+            type="button"
+            disabled={disabled}
+            onClick={() => setEmojiOpen((open) => !open)}
+            aria-label="Add emoji"
+            aria-haspopup="dialog"
+            aria-expanded={emojiOpen}
+            data-emoji-trigger="true"
+            title="Add emoji"
+            className={`btn btn-ghost btn-sm !h-9 !w-9 !px-0 emoji-trigger ${emojiOpen ? 'is-open' : ''}`}
+          >
+            <Icon name="smile" size={17} />
+          </TactileButton>
+          {emojiOpen && (
+            <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />
+          )}
+        </div>
         <input
+          ref={inputRef}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           maxLength={500}

@@ -24,6 +24,7 @@ export type IconName =
   | 'arrowRight'
   | 'sparkles'
   | 'send'
+  | 'smile'
   | 'disc'
   | 'clock'
   | 'mic'
@@ -166,6 +167,13 @@ function paths(name: IconName, solid: boolean) {
       );
     case 'send':
       return <path d="M20.8 3.2L10.6 13.4M20.8 3.2l-6.6 18.6-3.6-8.4-8.4-3.6 18.6-6.6Z" />;
+    case 'smile':
+      return (
+        <>
+          <circle cx="12" cy="12" r="8.6" />
+          <path d="M8.3 14.2a4.4 4.4 0 0 0 7.4 0M9 9.5h.01M15 9.5h.01" />
+        </>
+      );
     case 'disc':
       return (
         <>
