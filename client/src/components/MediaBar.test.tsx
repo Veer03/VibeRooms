@@ -29,22 +29,33 @@ function renderBar(overrides: Partial<Parameters<typeof MediaBar>[0]> = {}) {
 const allAllowed: MediaPermissions = { voice: true, camera: true, screen: true };
 
 describe('MediaBar', () => {
-  it('keeps cameras and screen share hidden in public rooms', () => {
+  it('renders nothing when no control can do anything', () => {
     renderBar({
       isPrivate: false,
       permissions: { voice: false, camera: true, screen: true },
     });
-    expect(screen.getByRole('button', { name: /Voice is off/i })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: /camera/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /screen/i })).not.toBeInTheDocument();
-    expect(screen.getByText('Voice is off')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('group', { name: 'Voice and media controls' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('disables toggles the host has not allowed', () => {
+  it('also stays hidden in a private room when every media policy is off', () => {
     renderBar({ isPrivate: true, permissions: { voice: false, camera: false, screen: false } });
-    expect(screen.getByRole('button', { name: /Voice is off/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Cameras are off/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Screen share is off/i })).toBeDisabled();
+    expect(
+      screen.queryByRole('group', { name: 'Voice and media controls' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows only allowed toggles and explains when voice is off', () => {
+    renderBar({
+      isPrivate: true,
+      permissions: { voice: false, camera: true, screen: false },
+    });
+    expect(screen.queryByRole('button', { name: /microphone/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Turn your camera on/i })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /screen/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Voice is off')).toBeInTheDocument();
   });
 
   it('toggles voice, camera, and screen share when allowed', () => {
@@ -77,22 +88,27 @@ describe('MediaBar', () => {
     expect(props.onMuteAll).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the host mute-all action even when no local toggles are allowed', () => {
+    renderBar({ isPrivate: true, isHost: true, anyVoiceActive: true });
+    expect(screen.getByRole('button', { name: /Mute all/i })).toBeEnabled();
+  });
+
   it('offers a tap-to-hear prompt when autoplay blocks remote audio', () => {
     const props = renderBar({ audioBlocked: true });
     fireEvent.click(screen.getByRole('button', { name: /Enable room audio/i }));
     expect(props.onResumeAudio).toHaveBeenCalledTimes(1);
   });
 
-  it('renders an inline variant without the voice-off hint text', () => {
+  it('renders an inline variant without the voice-off hint or dead toggles', () => {
     renderBar({
       variant: 'inline',
       isPrivate: true,
-      permissions: { voice: false, camera: false, screen: false },
+      permissions: { voice: false, camera: true, screen: false },
     });
-    expect(screen.getByRole('group', { name: 'Voice and media controls' })).toHaveClass(
-      'media-inline',
-    );
+    const group = screen.getByRole('group', { name: 'Voice and media controls' });
+    expect(group).toHaveClass('media-inline');
     expect(screen.queryByText('Voice is off')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Voice is off/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /microphone/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Turn your camera on/i })).toBeInTheDocument();
   });
 });

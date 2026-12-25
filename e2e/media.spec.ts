@@ -180,10 +180,10 @@ test('host-only voice works, mics stay in sync, and cameras dock beside the stag
   await settingsDialog.getByLabel('Cameras').selectOption('everyone');
   await closeDialog(host.page);
 
-  // Host-only voice: host can talk, guest cannot.
+  // Host-only voice: host can talk, guest gets no dead mic control.
   await expect(
-    guest.page.getByRole('button', { name: 'Voice is off in this room' }),
-  ).toBeDisabled();
+    guest.page.getByRole('button', { name: /Turn your microphone|Voice is off/i }),
+  ).toHaveCount(0);
   await host.page.getByRole('button', { name: 'Turn your microphone on' }).click();
   await expect(
     host.page.getByRole('button', { name: 'Turn your microphone off' }),
@@ -193,8 +193,8 @@ test('host-only voice works, mics stay in sync, and cameras dock beside the stag
   await expect(guest.page.getByTitle('Aman Host is on mic')).toBeVisible();
   await expectSinkPlaying(guest.page, host.id);
   await expect(
-    guest.page.getByRole('button', { name: 'Voice is off in this room' }),
-  ).toBeDisabled();
+    guest.page.getByRole('button', { name: /Turn your microphone|Voice is off/i }),
+  ).toHaveCount(0);
 
   // Switching to Everyone lets the guest talk, and both sides hear each other.
   await openHostTools(host.page);
@@ -246,7 +246,7 @@ test('host-only voice works, mics stay in sync, and cameras dock beside the stag
   await expect(host.page.getByRole('button', { name: 'Collapse queue' })).toBeVisible();
   await expect(
     host.page.locator('section').filter({ has: host.page.getByRole('heading', { name: /^Up next/ }) }),
-  ).toContainText('Queue is empty');
+  ).toContainText('Nothing queued yet.');
 
   await guest.context.close();
   await host.context.close();

@@ -227,13 +227,6 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-1.5">
             <ThemeLamp />
-            <TactileButton
-              type="button"
-              onClick={() => openEntry('/rooms')}
-              className="btn btn-secondary btn-sm hidden sm:inline-flex"
-            >
-              Browse rooms
-            </TactileButton>
             <TactileButton type="button" onClick={() => openEntry('/rooms')} className="btn btn-primary btn-sm">
               Enter
               <Icon name="arrowRight" size={15} />

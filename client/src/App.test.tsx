@@ -395,7 +395,7 @@ describe('App lobby', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByText('No public rooms yet.')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Open the first room' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create a room' }));
     const dialog = screen.getByRole('dialog');
 
     const genreGroup = within(dialog).getByRole('group', { name: 'Quick genre tags' });
@@ -436,7 +436,7 @@ describe('App legal pages', () => {
     ['/cookies', 'Cookies & Storage'],
     ['/copyright', 'Copyright & Content Removal'],
     ['/contact', 'Contact'],
-  ])('renders %s with the shared footer and honest template note', (path, title) => {
+  ])('renders %s with the shared footer and unduplicated legal links', (path, title) => {
     render(
       <MemoryRouter initialEntries={[path]}>
         <App />
@@ -451,7 +451,9 @@ describe('App legal pages', () => {
     expect(within(footer).getByRole('heading', { name: 'Legal' })).toBeInTheDocument();
     expect(within(footer).getByRole('heading', { name: 'Community' })).toBeInTheDocument();
     expect(within(footer).getByRole('link', { name: 'Contact' })).toBeInTheDocument();
-    expect(within(footer).getByText(/plain-language templates/i)).toBeInTheDocument();
+    expect(within(footer).getAllByRole('link', { name: 'Community Guidelines' })).toHaveLength(1);
+    expect(within(footer).getAllByRole('link', { name: 'Cookies & Storage' })).toHaveLength(1);
+    expect(within(footer).queryByText(/plain-language templates/i)).not.toBeInTheDocument();
   });
 
   it('navigates between legal pages from the footer', () => {

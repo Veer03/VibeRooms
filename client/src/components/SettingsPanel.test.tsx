@@ -37,7 +37,7 @@ describe('SettingsPanel media controls', () => {
     expect(onUpdate).toHaveBeenLastCalledWith({ screenShareAccess: 'off' });
   });
 
-  it('enables mute all only when someone is speaking', () => {
+  it('shows mute all only when someone is speaking', () => {
     const onMuteAll = vi.fn();
     const { rerender } = render(
       <SettingsPanel
@@ -48,8 +48,8 @@ describe('SettingsPanel media controls', () => {
         hasActiveVoice={false}
       />,
     );
-    const button = screen.getByRole('button', { name: /Mute all mics/i });
-    expect(button).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Mute all mics/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Mute everyone')).not.toBeInTheDocument();
 
     rerender(
       <SettingsPanel
@@ -60,6 +60,7 @@ describe('SettingsPanel media controls', () => {
         hasActiveVoice
       />,
     );
+    const button = screen.getByRole('button', { name: /Mute all mics/i });
     expect(button).toBeEnabled();
     fireEvent.click(button);
     expect(onMuteAll).toHaveBeenCalledTimes(1);

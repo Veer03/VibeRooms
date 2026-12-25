@@ -181,6 +181,7 @@ export default function LobbyPage() {
     });
   }, [rooms, search, activeTag, kindFilter, sort]);
 
+  const filtering = search.trim() !== '' || kindFilter !== 'all' || activeTag !== 'all';
   const liveCount = rooms.filter((room) => room.listenerCount > 0).length;
   const totalListeners = rooms.reduce((sum, room) => sum + room.listenerCount, 0);
 
@@ -350,9 +351,6 @@ export default function LobbyPage() {
                 <span className="inline-flex items-center gap-1.5">
                   <Icon name="door" size={14} /> {rooms.length} public {rooms.length === 1 ? 'room' : 'rooms'}
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Icon name="users" size={14} /> {totalListeners} {totalListeners === 1 ? 'person' : 'people'} in rooms · {liveCount} live
-                </span>
                 {library.favorites.length > 0 && (
                   <span className="inline-flex items-center gap-1.5">
                     <Icon name="star" size={13} className="text-favorite" /> {library.favorites.length} saved
@@ -426,7 +424,7 @@ export default function LobbyPage() {
               <h2 className="font-display text-[1.55rem] font-semibold tracking-tight sm:text-[1.7rem]">
                 Public rooms
               </h2>
-              {rooms.length > 0 && (
+              {rooms.length > 0 && filtering && (
                 <p className="mt-0.5 text-xs text-faint">
                   Showing {visibleRooms.length} of {rooms.length}
                 </p>
@@ -521,10 +519,6 @@ export default function LobbyPage() {
                 <p className="max-w-sm text-sm text-muted">
                   Be the first to open one — for music, a watch party, or both.
                 </p>
-                <button type="button" onClick={openCreate} className="btn btn-primary mt-1">
-                  <Icon name="plus" size={16} />
-                  Open the first room
-                </button>
               </div>
             ) : visibleRooms.length === 0 ? (
               <div className="card-soft flex flex-col items-center gap-2 px-5 py-12 text-center sm:px-6 sm:py-14">
@@ -556,12 +550,6 @@ export default function LobbyPage() {
           </div>
         </section>
 
-        <p className="mt-10 text-center text-xs text-faint sm:mt-14">
-          New here?{' '}
-          <Link to="/" className="underline decoration-line-strong underline-offset-4 hover:text-ink">
-            Read how VibeRooms works
-          </Link>
-        </p>
       </main>
 
       <SiteFooter />

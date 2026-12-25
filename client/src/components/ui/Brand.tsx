@@ -21,14 +21,15 @@ export function BrandMark({ className = '' }: { className?: string }) {
 }
 
 type Props = {
-  to?: string;
+  /** Destination for the wordmark. Pass null when it is decorative (e.g. inside a live room). */
+  to?: string | null;
   compact?: boolean;
   className?: string;
 };
 
 export default function Brand({ to = '/', compact = false, className = '' }: Props) {
-  return (
-    <Link to={to} aria-label="VibeRooms home" className={`brand ${className}`}>
+  const content = (
+    <>
       <span className="brand__mark">
         <BrandMark className="h-[62%] w-[62%]" />
       </span>
@@ -37,6 +38,20 @@ export default function Brand({ to = '/', compact = false, className = '' }: Pro
           vibe<em>rooms</em>
         </span>
       )}
+    </>
+  );
+
+  if (to === null) {
+    return (
+      <span className={`brand ${className}`} aria-hidden="true">
+        {content}
+      </span>
+    );
+  }
+
+  return (
+    <Link to={to} aria-label="VibeRooms home" className={`brand ${className}`}>
+      {content}
     </Link>
   );
 }

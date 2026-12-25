@@ -95,12 +95,12 @@ export default function NetflixNightDialog({
       open={open}
       onClose={onClose}
       title="Netflix night"
-      subtitle="Watch Netflix in sync with this private room."
+      subtitle="Watch Netflix in sync from this private room."
     >
       <div className="space-y-4 text-sm">
         <p className="text-muted">
           Open <span className="font-medium text-ink">{roomName}</span> on Netflix with the Netflix
-          Sync extension. Chat moves into the Netflix overlay; voice stays in this VibeRooms tab.
+          Sync extension. Chat moves to the Netflix overlay; voice stays in this VibeRooms tab.
         </p>
 
         {loading && (
@@ -171,8 +171,8 @@ export default function NetflixNightDialog({
 
         {code && (
           <p className="text-xs text-faint">
-            Only private-room members can pair. Codes are one-time and last 10 minutes. Netflix Sync
-            never needs your VibeRooms password or a VibeRooms tab open after pairing.
+            Private rooms only. Codes are one-time and last 10 minutes. No VibeRooms password or
+            open VibeRooms tab needed after pairing.
           </p>
         )}
 

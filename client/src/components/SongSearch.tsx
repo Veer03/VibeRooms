@@ -151,16 +151,22 @@ export default function SongSearch({
     }
   }
 
+  // Daily search quota only matters once it gets low; a healthy budget is noise.
+  const quotaLabel =
+    quota && quota.limit - quota.used <= 10
+      ? `YouTube searches left today: ${Math.max(0, quota.limit - quota.used)}/${quota.limit}`
+      : null;
+
   return (
     <section className="rounded-2xl border border-line bg-bg/50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="vr-panel-title">{heading}</span>
-        {quota && (
+        {quotaLabel && (
           <span
             className="rounded-full bg-surface-2 px-2.5 py-1 font-mono text-[0.64rem] text-faint"
             title="YouTube Data API search budget resets daily"
           >
-            YouTube searches left today: {Math.max(0, quota.limit - quota.used)}/{quota.limit}
+            {quotaLabel}
           </span>
         )}
       </div>

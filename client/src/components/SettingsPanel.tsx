@@ -163,7 +163,7 @@ export default function SettingsPanel({
             </p>
           )}
 
-          {onMuteAll && (
+          {onMuteAll && hasActiveVoice && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5">
               <span className="min-w-0 flex-1">
                 <span className="block text-ink">Mute everyone</span>
@@ -174,7 +174,6 @@ export default function SettingsPanel({
               <TactileButton
                 type="button"
                 onClick={onMuteAll}
-                disabled={!hasActiveVoice}
                 className="btn btn-secondary btn-xs"
               >
                 <Icon name="micOff" size={13} />

@@ -18,6 +18,20 @@ function timeLabel(at: number): string {
 export default function ReportInbox({ reports, onDismiss }: Props) {
   const [expanded, setExpanded] = useState(true);
 
+  // Quiet inboxes collapse to a single compact line; the toggle only appears
+  // when there is something to review.
+  if (reports.length === 0) {
+    return (
+      <section className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-2xl border border-line bg-bg/50 px-4 py-3">
+        <h2 className="vr-panel-title inline-flex items-center gap-1.5">
+          <Icon name="flag" size={13} className="text-[var(--warn)]" />
+          Reports (0)
+        </h2>
+        <span className="text-sm text-muted">· No open reports.</span>
+      </section>
+    );
+  }
+
   return (
     <section className="overflow-hidden rounded-2xl border border-line bg-bg/50">
       <button
@@ -34,37 +48,33 @@ export default function ReportInbox({ reports, onDismiss }: Props) {
       </button>
       {expanded && (
         <div className="border-t border-line">
-          {reports.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted">No open reports.</p>
-          ) : (
-            <ul className="max-h-72 divide-y divide-line/60 overflow-y-auto">
-              {reports.map((report) => (
-                <li key={report.id} className="px-4 py-3 text-sm">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-ink">
-                        <span className="font-semibold text-[var(--warn)]">
-                          {report.reporterNickname}
-                        </span>{' '}
-                        reported a {report.targetType}
-                      </p>
-                      <p className="mt-0.5 break-words text-xs text-muted">{report.reason}</p>
-                      <p className="mt-1 font-mono text-[0.64rem] text-faint">
-                        {timeLabel(report.createdAt)} · id {report.targetId.slice(0, 10)}
-                      </p>
-                    </div>
-                    <TactileButton
-                      type="button"
-                      onClick={() => onDismiss(report.id)}
-                      className="btn btn-secondary btn-xs shrink-0"
-                    >
-                      Dismiss
-                    </TactileButton>
+          <ul className="max-h-72 divide-y divide-line/60 overflow-y-auto">
+            {reports.map((report) => (
+              <li key={report.id} className="px-4 py-3 text-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-ink">
+                      <span className="font-semibold text-[var(--warn)]">
+                        {report.reporterNickname}
+                      </span>{' '}
+                      reported a {report.targetType}
+                    </p>
+                    <p className="mt-0.5 break-words text-xs text-muted">{report.reason}</p>
+                    <p className="mt-1 font-mono text-[0.64rem] text-faint">
+                      {timeLabel(report.createdAt)} · id {report.targetId.slice(0, 10)}
+                    </p>
                   </div>
-                </li>
-              ))}
-            </ul>
-          )}
+                  <TactileButton
+                    type="button"
+                    onClick={() => onDismiss(report.id)}
+                    className="btn btn-secondary btn-xs shrink-0"
+                  >
+                    Dismiss
+                  </TactileButton>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

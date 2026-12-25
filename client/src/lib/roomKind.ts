@@ -51,7 +51,7 @@ export const ROOM_KINDS: RoomKindMeta[] = [
   {
     id: 'mix',
     label: 'Both',
-    filterLabel: 'Music + video',
+    filterLabel: 'Both',
     badge: 'Music + video',
     playerMode: 'video',
     defaultSource: 'all',

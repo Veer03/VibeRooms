@@ -81,7 +81,7 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
         </FooterColumn>
 
         <FooterColumn title="Legal">
-          {LEGAL_LINKS.slice(0, 4).map((doc) => (
+          {LEGAL_LINKS.map((doc) => (
             <Link key={doc.slug} to={doc.path} className="site-footer__link">
               {doc.navLabel}
             </Link>
@@ -89,10 +89,6 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
         </FooterColumn>
 
         <FooterColumn title="Community">
-          <Link to="/guidelines" className="site-footer__link">Community Guidelines</Link>
-          <Link to="/copyright" className="site-footer__link">Copyright &amp; Content Removal</Link>
-          <Link to="/cookies" className="site-footer__link">Cookies &amp; Storage</Link>
-          <Link to="/contact" className="site-footer__link">Contact</Link>
           <button
             type="button"
             className="site-footer__link"
@@ -114,10 +110,7 @@ export default function SiteFooter({ compact = false, className = '' }: Props) {
 
       <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-1.5 border-t border-line/80 px-4 py-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p>© {new Date().getFullYear()} VibeRooms. Built for watching and listening together.</p>
-        <p className="max-w-xl sm:text-right">
-          Music &amp; video stay on their original sources. Policies are plain-language templates —
-          have them reviewed before relying on them.
-        </p>
+        <p className="max-w-xl sm:text-right">Music &amp; video stay on their original sources.</p>
       </div>
     </footer>
   );

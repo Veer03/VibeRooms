@@ -52,7 +52,7 @@ export default function QueuePanel({
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <h2 className="vr-panel-title">Up next ({queue.length})</h2>
         <div className="flex items-center gap-1.5">
-          {onAdd ? (
+          {onAdd && queue.length > 0 ? (
             <TactileButton type="button" onClick={onAdd} className="btn btn-secondary btn-xs">
               <Icon name="plus" size={12} />
               Add to queue
@@ -78,14 +78,7 @@ export default function QueuePanel({
       </div>
 
       {!collapsed && (queue.length === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center">
-          <p className="text-sm text-muted">Queue is empty. Add a song or video.</p>
-          {onAdd && (
-            <TactileButton type="button" onClick={onAdd} className="btn btn-ghost btn-xs">
-              Browse suggestions
-            </TactileButton>
-          )}
-        </div>
+        <p className="px-3.5 py-3 text-sm text-muted">Nothing queued yet.</p>
       ) : (
         <ul className="min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
           {queue.map((item, index) => {

@@ -82,6 +82,7 @@ export default function StageCard({
   const paused = playback.status === 'paused';
   const statusLabel = paused ? 'Paused' : 'Now playing';
   const localFileActive = Boolean(localFile && localFileStage);
+  const emptyIdle = idle && !screenShare && !localFileActive;
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -104,78 +105,71 @@ export default function StageCard({
       className="stage-card card relative flex min-h-0 flex-col overflow-hidden p-3 sm:p-4 lg:flex-1"
       data-sharing={screenShare && !localFileActive ? 'true' : undefined}
     >
-      {/* Header */}
+      {/* Header: title/status only once something is on stage, but available
+          media controls stay reachable even in a quiet room. */}
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {localFile ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="live-dot !h-1.5 !w-1.5" aria-hidden="true" />
-                  <span className="text-[0.66rem] font-bold uppercase tracking-[0.14em] text-live">
-                    Local video
-                  </span>
-                </span>
-                <span className="badge badge-neutral">P2P · no upload</span>
-                <span className="hidden truncate text-[0.7rem] text-faint sm:inline">
-                  from {localFile.ownerNickname}
-                </span>
-              </div>
-              <h2 className="mt-1.5 truncate font-display text-[clamp(1.2rem,2vw,1.65rem)] font-semibold leading-tight tracking-tight">
-                {localFile.title}
-              </h2>
-              <p className="mt-0.5 truncate text-sm text-muted">
-                Streaming from {localFile.ownerNickname}’s device · up to {localFile.maxViewers}{' '}
-                viewers
-              </p>
-            </>
-          ) : hasSong ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5">
-                  {paused ? (
-                    <span className="grid h-3.5 w-3.5 place-items-center text-faint" aria-hidden="true">
-                      <Icon name="pause" size={11} />
+        {!emptyIdle && (
+          <div className="min-w-0">
+            {localFile ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="live-dot !h-1.5 !w-1.5" aria-hidden="true" />
+                    <span className="text-[0.66rem] font-bold uppercase tracking-[0.14em] text-live">
+                      Local video
                     </span>
-                  ) : (
-                    <EqBars playing className="text-live" />
-                  )}
-                  <span
-                    className={`text-[0.66rem] font-bold uppercase tracking-[0.14em] ${
-                      paused ? 'text-faint' : 'text-live'
-                    }`}
-                  >
-                    {statusLabel}
                   </span>
-                </span>
-                {playback.source && (
-                  <span className="badge badge-neutral">{sourceLabel(playback.source.source)}</span>
-                )}
-                {playback.addedByNickname && (
+                  <span className="badge badge-neutral">P2P · no upload</span>
                   <span className="hidden truncate text-[0.7rem] text-faint sm:inline">
-                    added by {playback.addedByNickname}
+                    from {localFile.ownerNickname}
                   </span>
-                )}
-              </div>
-              <h2 className="mt-1.5 truncate font-display text-[clamp(1.2rem,2vw,1.65rem)] font-semibold leading-tight tracking-tight">
-                {playback.song?.title}
-              </h2>
-              <p className="mt-0.5 truncate text-sm text-muted">{playback.song?.artist}</p>
-            </>
-          ) : (
-            <>
-              <p className="vr-eyebrow">The stage is warm</p>
-              <h2 className="mt-1.5 font-display text-[clamp(1.35rem,2.2vw,1.8rem)] font-semibold leading-tight tracking-tight">
-                Start the room
-              </h2>
-              <p className="mt-1 text-sm text-muted">
-                Add the first song or video and everyone experiences it together, in sync.
-              </p>
-            </>
-          )}
-        </div>
+                </div>
+                <h2 className="mt-1.5 truncate font-display text-[clamp(1.2rem,2vw,1.65rem)] font-semibold leading-tight tracking-tight">
+                  {localFile.title}
+                </h2>
+                <p className="mt-0.5 truncate text-sm text-muted">
+                  Streaming from {localFile.ownerNickname}’s device · up to {localFile.maxViewers}{' '}
+                  viewers
+                </p>
+              </>
+            ) : hasSong ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5">
+                    {paused ? (
+                      <span className="grid h-3.5 w-3.5 place-items-center text-faint" aria-hidden="true">
+                        <Icon name="pause" size={11} />
+                      </span>
+                    ) : (
+                      <EqBars playing className="text-live" />
+                    )}
+                    <span
+                      className={`text-[0.66rem] font-bold uppercase tracking-[0.14em] ${
+                        paused ? 'text-faint' : 'text-live'
+                      }`}
+                    >
+                      {statusLabel}
+                    </span>
+                  </span>
+                  {playback.source && (
+                    <span className="badge badge-neutral">{sourceLabel(playback.source.source)}</span>
+                  )}
+                  {playback.addedByNickname && (
+                    <span className="hidden truncate text-[0.7rem] text-faint sm:inline">
+                      added by {playback.addedByNickname}
+                    </span>
+                  )}
+                </div>
+                <h2 className="mt-1.5 truncate font-display text-[clamp(1.2rem,2vw,1.65rem)] font-semibold leading-tight tracking-tight">
+                  {playback.song?.title}
+                </h2>
+                <p className="mt-0.5 truncate text-sm text-muted">{playback.song?.artist}</p>
+              </>
+            ) : null}
+          </div>
+        )}
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {mediaControls}
           {hasSong && !localFile && onToggleFavorite && (
             <TactileButton
@@ -199,24 +193,25 @@ export default function StageCard({
       </div>
 
       {/* Stage */}
-      <div className="stage-viewport mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[1.1rem] max-lg:h-[212px] max-lg:flex-none">
+      <div
+        className={`stage-viewport mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[1.1rem] max-lg:flex-none ${
+          emptyIdle ? 'max-lg:h-auto max-lg:min-h-[212px]' : 'max-lg:h-[212px]'
+        }`}
+      >
         {localFileStage ? (
           localFileStage
         ) : idle && !screenShare ? (
-          <div className="flex h-full min-h-[13rem] w-full flex-col items-center justify-center gap-4 rounded-[1.1rem] border border-dashed border-line-strong/60 bg-surface-2/60 px-5 py-8 text-center">
+          <div className="flex h-full min-h-[13rem] w-full flex-col items-center justify-center gap-3 rounded-[1.1rem] border border-dashed border-line-strong/60 bg-surface-2/60 px-4 py-6 text-center sm:gap-4 sm:px-5 sm:py-8">
             <div className="relative" aria-hidden="true">
-              <div className="grid h-16 w-16 place-items-center rounded-2xl bg-accent-soft text-accent shadow-inner">
-                <Icon name={kindMeta.icon} size={30} />
+              <div className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-accent shadow-inner sm:h-16 sm:w-16">
+                <Icon name={kindMeta.icon} size={28} />
               </div>
               <span className="live-dot absolute -right-1 -top-1" />
             </div>
             <div>
-              <p className="font-display text-xl font-semibold tracking-tight">
-                Nothing playing yet
-              </p>
+              <p className="font-display text-xl font-semibold tracking-tight">Start the room</p>
               <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
-                Search for a song or video, paste a link, or pick a suggestion. Whatever you add
-                starts playing for the room right away.
+                Add a song or video and everyone experiences it together.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -291,8 +286,9 @@ export default function StageCard({
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        {hasSong && !localFileActive ? (
+      {!emptyIdle && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {hasSong && !localFileActive ? (
           <>
             {canControlPlayback && (
               <>
@@ -340,30 +336,31 @@ export default function StageCard({
             )}
           </>
         ) : null}
-        {localFileActive && (
-          <span className="text-[0.7rem] text-faint">
-            Queue paused while the local video plays. It stays paused until the host resumes it.
-          </span>
-        )}
+          {localFileActive && (
+            <span className="text-[0.7rem] text-faint">
+              Queue paused while the local video plays. It stays paused until the host resumes it.
+            </span>
+          )}
 
-        <div className="ml-auto flex items-center gap-0.5">
-          {REACTIONS.map((emoji) => (
-            <TactileButton
-              key={emoji}
-              type="button"
-              onClick={() => onReaction(emoji)}
-              aria-label={`React ${emoji}`}
-              className="grid h-8 w-8 place-items-center rounded-full text-[1.05rem] transition-transform duration-150 hover:scale-125 hover:bg-surface-2 active:scale-95"
-            >
-              {emoji}
-            </TactileButton>
-          ))}
+          <div className="ml-auto flex items-center gap-0.5">
+            {REACTIONS.map((emoji) => (
+              <TactileButton
+                key={emoji}
+                type="button"
+                onClick={() => onReaction(emoji)}
+                aria-label={`React ${emoji}`}
+                className="grid h-9 w-9 place-items-center rounded-full text-[1.05rem] transition-transform duration-150 hover:scale-125 hover:bg-surface-2 active:scale-95 sm:h-8 sm:w-8"
+              >
+                {emoji}
+              </TactileButton>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Floating reactions — kept to the strip below the stage so they never
           cover the embedded player or its native controls. */}
-      {reactionLayer && (
+      {reactionLayer && !emptyIdle && (
         <div
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-20 overflow-hidden sm:h-24"
           aria-live="polite"

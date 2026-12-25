@@ -20,7 +20,7 @@
   --line-strong: #b7a78e;
   --ink: #17302d;
   --ink-muted: #4d605b;
-  --ink-faint: #64746e;
+  --ink-faint: #56645f;
   --accent: #b84a22;
   --on-accent: #fff8f0;
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -3469,6 +3469,9 @@
 
 @media (max-width: 640px) {
   .media-bar {
+    align-self: flex-start;
+    width: fit-content;
+    max-width: 100%;
     min-height: 2.6rem;
     padding: 0.3rem 0.35rem;
   }

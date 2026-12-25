@@ -121,7 +121,7 @@ function libraryPanel(page: Page) {
 
 function reportsPanel(page: Page) {
   return page.locator('section').filter({
-    has: page.getByRole('button', { name: /Reports \(/ }),
+    hasText: /Reports \(/,
   });
 }
 
@@ -259,6 +259,16 @@ test('two guests chat live, refresh keeps history, reactions show, and reconnect
   await expect(guest.page.getByText('hello from Bela')).toBeVisible();
   await expect(guest.page.getByText('hi back from Aman')).toBeVisible();
 
+  // Reactions stay out of the way while the stage is empty, then reappear
+  // as soon as something is playing.
+  await expect(host.page.getByRole('button', { name: 'React 🔥' })).toHaveCount(0);
+  await addLink(host.page, 'https://www.youtube.com/watch?v=e2e00000001');
+  await expect(
+    host.page.getByRole('heading', { level: 2, name: 'Electric Sunrise', exact: true }),
+  ).toBeVisible();
+  await expect(
+    guest.page.getByRole('heading', { level: 2, name: 'Electric Sunrise', exact: true }),
+  ).toBeVisible();
   await host.page.getByRole('button', { name: 'React 🔥' }).click();
   await expect(
     guest.page.locator('span.rounded-full').filter({ hasText: '🔥' }).filter({ hasText: 'Aman Host' }),
@@ -387,7 +397,8 @@ test('search source tabs, quota note, and the animated audio stage work', async 
   await expect(search.getByRole('button', { name: 'YouTube', exact: true })).toBeVisible();
   await expect(search.getByRole('button', { name: 'Audius', exact: true })).toBeVisible();
   await expect(search.getByRole('button', { name: 'Jamendo', exact: true })).toBeVisible();
-  await expect(search.getByText(/YouTube searches left today:/)).toBeVisible();
+  // A healthy daily search budget stays out of the way.
+  await expect(search.getByText(/YouTube searches left today:/)).toHaveCount(0);
 
   await search.getByRole('button', { name: 'Audius', exact: true }).click();
   await host.page.getByPlaceholder('Songs, videos, artists…').fill('Quiet');
@@ -463,7 +474,7 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
   await openPeople(host.page);
   await memberRow(host.page, 'Bela Mod').getByRole('button', { name: 'Mod', exact: true }).click();
   await openHostTools(mod.page);
-  await expect(mod.page.getByRole('button', { name: 'Reports (0)' })).toBeVisible();
+  await expect(mod.page.getByRole('heading', { name: 'Reports (0)' })).toBeVisible();
   await expect(memberRow(host.page, 'Bela Mod')).toContainText('mod');
   await closeDialog(mod.page);
   await openPeople(mod.page);
@@ -491,8 +502,8 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
   await openHostTools(mod.page);
   await expect(reportsPanel(mod.page).getByText('spam test')).toBeVisible();
   await reportsPanel(mod.page).getByRole('button', { name: 'Dismiss', exact: true }).click();
-  await expect(reportsPanel(mod.page).getByText('No open reports.')).toBeVisible();
-  await expect(reportsPanel(host.page).getByText('No open reports.')).toBeVisible();
+  await expect(reportsPanel(mod.page).getByText(/No open reports\./)).toBeVisible();
+  await expect(reportsPanel(host.page).getByText(/No open reports\./)).toBeVisible();
   await closeDialog(host.page);
   await closeDialog(mod.page);
 
@@ -537,7 +548,7 @@ test('host settings, mods, reports, message deletion, kick, ban/unban, and host 
   await expect(mod.page.getByRole('heading', { name: 'Banned (0)' })).toBeVisible();
   await expect(host.page.getByRole('heading', { name: 'Room settings' })).toHaveCount(0);
   await openHostTools(host.page);
-  await expect(host.page.getByRole('button', { name: 'Reports (0)' })).toBeVisible();
+  await expect(host.page.getByRole('heading', { name: 'Reports (0)' })).toBeVisible();
   // The open dialogs keep the page behind them inert, so close Bela's first.
   await closeDialog(mod.page);
   await expect(memberRow(mod.page, 'Aman Host')).toContainText('mod');
@@ -693,9 +704,10 @@ test('watch rooms open as video, filter by kind, and pop chat above theater', as
 
   const roomId = await createRoom(host.page, { name: roomName, kind: 'watch' });
   await expect(host.page.getByText('Watch party', { exact: true })).toBeVisible();
-  await expect(host.page.getByText('1 in the room', { exact: true })).toBeVisible();
+  await openPeople(host.page);
+  await expect(listenersPanel(host.page)).toContainText('Here (1)');
   await joinRoom(guest.page, roomId);
-  await expect(host.page.getByText('2 in the room', { exact: true })).toBeVisible();
+  await expect(listenersPanel(host.page)).toContainText('Here (2)');
 
   // Watch rooms tune the add dialog for video: YouTube tab preselected, video copy.
   const addDialog = await openAddSong(host.page, 'Search');
@@ -819,7 +831,10 @@ test('fresh visits open on cream paper and legal pages share the frosted footer'
   await page.getByRole('contentinfo').getByRole('link', { name: 'Contact', exact: true }).click();
   await expect(page).toHaveURL('/contact');
   await expect(page.getByRole('heading', { level: 1, name: 'Contact' })).toBeVisible();
-  await expect(page.getByRole('contentinfo')).toContainText('plain-language templates');
+  await expect(page.getByRole('contentinfo')).toContainText(
+    'Music & video stay on their original sources',
+  );
+  await expect(page.getByRole('contentinfo')).not.toContainText('plain-language templates');
 
   // A chosen night palette survives a reload; the first impression stays light.
   await page.getByRole('switch', { name: 'Night lights' }).first().click();

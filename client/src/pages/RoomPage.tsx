@@ -33,7 +33,6 @@ import Brand from '../components/ui/Brand';
 import Icon from '../components/ui/Icon';
 import ThemeLamp from '../components/ui/ThemeLamp';
 import SegmentedControl, { type SegmentItem } from '../components/ui/SegmentedControl';
-import SiteFooter from '../components/ui/SiteFooter';
 import SwapIcon from '../components/ui/SwapIcon';
 import TactileButton from '../components/ui/TactileButton';
 import { getGuest } from '../lib/guest';
@@ -507,16 +506,40 @@ export default function RoomPage() {
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const container = mobileMenuRef.current;
+    const trigger = container?.querySelector<HTMLButtonElement>('[aria-label="Room menu"]');
+    const menuItems = () => [
+      ...(container?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+    ];
+    const focusFrame = window.requestAnimationFrame(() => menuItems()[0]?.focus());
+
     function onPointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && mobileMenuRef.current?.contains(event.target)) return;
+      if (event.target instanceof Node && container?.contains(event.target)) return;
       setMobileMenuOpen(false);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMobileMenuOpen(false);
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        trigger?.focus();
+        return;
+      }
+      const items = menuItems();
+      if (items.length === 0) return;
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      let next = -1;
+      if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length;
+      else if (event.key === 'ArrowUp') next = current <= 0 ? items.length - 1 : current - 1;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = items.length - 1;
+      if (next >= 0) {
+        event.preventDefault();
+        items[next]?.focus();
+      }
     }
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
@@ -740,7 +763,7 @@ export default function RoomPage() {
 
   function toggleQueueCollapsed() {
     setQueueCollapsedPref((prev) => {
-      const current = prev ?? (state?.room.kind === 'watch');
+      const current = prev ?? (state?.room.kind === 'watch' || (state?.queue.length ?? 0) === 0);
       const next = !current;
       writeBoolPref(QUEUE_PREF_KEY, next);
       return next;
@@ -952,7 +975,8 @@ export default function RoomPage() {
     />
   );
 
-  const queueCollapsed = queueCollapsedPref ?? state.room.kind === 'watch';
+  const queueCollapsed =
+    queueCollapsedPref ?? (state.room.kind === 'watch' || state.queue.length === 0);
 
   const queuePanel = (withAdd: boolean, embedded = false, collapsible = false) => (
     <QueuePanel
@@ -1028,10 +1052,10 @@ export default function RoomPage() {
     <main className="relative flex h-dvh flex-col overflow-hidden bg-bg text-ink">
       {/* Top bar */}
       <header
-        className="site-header relative flex h-12 shrink-0 items-center gap-2 border-b border-line px-2.5 sm:h-14 sm:gap-3 sm:px-4"
+        className="site-header relative z-30 flex h-12 shrink-0 items-center gap-2 border-b border-line px-2.5 sm:h-14 sm:gap-3 sm:px-4"
         data-scrolled="false"
       >
-        <Brand to="/" compact />
+        <Brand to={null} compact />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate font-display text-[1rem] font-semibold leading-tight tracking-tight sm:text-[1.05rem]">
@@ -1059,8 +1083,6 @@ export default function RoomPage() {
             ) : (
               <span>{connected ? 'Joining…' : 'Waking server…'}</span>
             )}
-            <span aria-hidden="true">·</span>
-            <span>{state.members.length} in the room</span>
           </p>
         </div>
 
@@ -1075,7 +1097,7 @@ export default function RoomPage() {
             className="btn btn-secondary btn-sm !px-3"
           >
             <SwapIcon name="copy" activeName="check" active={copied} size={15} />
-            <span aria-hidden="true">{copied ? 'Copied!' : 'Copy room link'}</span>
+            <span aria-hidden="true">{copied ? 'Copied!' : 'Copy link'}</span>
           </TactileButton>
           {joined && isPrivate && (
             <TactileButton
@@ -1220,42 +1242,39 @@ export default function RoomPage() {
       )}
 
       {isDesktop ? (
-        <>
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_380px]">
-            {/* Stage + collapsible queue tray */}
-            <div className="flex min-h-0 flex-col gap-3">
-              {stage}
-              <div className={`queue-tray shrink-0 ${queueCollapsed ? 'is-collapsed' : ''}`}>
-                {queuePanel(true, false, true)}
-              </div>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px] gap-3 p-3 xl:grid-cols-[minmax(0,1fr)_380px]">
+          {/* Stage + collapsible queue tray */}
+          <div className="flex min-h-0 flex-col gap-3">
+            {stage}
+            <div className={`queue-tray shrink-0 ${queueCollapsed ? 'is-collapsed' : ''}`}>
+              {queuePanel(true, false, true)}
             </div>
-
-            {/* Chat / People rail, with cameras docked above the tabs */}
-            <aside className="flex min-h-0 flex-col overflow-hidden rounded-[1.15rem] border border-line bg-surface">
-              {presenceDock('rail')}
-              <div className="shrink-0 border-b border-line p-1.5">
-                <SegmentedControl
-                  role="tablist"
-                  ariaLabel="Room panel"
-                  idPrefix="room-panel"
-                  items={panelTabs}
-                  value={rightTab}
-                  onChange={setRightTab}
-                  stretch
-                />
-              </div>
-              <div
-                id={`room-panel-panel-${rightTab}`}
-                role="tabpanel"
-                aria-labelledby={`room-panel-tab-${rightTab}`}
-                className="flex min-h-0 flex-1 flex-col overflow-hidden"
-              >
-                {rightTab === 'chat' ? chatPanel : memberList}
-              </div>
-            </aside>
           </div>
-          <SiteFooter compact className="shrink-0" />
-        </>
+
+          {/* Chat / People rail, with cameras docked above the tabs */}
+          <aside className="flex min-h-0 flex-col overflow-hidden rounded-[1.15rem] border border-line bg-surface">
+            {presenceDock('rail')}
+            <div className="shrink-0 border-b border-line p-1.5">
+              <SegmentedControl
+                role="tablist"
+                ariaLabel="Room panel"
+                idPrefix="room-panel"
+                items={panelTabs}
+                value={rightTab}
+                onChange={setRightTab}
+                stretch
+              />
+            </div>
+            <div
+              id={`room-panel-panel-${rightTab}`}
+              role="tabpanel"
+              aria-labelledby={`room-panel-tab-${rightTab}`}
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            >
+              {rightTab === 'chat' ? chatPanel : memberList}
+            </div>
+          </aside>
+        </div>
       ) : (
         <div className="mobile-room-content flex min-h-0 flex-1 flex-col gap-2">
           {stage}

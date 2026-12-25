@@ -88,7 +88,6 @@ export default function AddSongDialog({
       open={open}
       onClose={onClose}
       title="Add to queue"
-      subtitle="Search, paste a link, or pick something from your library. Songs and videos land in the queue right away."
       wide
     >
       <SegmentedControl<TabId>
