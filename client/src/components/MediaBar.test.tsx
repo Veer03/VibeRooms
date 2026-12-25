@@ -4,7 +4,7 @@ import MediaBar from './MediaBar';
 import type { MediaPermissions } from '@viberooms/shared';
 import type { LocalMediaFlags } from '../lib/useRoomMedia';
 
-const off: LocalMediaFlags = { voice: false, camera: false, screen: false };
+const off: LocalMediaFlags = { voice: false, camera: false, screen: false, file: false };
 
 function renderBar(overrides: Partial<Parameters<typeof MediaBar>[0]> = {}) {
   const props: Parameters<typeof MediaBar>[0] = {
@@ -62,7 +62,7 @@ describe('MediaBar', () => {
       isPrivate: true,
       isHost: true,
       permissions: allAllowed,
-      local: { voice: true, camera: true, screen: true },
+      local: { voice: true, camera: true, screen: true, file: false },
       anyVoiceActive: true,
     });
     expect(screen.getByRole('button', { name: /Turn your microphone off/i })).toHaveAttribute(

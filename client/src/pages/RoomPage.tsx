@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
   BannedUser,
   ChatMessage,
+  LocalFileControl,
+  LocalFileQuality,
+  LocalFileState,
   MediaPermissions,
   MediaState,
   PlaybackState,
@@ -16,6 +19,7 @@ import type {
 import AddSongDialog from '../components/AddSongDialog';
 import ChatPanel from '../components/ChatPanel';
 import HostToolsSheet from '../components/HostToolsSheet';
+import LocalFileStage from '../components/LocalFileStage';
 import MediaAudioSinks from '../components/MediaAudioSinks';
 import MediaBar from '../components/MediaBar';
 import MemberList from '../components/MemberList';
@@ -49,12 +53,43 @@ import { useFeedback } from '../components/FeedbackProvider';
 
 type RightTab = 'chat' | 'people';
 type MobileTab = 'queue' | 'chat' | 'people';
+type FileControlEnvelope = { seq: number; control: LocalFileControl };
 
 const CAMERAS_PREF_KEY = 'viberooms.camerasHidden';
 const QUEUE_PREF_KEY = 'viberooms.queueCollapsed';
 
 const NO_MEMBERS: RoomState['members'] = [];
 const NO_MEDIA: MediaState[] = [];
+
+/** Read a picked local video's duration without uploading or playing it. */
+function probeVideoDuration(url: string): Promise<number> {
+  return new Promise((resolve) => {
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.muted = true;
+    let settled = false;
+    let timer: number | undefined;
+    const finish = (value: number) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+      probe.removeAttribute('src');
+      try {
+        probe.load();
+      } catch {
+        // Ignore cleanup errors from the detached probe element.
+      }
+      resolve(value);
+    };
+    timer = window.setTimeout(() => finish(0), 5_000);
+    probe.onloadedmetadata = () => {
+      const duration = probe.duration;
+      finish(Number.isFinite(duration) && duration > 0 ? Math.round(duration * 1000) : 0);
+    };
+    probe.onerror = () => finish(-1);
+    probe.src = url;
+  });
+}
 
 function readBoolPref(key: string): boolean | null {
   try {
@@ -90,6 +125,12 @@ export default function RoomPage() {
   const [copied, setCopied] = useState(false);
   const [linkPulse, setLinkPulse] = useState<'success' | 'error' | null>(null);
   const linkPulseTimer = useRef<number | undefined>(undefined);
+  const [localFileUrl, setLocalFileUrl] = useState<string | null>(null);
+  const localFileUrlRef = useRef<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [fileControl, setFileControl] = useState<FileControlEnvelope | null>(null);
+  const fileControlSeq = useRef(0);
+  const [fileQuality, setFileQuality] = useState<LocalFileQuality>('auto');
   const [reports, setReports] = useState<Report[]>([]);
   const [bans, setBans] = useState<BannedUser[]>([]);
   const [rightTab, setRightTab] = useState<RightTab>('chat');
@@ -228,6 +269,16 @@ export default function RoomPage() {
       if (payload.roomId !== roomId) return;
       setState((prev) => (prev ? { ...prev, media: payload.media } : prev));
     }
+    function onFileState(payload: { roomId: string; file: LocalFileState | null }) {
+      if (payload.roomId !== roomId) return;
+      setState((prev) => (prev ? { ...prev, localFile: payload.file } : prev));
+      if (!payload.file) setFileControl(null);
+    }
+    function onFileControl(payload: { roomId: string; control: LocalFileControl }) {
+      if (payload.roomId !== roomId) return;
+      fileControlSeq.current += 1;
+      setFileControl({ seq: fileControlSeq.current, control: payload.control });
+    }
     function onKicked(payload: { roomId: string; userId: string; reason: string }) {
       if (payload.userId !== guest.id) return;
       setJoined(false);
@@ -282,6 +333,8 @@ export default function RoomPage() {
     socket.on('notice', onNotice);
     socket.on('room:settingsUpdated', onSettingsUpdated);
     socket.on('media:state', onMediaState);
+    socket.on('file:state', onFileState);
+    socket.on('file:control', onFileControl);
     socket.on('room:kicked', onKicked);
     socket.on('chat:delete', onChatDelete);
     socket.on('mod:changed', onModChanged);
@@ -305,6 +358,8 @@ export default function RoomPage() {
       socket.off('notice', onNotice);
       socket.off('room:settingsUpdated', onSettingsUpdated);
       socket.off('media:state', onMediaState);
+      socket.off('file:state', onFileState);
+      socket.off('file:control', onFileControl);
       socket.off('room:kicked', onKicked);
       socket.off('chat:delete', onChatDelete);
       socket.off('mod:changed', onModChanged);
@@ -379,6 +434,7 @@ export default function RoomPage() {
       isPrivate &&
       (state?.settings.screenShareAccess === 'everyone' ||
         (state?.settings.screenShareAccess === 'host' && isHost)),
+    file: Boolean(me) && isMod,
   };
   const media = useRoomMedia({
     socket: getSocket(),
@@ -395,6 +451,48 @@ export default function RoomPage() {
   const anyVoiceActive = mediaStates.some((entry) => entry.voice);
   const screenSharer =
     state?.members.find((member) => media.activeFlags[member.userId]?.screen) ?? null;
+  const activeLocalFile = state?.localFile ?? null;
+  const activeLocalFileOwner = activeLocalFile?.ownerId ?? null;
+  const localFileRemoteStream =
+    activeLocalFile && activeLocalFileOwner && activeLocalFileOwner !== guest.id
+      ? media.localStreams[activeLocalFileOwner]?.file ?? null
+      : null;
+  const localFileViewerAllowed = Boolean(
+    activeLocalFile &&
+      state &&
+      (activeLocalFile.ownerId === guest.id ||
+        state.members
+          .filter((member) => member.userId !== activeLocalFile.ownerId)
+          .slice(0, activeLocalFile.maxViewers)
+          .some((member) => member.userId === guest.id)),
+  );
+  const { stopFileStream: stopMediaFileStream, setFileQuality: applyMediaFileQuality } = media;
+
+  // Release the owner's object URL (and captured stream) once the P2P file ends
+  // or another host/mod takes the stage.
+  useEffect(() => {
+    if (localFileUrlRef.current && activeLocalFileOwner !== guest.id) {
+      URL.revokeObjectURL(localFileUrlRef.current);
+      localFileUrlRef.current = null;
+      setLocalFileUrl(null);
+      stopMediaFileStream();
+    }
+    if (!activeLocalFileOwner) {
+      setFileControl(null);
+      setFileQuality('auto');
+      applyMediaFileQuality('auto');
+    }
+  }, [activeLocalFileOwner, guest.id, stopMediaFileStream, applyMediaFileQuality]);
+
+  useEffect(
+    () => () => {
+      if (localFileUrlRef.current) {
+        URL.revokeObjectURL(localFileUrlRef.current);
+        localFileUrlRef.current = null;
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!isMod) setHostOpen(false);
@@ -526,6 +624,83 @@ export default function RoomPage() {
     getSocket().emit('media:muteAll', { roomId }, (result) => {
       if (!result.ok) notify('error', result.error ?? 'Could not mute everyone');
     });
+  }
+
+  function sendFileSync(positionMs: number, status: 'playing' | 'paused') {
+    const socket = getSocket();
+    if (!socket.connected) return;
+    socket.emit(
+      'file:sync',
+      { roomId, positionMs: Math.max(0, Math.round(positionMs)), status },
+      () => {},
+    );
+  }
+
+  function sendFileControl(control: LocalFileControl) {
+    const socket = getSocket();
+    if (control.type === 'stop') {
+      socket.emit('file:stop', { roomId }, (result) => {
+        if (!result.ok) notify('error', result.error ?? 'Could not stop the local video');
+      });
+      return;
+    }
+    socket.emit('file:control', { roomId, control }, (result) => {
+      if (!result.ok) notify('error', result.error ?? 'Could not control the local video');
+    });
+  }
+
+  function openLocalFilePicker() {
+    if (!mediaPermissions.file) {
+      notify('error', 'Only hosts and mods can play a local video.');
+      return;
+    }
+    if (activeLocalFile && activeLocalFile.ownerId !== guest.id) {
+      notify('error', 'A local video is already playing.');
+      return;
+    }
+    fileInputRef.current?.click();
+  }
+
+  async function handleLocalFilePicked(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0] ?? null;
+    // Allow picking the same file again after stopping or a failed start.
+    input.value = '';
+    if (!file) return;
+    if (file.size === 0) {
+      notify('error', 'That video file is empty.');
+      return;
+    }
+    if (file.type && !file.type.startsWith('video/')) {
+      notify('error', 'Pick a video file to share.');
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+    const durationMs = await probeVideoDuration(url);
+    if (durationMs < 0) {
+      URL.revokeObjectURL(url);
+      notify('error', 'That file does not look like a playable video. Try MP4, WebM, or MOV.');
+      return;
+    }
+
+    const ack = await new Promise<{ ok: boolean; error?: string; file?: LocalFileState }>(
+      (resolve) => {
+        getSocket().emit('file:start', { roomId, title: file.name, durationMs }, resolve);
+      },
+    );
+    if (!ack.ok) {
+      URL.revokeObjectURL(url);
+      notify('error', ack.error ?? 'Could not start that local video');
+      return;
+    }
+
+    if (localFileUrlRef.current) URL.revokeObjectURL(localFileUrlRef.current);
+    localFileUrlRef.current = url;
+    setLocalFileUrl(url);
+    setFileControl(null);
+    setFileQuality('auto');
+    applyMediaFileQuality('auto');
   }
 
   function toggleCamerasHidden() {
@@ -694,6 +869,45 @@ export default function RoomPage() {
               hasAudio: media.hasScreenAudio(screenSharer.userId),
             }
           : null
+      }
+      localFile={activeLocalFile}
+      localFileStage={
+        activeLocalFile ? (
+          <LocalFileStage
+            file={activeLocalFile}
+            clockOffsetMs={clockOffsetMs}
+            currentUserId={guest.id}
+            members={state.members}
+            sourceUrl={activeLocalFile.ownerId === guest.id ? localFileUrl : null}
+            remoteStream={
+              activeLocalFile.ownerId === guest.id ? null : localFileRemoteStream
+            }
+            viewerAllowed={localFileViewerAllowed}
+            canControl={isMod}
+            isHost={isHost}
+            control={activeLocalFile.ownerId === guest.id ? fileControl : null}
+            quality={fileQuality}
+            onQualityChange={(next) => {
+              setFileQuality(next);
+              applyMediaFileQuality(next);
+            }}
+            onPublishStream={(stream) => {
+              if (!stream) {
+                stopMediaFileStream();
+                return;
+              }
+              if (!media.publishFileStream(stream)) {
+                notify('error', 'Could not publish your local video stream.');
+              }
+            }}
+            onSync={sendFileSync}
+            onControlRequest={sendFileControl}
+            onPassHost={transferHost}
+          />
+        ) : null
+      }
+      onPickLocalFile={
+        mediaPermissions.file && !activeLocalFile ? openLocalFilePicker : undefined
       }
       mediaControls={isDesktop ? mediaBar('inline') : undefined}
     />
@@ -922,6 +1136,15 @@ export default function RoomPage() {
         activeFlags={media.activeFlags}
         streams={media.localStreams}
         registerMedia={media.registerMedia}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/*,.mkv,.m4v,.mov,.mp4,.webm,.ogv"
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(event) => void handleLocalFilePicked(event)}
       />
 
       {!connected && (

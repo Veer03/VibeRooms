@@ -556,4 +556,96 @@ describe('room socket handlers', () => {
     await expect(cleared).resolves.toMatchObject({ media: [] });
     expect(registry.get(room.id)?.getMediaStates()).toEqual([]);
   });
+
+  it('relays P2P local-file controls to the owner and clears on stop or owner disconnect', async () => {
+    const room = registry.create({
+      name: 'Movie Night',
+      isPublic: true,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member, mod] = await Promise.all([connect(), connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+    await join(mod, room.id, 'guest-c', 'Mod');
+    await new Promise<void>((resolve) => {
+      host.emit('mod:role', { roomId: room.id, userId: 'guest-c', role: 'mod' }, () => resolve());
+    });
+
+    const ack = <T,>(client: TestClient, event: string, payload: unknown) =>
+      new Promise<T>((resolve) => {
+        const emit = client.emit as unknown as (
+          eventName: string,
+          body: unknown,
+          callback: (result: T) => void,
+        ) => void;
+        emit.call(client, event, payload, resolve);
+      });
+
+    // Regular members cannot start or control a local file.
+    expect(
+      (await ack<{ ok: boolean }>(member, 'file:start', {
+        roomId: room.id,
+        title: 'Movie.mp4',
+        durationMs: 60_000,
+      })).ok,
+    ).toBe(false);
+
+    const stateForMember = waitFor<{ file: { title: string; ownerId: string } | null }>(
+      member,
+      'file:state',
+    );
+    const started = await ack<{ ok: boolean; file?: { ownerId: string; title: string } }>(
+      host,
+      'file:start',
+      { roomId: room.id, title: 'Movie.mp4', durationMs: 60_000 },
+    );
+    expect(started.ok).toBe(true);
+    expect(started.file).toMatchObject({ ownerId: 'guest-a', title: 'Movie.mp4' });
+    await expect(stateForMember).resolves.toMatchObject({ file: { ownerId: 'guest-a' } });
+
+    const synced = waitFor<{ file: { positionMs: number; status: string } | null }>(
+      member,
+      'file:state',
+    );
+    expect(
+      (await ack<{ ok: boolean }>(host, 'file:sync', {
+        roomId: room.id,
+        positionMs: 12_000,
+        status: 'playing',
+      })).ok,
+    ).toBe(true);
+    await expect(synced).resolves.toMatchObject({ file: { positionMs: 12_000, status: 'playing' } });
+
+    // A mod's pause request is forwarded to the owner's player.
+    const forwarded = waitFor<{ control: { type: string } }>(host, 'file:control');
+    expect(
+      (await ack<{ ok: boolean }>(mod, 'file:control', {
+        roomId: room.id,
+        control: { type: 'pause' },
+      })).ok,
+    ).toBe(true);
+    await expect(forwarded).resolves.toMatchObject({ control: { type: 'pause' } });
+    expect(
+      (await ack<{ ok: boolean }>(member, 'file:control', {
+        roomId: room.id,
+        control: { type: 'seek', positionMs: 1_000 },
+      })).ok,
+    ).toBe(false);
+
+    const stopped = waitFor<{ file: unknown | null }>(member, 'file:state');
+    expect(
+      (await ack<{ ok: boolean }>(mod, 'file:stop', { roomId: room.id })).ok,
+    ).toBe(true);
+    await expect(stopped).resolves.toEqual({ roomId: room.id, file: null });
+    expect(registry.get(room.id)?.getLocalFile()).toBeNull();
+
+    // Owner disconnect clears the active file for everyone.
+    await ack(host, 'file:start', { roomId: room.id, title: 'Movie.mp4', durationMs: 60_000 });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const cleared = waitFor<{ file: unknown | null }>(member, 'file:state');
+    host.disconnect();
+    await expect(cleared).resolves.toEqual({ roomId: room.id, file: null });
+    expect(registry.get(room.id)?.getLocalFile()).toBeNull();
+  });
 });

@@ -44,6 +44,8 @@ export type MediaState = {
   voice: boolean;
   camera: boolean;
   screen: boolean;
+  /** True while this member is sharing a local video file over WebRTC. */
+  file?: boolean;
   updatedAt: number;
 };
 
@@ -51,7 +53,34 @@ export type MediaPermissions = {
   voice: boolean;
   camera: boolean;
   screen: boolean;
+  /** Hosts and mods can share a local video in any room. */
+  file?: boolean;
 };
+
+/** P2P local-file playing state. Ephemeral — the file never leaves the host's device. */
+export type LocalFileStatus = 'playing' | 'paused';
+
+export type LocalFileState = {
+  ownerId: string;
+  ownerNickname: string;
+  title: string;
+  durationMs: number;
+  status: LocalFileStatus;
+  /** Playback position at `updatedAt` (server clock, ms). */
+  positionMs: number;
+  updatedAt: number;
+  /** Remote viewers allowed on the P2P stream. */
+  maxViewers: number;
+};
+
+export type LocalFileControl =
+  | { type: 'play' }
+  | { type: 'pause' }
+  | { type: 'seek'; positionMs: number }
+  | { type: 'stop' };
+
+/** Host-side stream quality cap. "auto" lets WebRTC adapt up to 1080p. */
+export type LocalFileQuality = 'auto' | '1080p' | '720p' | '480p';
 
 export type RtcIceCandidate = {
   candidate: string;
@@ -146,6 +175,8 @@ export type RoomState = {
   settings: RoomSettings;
   /** Ephemeral voice/camera/screen flags for members currently on media. */
   media?: MediaState[];
+  /** Active P2P local video, if the host/mod is sharing one from their device. */
+  localFile?: LocalFileState | null;
   serverNow: number;
 };
 

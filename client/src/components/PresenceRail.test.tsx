@@ -10,13 +10,13 @@ const members: RoomMember[] = [
 ];
 
 const flags: Record<string, LocalMediaFlags> = {
-  me: { voice: true, camera: true, screen: false },
-  guest: { voice: true, camera: false, screen: false },
+  me: { voice: true, camera: true, screen: false, file: false },
+  guest: { voice: true, camera: false, screen: false, file: false },
 };
 
 const streams = {
-  me: { voice: null, camera: null, screen: null },
-  guest: { voice: null, camera: null, screen: null },
+  me: { voice: null, camera: null, screen: null, file: null },
+  guest: { voice: null, camera: null, screen: null, file: null },
 };
 
 describe('PresenceRail', () => {

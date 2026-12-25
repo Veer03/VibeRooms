@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { PlaybackState, RoomKind } from '@viberooms/shared';
+import type { LocalFileState, PlaybackState, RoomKind } from '@viberooms/shared';
 import { roomKindMeta } from '../lib/roomKind';
 import { sourceLabel } from '../lib/sources';
 import Icon from './ui/Icon';
@@ -35,6 +35,11 @@ type Props = {
     isLocal: boolean;
     hasAudio: boolean;
   } | null;
+  /** Active P2P local video; it replaces the queue player while it runs. */
+  localFile?: LocalFileState | null;
+  localFileStage?: ReactNode;
+  /** Host/mod entry point for picking a local video file. */
+  onPickLocalFile?: () => void;
   /** Mic/camera/share toggles folded into the stage header on desktop. */
   mediaControls?: ReactNode;
 };
@@ -66,6 +71,9 @@ export default function StageCard({
   onTheaterChange,
   reactionLayer,
   screenShare,
+  localFile,
+  localFileStage,
+  onPickLocalFile,
   mediaControls,
 }: Props) {
   const kindMeta = roomKindMeta(roomKind);
@@ -73,6 +81,7 @@ export default function StageCard({
   const idle = playback.status === 'idle' || !hasSong;
   const paused = playback.status === 'paused';
   const statusLabel = paused ? 'Paused' : 'Now playing';
+  const localFileActive = Boolean(localFile && localFileStage);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -93,12 +102,34 @@ export default function StageCard({
   return (
     <section
       className="stage-card card relative flex min-h-0 flex-col overflow-hidden p-3 sm:p-4 lg:flex-1"
-      data-sharing={screenShare ? 'true' : undefined}
+      data-sharing={screenShare && !localFileActive ? 'true' : undefined}
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          {hasSong ? (
+          {localFile ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="live-dot !h-1.5 !w-1.5" aria-hidden="true" />
+                  <span className="text-[0.66rem] font-bold uppercase tracking-[0.14em] text-live">
+                    Local video
+                  </span>
+                </span>
+                <span className="badge badge-neutral">P2P · no upload</span>
+                <span className="hidden truncate text-[0.7rem] text-faint sm:inline">
+                  from {localFile.ownerNickname}
+                </span>
+              </div>
+              <h2 className="mt-1.5 truncate font-display text-[clamp(1.2rem,2vw,1.65rem)] font-semibold leading-tight tracking-tight">
+                {localFile.title}
+              </h2>
+              <p className="mt-0.5 truncate text-sm text-muted">
+                Streaming from {localFile.ownerNickname}’s device · up to {localFile.maxViewers}{' '}
+                viewers
+              </p>
+            </>
+          ) : hasSong ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5">
@@ -146,7 +177,7 @@ export default function StageCard({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {mediaControls}
-          {hasSong && onToggleFavorite && (
+          {hasSong && !localFile && onToggleFavorite && (
             <TactileButton
               type="button"
               onClick={onToggleFavorite}
@@ -169,7 +200,9 @@ export default function StageCard({
 
       {/* Stage */}
       <div className="stage-viewport mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[1.1rem] max-lg:h-[212px] max-lg:flex-none">
-        {idle && !screenShare ? (
+        {localFileStage ? (
+          localFileStage
+        ) : idle && !screenShare ? (
           <div className="flex h-full min-h-[13rem] w-full flex-col items-center justify-center gap-4 rounded-[1.1rem] border border-dashed border-line-strong/60 bg-surface-2/60 px-5 py-8 text-center">
             <div className="relative" aria-hidden="true">
               <div className="grid h-16 w-16 place-items-center rounded-2xl bg-accent-soft text-accent shadow-inner">
@@ -186,10 +219,23 @@ export default function StageCard({
                 starts playing for the room right away.
               </p>
             </div>
-            <TactileButton type="button" onClick={onAddSong} className="btn btn-primary">
-              <Icon name="plus" size={16} />
-              Add to queue
-            </TactileButton>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <TactileButton type="button" onClick={onAddSong} className="btn btn-primary">
+                <Icon name="plus" size={16} />
+                Add to queue
+              </TactileButton>
+              {onPickLocalFile && (
+                <TactileButton
+                  type="button"
+                  onClick={onPickLocalFile}
+                  className="btn btn-secondary"
+                  title="Hosts and mods can stream a video from their device over P2P"
+                >
+                  <Icon name="video" size={16} />
+                  Play local file
+                </TactileButton>
+              )}
+            </div>
           </div>
         ) : !idle ? (
           <div className="stage-frame max-lg:!w-full max-lg:!max-h-none max-lg:min-h-[212px]">
@@ -210,7 +256,7 @@ export default function StageCard({
           </div>
         ) : null}
 
-        {screenShare && (
+        {screenShare && !localFileStage && (
           <ScreenShareStage
             presenterName={screenShare.presenterName}
             stream={screenShare.stream}
@@ -221,7 +267,7 @@ export default function StageCard({
       </div>
 
       {/* Progress + controls */}
-      {!idle && (
+      {!idle && !localFileActive && (
         <div className="mt-2.5 flex items-center gap-3">
           <span className="w-9 shrink-0 text-right font-mono text-[0.66rem] text-faint">
             {formatTime(positionMs)}
@@ -246,7 +292,7 @@ export default function StageCard({
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        {hasSong ? (
+        {hasSong && !localFileActive ? (
           <>
             {canControlPlayback && (
               <>
@@ -281,8 +327,24 @@ export default function StageCard({
               <Icon name="plus" size={14} />
               Add to queue
             </TactileButton>
+            {onPickLocalFile && (
+              <TactileButton
+                type="button"
+                onClick={onPickLocalFile}
+                className="btn btn-secondary btn-sm"
+                title="Hosts and mods can stream a video from their device over P2P"
+              >
+                <Icon name="video" size={14} />
+                Play local file
+              </TactileButton>
+            )}
           </>
         ) : null}
+        {localFileActive && (
+          <span className="text-[0.7rem] text-faint">
+            Queue paused while the local video plays. It stays paused until the host resumes it.
+          </span>
+        )}
 
         <div className="ml-auto flex items-center gap-0.5">
           {REACTIONS.map((emoji) => (

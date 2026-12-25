@@ -3,6 +3,8 @@ import type {
   BannedUser,
   CameraAccess,
   ChatMessage,
+  LocalFileControl,
+  LocalFileState,
   MediaPermissions,
   MediaState,
   Playable,
@@ -27,6 +29,10 @@ export const CHAT_HISTORY_LIMIT = 50;
 export const MAX_CHAT_LENGTH = 500;
 export const CHAT_RATE_LIMIT = { maxMessages: 5, windowMs: 5_000 };
 export const QUEUE_ADD_RATE_LIMIT = { maxAdds: 8, windowMs: 60_000 };
+/** P2P local video is capped at the host plus five remote viewers. */
+export const LOCAL_FILE_MAX_VIEWERS = 5;
+export const LOCAL_FILE_TITLE_MAX = 200;
+const MAX_LOCAL_FILE_DURATION_MS = 24 * 60 * 60 * 1000;
 /** How long the room waits for a departed host to return before handing off. */
 export const HOST_HANDOFF_GRACE_MS = 60_000;
 const MATURE_WORDS = ['porn', 'xxx', 'nude', 'nsfw', 'sex tape', 'fuck'];
@@ -138,6 +144,8 @@ export class RoomEngine {
   private settings: RoomSettings;
   /** Ephemeral voice/camera/screen flags. Never written to snapshots. */
   private readonly media = new Map<string, MediaState>();
+  /** Ephemeral P2P local video state. Never written to snapshots. */
+  private localFile: LocalFileState | null = null;
   private readonly banned = new Map<string, BannedUser>();
   private readonly reports: Report[] = [];
   private readonly queue = new QueueEngine();
@@ -335,7 +343,7 @@ export class RoomEngine {
       createdAt: member.joinedAt,
       system: true,
     });
-    if (this.playback.status === 'idle' && this.queue.length > 0) {
+    if (this.playback.status === 'idle' && !this.localFile && this.queue.length > 0) {
       this.startNext(member.joinedAt);
     }
     return { ok: true, value: member };
@@ -344,6 +352,7 @@ export class RoomEngine {
   leave(userId: string, now = Date.now()): void {
     const member = this.members.get(userId);
     if (!member) return;
+    if (this.localFile?.ownerId === userId) this.clearLocalFile(now);
     this.members.delete(userId);
     this.credentials.delete(userId);
     this.chatTimes.delete(userId);
@@ -378,6 +387,7 @@ export class RoomEngine {
       if (!this.config.hostId) return null;
       this.config.hostId = null;
       this.config.hostCredentialHash = null;
+      this.localFile = null;
       this.media.clear();
       this.markDirty();
       return { action: 'cleared' };
@@ -498,7 +508,7 @@ export class RoomEngine {
       createdAt: now,
     });
 
-    if (this.playback.status === 'idle') {
+    if (this.playback.status === 'idle' && !this.localFile) {
       this.startNext(now);
     }
     this.markDirty();
@@ -563,6 +573,7 @@ export class RoomEngine {
   /** Register a skip vote; skips the song once enough listeners agree. */
   castSkipVote(userId: string, now = Date.now()): EngineResult<{ votes: number; needed: number }> {
     if (!this.members.has(userId)) return { ok: false, error: 'Join the room first' };
+    if (this.localFile) return { ok: false, error: 'Stop the local video before skipping songs' };
     if (this.playback.status === 'idle') return { ok: false, error: 'Nothing is playing' };
 
     this.skipVoters.add(userId);
@@ -590,6 +601,7 @@ export class RoomEngine {
 
   resume(userId: string, now = Date.now()): EngineResult<PlaybackState> {
     if (!this.isMod(userId)) return { ok: false, error: 'Only hosts and mods can resume' };
+    if (this.localFile) return { ok: false, error: 'Stop the local video before resuming the queue' };
     if (this.playback.status !== 'paused') return { ok: false, error: 'Playback is not paused' };
     const position = this.playback.pausedPositionMs ?? 0;
     this.playback = {
@@ -638,11 +650,17 @@ export class RoomEngine {
     return this.settings.screenShareAccess === 'host' && member.role === 'host';
   }
 
+  /** Local-file streaming is for hosts and mods in every room (public included). */
+  canUseLocalFile(userId: string): boolean {
+    return this.isMod(userId);
+  }
+
   getMediaPermissions(userId: string): MediaPermissions {
     return {
       voice: this.canUseVoice(userId),
       camera: this.canUseCamera(userId),
       screen: this.canUseScreenShare(userId),
+      file: this.canUseLocalFile(userId),
     };
   }
 
@@ -650,10 +668,138 @@ export class RoomEngine {
     return [...this.media.values()].map((state) => ({ ...state }));
   }
 
+  getLocalFile(): LocalFileState | null {
+    return this.localFile ? { ...this.localFile } : null;
+  }
+
+  /**
+   * Start a P2P local video. The file stays on the owner's device; the room
+   * only tracks who is streaming it and where playback is. Starting one
+   * pauses the normal queue so two audio sources never overlap.
+   */
+  startLocalFile(
+    userId: string,
+    input: { title: string; durationMs: number },
+    now = Date.now(),
+  ): EngineResult<LocalFileState> {
+    const member = this.members.get(userId);
+    if (!member) return { ok: false, error: 'Join the room first' };
+    if (!this.canUseLocalFile(userId)) {
+      return { ok: false, error: 'Only hosts and mods can play a local video' };
+    }
+    if (this.localFile && this.localFile.ownerId !== userId) {
+      return { ok: false, error: 'A local video is already playing' };
+    }
+    if (this.members.size > LOCAL_FILE_MAX_VIEWERS + 1) {
+      return {
+        ok: false,
+        error: `Local video is limited to ${LOCAL_FILE_MAX_VIEWERS + 1} people (host + ${LOCAL_FILE_MAX_VIEWERS} viewers)`,
+      };
+    }
+    const title = input.title.trim().replace(/\s+/g, ' ').slice(0, LOCAL_FILE_TITLE_MAX);
+    if (!title) return { ok: false, error: 'Pick a video file first' };
+    const durationMs = Number.isFinite(input.durationMs)
+      ? Math.min(MAX_LOCAL_FILE_DURATION_MS, Math.max(0, Math.round(input.durationMs)))
+      : 0;
+
+    if (this.playback.status === 'playing') {
+      const position = Math.max(0, now - (this.playback.startedAtServerMs ?? now));
+      this.playback = { ...this.playback, status: 'paused', pausedPositionMs: position };
+      this.markDirty();
+    }
+
+    const state: LocalFileState = {
+      ownerId: userId,
+      ownerNickname: member.nickname,
+      title,
+      durationMs,
+      status: 'playing',
+      positionMs: 0,
+      updatedAt: now,
+      maxViewers: LOCAL_FILE_MAX_VIEWERS,
+    };
+    this.localFile = state;
+    const current = this.media.get(userId);
+    this.media.set(userId, {
+      userId,
+      voice: current?.voice ?? false,
+      camera: current?.camera ?? false,
+      screen: current?.screen ?? false,
+      file: true,
+      updatedAt: now,
+    });
+    return { ok: true, value: { ...state } };
+  }
+
+  /** Owner-only: report what the local video element is really doing. */
+  syncLocalFile(
+    userId: string,
+    input: { positionMs: number; status: 'playing' | 'paused' },
+    now = Date.now(),
+  ): EngineResult<LocalFileState> {
+    if (!this.localFile) return { ok: false, error: 'No local video is playing' };
+    if (this.localFile.ownerId !== userId) {
+      return { ok: false, error: 'Only the person sharing the file can sync it' };
+    }
+    const max = this.localFile.durationMs > 0 ? this.localFile.durationMs : MAX_LOCAL_FILE_DURATION_MS;
+    const positionMs = Number.isFinite(input.positionMs)
+      ? Math.min(max, Math.max(0, Math.round(input.positionMs)))
+      : this.localFile.positionMs;
+    this.localFile = {
+      ...this.localFile,
+      status: input.status === 'paused' ? 'paused' : 'playing',
+      positionMs,
+      updatedAt: now,
+    };
+    return { ok: true, value: { ...this.localFile } };
+  }
+
+  /** Host/mod: pause, play, seek, or stop the active local file. */
+  controlLocalFile(
+    userId: string,
+    control: LocalFileControl,
+    now = Date.now(),
+  ): EngineResult<{ file: LocalFileState | null; control: LocalFileControl }> {
+    if (!this.isMod(userId)) {
+      return { ok: false, error: 'Only hosts and mods can control local playback' };
+    }
+    if (!this.localFile) return { ok: false, error: 'No local video is playing' };
+    if (control.type === 'stop') {
+      this.clearLocalFile(now);
+      return { ok: true, value: { file: null, control } };
+    }
+    const file = this.localFile;
+    const max = file.durationMs > 0 ? file.durationMs : MAX_LOCAL_FILE_DURATION_MS;
+    if (control.type === 'pause') {
+      this.localFile = { ...file, status: 'paused', updatedAt: now };
+    } else if (control.type === 'play') {
+      this.localFile = { ...file, status: 'playing', updatedAt: now };
+    } else {
+      const positionMs = Number.isFinite(control.positionMs)
+        ? Math.min(max, Math.max(0, Math.round(control.positionMs)))
+        : file.positionMs;
+      this.localFile = { ...file, positionMs, updatedAt: now };
+    }
+    return { ok: true, value: { file: { ...this.localFile }, control } };
+  }
+
+  private clearLocalFile(now = Date.now()): void {
+    const file = this.localFile;
+    if (!file) return;
+    this.localFile = null;
+    const state = this.media.get(file.ownerId);
+    if (!state) return;
+    if (state.voice || state.camera || state.screen) {
+      this.media.set(file.ownerId, { ...state, file: false, updatedAt: now });
+    } else {
+      this.media.delete(file.ownerId);
+    }
+  }
+
   /** Update a member's published media flags after enforcing room policy. */
   setMediaState(
     userId: string,
-    desired: { voice: boolean; camera: boolean; screen: boolean },
+    desired: { voice: boolean; camera: boolean; screen: boolean; file?: boolean },
     now = Date.now(),
   ): EngineResult<MediaState> {
     const member = this.members.get(userId);
@@ -678,15 +824,19 @@ export class RoomEngine {
           : 'Screen share is not enabled for you in this room',
       };
     }
+    if (desired.file && !permissions.file) {
+      return { ok: false, error: 'Only hosts and mods can share a local video' };
+    }
 
     const next: MediaState = {
       userId,
       voice: desired.voice && permissions.voice,
       camera: desired.camera && permissions.camera,
       screen: desired.screen && permissions.screen,
+      file: Boolean(desired.file) && Boolean(permissions.file),
       updatedAt: now,
     };
-    if (!next.voice && !next.camera && !next.screen) {
+    if (!next.voice && !next.camera && !next.screen && !next.file) {
       this.media.delete(userId);
     } else {
       this.media.set(userId, next);
@@ -700,7 +850,7 @@ export class RoomEngine {
     for (const [memberId, state] of this.media) {
       if (!state.voice) continue;
       const next = { ...state, voice: false };
-      if (!next.camera && !next.screen) this.media.delete(memberId);
+      if (!next.camera && !next.screen && !next.file) this.media.delete(memberId);
       else this.media.set(memberId, next);
     }
     return { ok: true, value: this.getMediaStates() };
@@ -771,9 +921,13 @@ export class RoomEngine {
         voice: state.voice && permissions.voice,
         camera: state.camera && permissions.camera,
         screen: state.screen && permissions.screen,
+        file: Boolean(state.file) && Boolean(permissions.file),
       };
-      if (!next.voice && !next.camera && !next.screen) this.media.delete(userId);
+      if (!next.voice && !next.camera && !next.screen && !next.file) this.media.delete(userId);
       else this.media.set(userId, next);
+    }
+    if (this.localFile && !this.canUseLocalFile(this.localFile.ownerId)) {
+      this.clearLocalFile();
     }
   }
 
@@ -837,6 +991,7 @@ export class RoomEngine {
     if (!target) return { ok: false, error: 'That person is not in the room' };
     if (target.role === 'host') return { ok: false, error: 'Use host transfer for the host' };
     target.role = role;
+    this.sanitizeMedia();
     this.markDirty();
     return { ok: true, value: target };
   }
@@ -921,6 +1076,7 @@ export class RoomEngine {
   private removeMember(userId: string, now: number, verb: string): void {
     const member = this.members.get(userId);
     if (!member) return;
+    if (this.localFile?.ownerId === userId) this.clearLocalFile(now);
     this.members.delete(userId);
     this.credentials.delete(userId);
     this.chatTimes.delete(userId);
@@ -989,6 +1145,7 @@ export class RoomEngine {
       playback: this.getPlayback(),
       settings: this.getSettings(),
       media: this.getMediaStates(),
+      localFile: this.getLocalFile(),
       serverNow: now,
     };
   }

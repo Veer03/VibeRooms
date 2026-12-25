@@ -1,6 +1,8 @@
 import type {
   BannedUser,
   ChatMessage,
+  LocalFileControl,
+  LocalFileState,
   MediaState,
   QueueItem,
   RoomMember,
@@ -100,10 +102,30 @@ export type ClientToServerEvents = {
     payload: { roomId: string; settings: Partial<RoomSettings> },
     ack?: (result: { ok: boolean; error?: string }) => void,
   ) => void;
-  /** Publish this member's current mic/camera/screen state (permission-checked). */
+  /** Publish this member's current mic/camera/screen/file state (permission-checked). */
   'media:state': (
-    payload: { roomId: string; voice: boolean; camera: boolean; screen: boolean },
+    payload: { roomId: string; voice: boolean; camera: boolean; screen: boolean; file?: boolean },
     ack?: (result: { ok: boolean; error?: string; media?: MediaState[] }) => void,
+  ) => void;
+  /** Host/mod: start sharing a video picked from this device. The file itself is never uploaded. */
+  'file:start': (
+    payload: { roomId: string; title: string; durationMs: number },
+    ack?: (result: { ok: boolean; error?: string; file?: LocalFileState }) => void,
+  ) => void;
+  /** File owner: report the real playback position/status of the local video. */
+  'file:sync': (
+    payload: { roomId: string; positionMs: number; status: 'playing' | 'paused' },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  /** Host/mod: play, pause, seek, or stop the active local file. */
+  'file:control': (
+    payload: { roomId: string; control: LocalFileControl },
+    ack?: (result: { ok: boolean; error?: string }) => void,
+  ) => void;
+  /** Host/mod: stop the active local file for everyone. */
+  'file:stop': (
+    payload: { roomId: string },
+    ack?: (result: { ok: boolean; error?: string }) => void,
   ) => void;
   /** Host-only: drop every microphone in the room without changing the policy. */
   'media:muteAll': (
@@ -131,6 +153,10 @@ export type ServerToClientEvents = {
   'room:settingsUpdated': (payload: { roomId: string; settings: RoomSettings }) => void;
   /** Current voice/camera/screen flags for everyone in the room. */
   'media:state': (payload: { roomId: string; media: MediaState[] }) => void;
+  /** Active P2P local video state, or null when the stage is back to normal. */
+  'file:state': (payload: { roomId: string; file: LocalFileState | null }) => void;
+  /** A host/mod asked the file owner's player to play, pause, seek, or stop. */
+  'file:control': (payload: { roomId: string; control: LocalFileControl }) => void;
   /** A WebRTC offer, answer, or ICE candidate from another room member. */
   'rtc:signal': (payload: { roomId: string; fromId: string; signal: RtcSignal }) => void;
   'room:kicked': (payload: { roomId: string; userId: string; reason: 'kicked' | 'banned' }) => void;

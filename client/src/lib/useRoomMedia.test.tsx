@@ -266,6 +266,56 @@ describe('useRoomMedia', () => {
     expect(result.current.audioBlocked).toBe(false);
   });
 
+  it('publishes a captured local-file stream, then stops it when the file ends', () => {
+    const { socket, emitted } = makeSocket();
+    const { result } = renderHook((props) => useRoomMedia(props), {
+      initialProps: makeProps({
+        socket,
+        permissions: { voice: true, camera: false, screen: false, file: true },
+      }),
+    });
+    const fileStream = new FakeStream([new FakeTrack('video'), new FakeTrack('audio')]);
+
+    let ok = false;
+    act(() => {
+      ok = result.current.publishFileStream(fileStream as unknown as MediaStream);
+    });
+
+    expect(ok).toBe(true);
+    expect(result.current.local.file).toBe(true);
+    expect(result.current.localStreams.me?.file).toBe(fileStream);
+    const published = emitted.filter((entry) => entry.event === 'media:state').at(-1);
+    expect(published?.payload).toMatchObject({ roomId: 'room-1', file: true });
+
+    act(() => {
+      result.current.stopFileStream();
+    });
+
+    expect(result.current.local.file).toBe(false);
+    expect(result.current.localStreams.me?.file ?? null).toBeNull();
+    expect(fileStream.tracks.every((track) => track.stopped)).toBe(true);
+    const stopped = emitted.filter((entry) => entry.event === 'media:state').at(-1);
+    expect(stopped?.payload).toMatchObject({ roomId: 'room-1', file: false });
+  });
+
+  it('refuses to publish a local-file stream without host/mod permission', () => {
+    const { socket, emitted } = makeSocket();
+    const { result } = renderHook((props) => useRoomMedia(props), {
+      initialProps: makeProps({ socket }),
+    });
+    const fileStream = new FakeStream([new FakeTrack('video')]);
+
+    let ok = true;
+    act(() => {
+      ok = result.current.publishFileStream(fileStream as unknown as MediaStream);
+    });
+
+    expect(ok).toBe(false);
+    expect(fileStream.tracks[0].stopped).toBe(true);
+    expect(result.current.local.file).toBe(false);
+    expect(emitted.some((entry) => entry.event === 'media:state')).toBe(false);
+  });
+
   it('ignores silent or empty audio sinks when checking autoplay', async () => {
     const { socket } = makeSocket();
     const { result } = renderHook((props) => useRoomMedia(props), {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Socket } from 'socket.io';
-import type { QueueItem, RtcSignal } from '@viberooms/shared';
+import type { LocalFileControl, QueueItem, RtcSignal } from '@viberooms/shared';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
 import { HOST_HANDOFF_GRACE_MS, QUEUE_ADD_RATE_LIMIT, type RoomEngine } from '../engine/RoomEngine.js';
@@ -81,6 +81,29 @@ const mediaStateSchema = z.object({
   voice: z.boolean(),
   camera: z.boolean(),
   screen: z.boolean(),
+  file: z.boolean().optional(),
+});
+
+const fileStartSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(200),
+  durationMs: z.number().finite().min(0).max(86_400_000),
+});
+
+const fileSyncSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  positionMs: z.number().finite().min(0).max(86_400_000),
+  status: z.enum(['playing', 'paused']),
+});
+
+const fileControlSchema = z.object({
+  roomId: z.string().trim().min(1).max(80),
+  control: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('play') }),
+    z.object({ type: z.literal('pause') }),
+    z.object({ type: z.literal('seek'), positionMs: z.number().finite().min(0).max(86_400_000) }),
+    z.object({ type: z.literal('stop') }),
+  ]),
 });
 
 const iceCandidateSchema = z.object({
@@ -134,6 +157,7 @@ type RoomSocketData = {
   joinedRooms?: Map<string, string>;
   lastReactionAt?: number;
   lastReportAt?: number;
+  lastFileSyncAt?: number;
   addTimes?: number[];
 };
 
@@ -462,6 +486,8 @@ export function attachRoomHandlers(
       const roomId = parsed.data.roomId;
       io.to(roomId).emit('room:members', engine.getMembers());
       io.to(roomId).emit('mod:changed', { roomId });
+      io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+      io.to(roomId).emit('file:state', { roomId, file: engine.getLocalFile() });
       io.to(roomId).emit('notice', {
         text:
           parsed.data.role === 'mod'
@@ -488,6 +514,7 @@ export function attachRoomHandlers(
       io.to(roomId).emit('room:members', engine.getMembers());
       io.to(roomId).emit('mod:changed', { roomId });
       io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+      io.to(roomId).emit('file:state', { roomId, file: engine.getLocalFile() });
       io.to(roomId).emit('notice', { text: `${result.value.nickname} is now the host` });
       ack?.({ ok: true });
     });
@@ -567,6 +594,7 @@ export function attachRoomHandlers(
         io.to(roomId).emit('room:members', engine.getMembers());
         io.to(roomId).emit('mod:changed', { roomId });
         io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+        io.to(roomId).emit('file:state', { roomId, file: engine.getLocalFile() });
         io.to(roomId).emit('notice', {
           text: `${result.value.nickname} was ${reason === 'banned' ? 'banned' : 'removed'}`,
         });
@@ -611,6 +639,7 @@ export function attachRoomHandlers(
         voice: parsed.data.voice,
         camera: parsed.data.camera,
         screen: parsed.data.screen,
+        file: parsed.data.file ?? false,
       });
       if (!result.ok) {
         ack?.({ ok: false, error: result.error });
@@ -637,6 +666,102 @@ export function attachRoomHandlers(
       const roomId = parsed.data.roomId;
       io.to(roomId).emit('media:state', { roomId, media: result.value });
       io.to(roomId).emit('notice', { roomId, text: 'The host muted everyone’s mic' });
+      ack?.({ ok: true });
+    });
+
+    socket.on('file:start', (payload, ack) => {
+      const parsed = fileStartSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not start that local video' });
+        return;
+      }
+      const result = engine.startLocalFile(guestId, {
+        title: parsed.data.title,
+        durationMs: parsed.data.durationMs,
+      });
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      const roomId = parsed.data.roomId;
+      io.to(roomId).emit('file:state', { roomId, file: result.value });
+      io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+      io.to(roomId).emit('playback:update', engine.getPlayback());
+      ack?.({ ok: true, file: result.value });
+    });
+
+    socket.on('file:sync', (payload, ack) => {
+      const parsed = fileSyncSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not sync the local video' });
+        return;
+      }
+      const now = Date.now();
+      // Periodic syncs can arrive close together after a quick pause/seek;
+      // drop bursts without treating them as an error for the player.
+      if (now - (data.lastFileSyncAt ?? 0) < 120) {
+        ack?.({ ok: true });
+        return;
+      }
+      const result = engine.syncLocalFile(
+        guestId,
+        { positionMs: parsed.data.positionMs, status: parsed.data.status },
+        now,
+      );
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      data.lastFileSyncAt = now;
+      const roomId = parsed.data.roomId;
+      io.to(roomId).emit('file:state', { roomId, file: result.value });
+      ack?.({ ok: true });
+    });
+
+    socket.on('file:control', (payload, ack) => {
+      const parsed = fileControlSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not control the local video' });
+        return;
+      }
+      const ownerId = engine.getLocalFile()?.ownerId;
+      const result = engine.controlLocalFile(guestId, parsed.data.control);
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      const roomId = parsed.data.roomId;
+      io.to(roomId).emit('file:state', { roomId, file: result.value.file });
+      if (parsed.data.control.type === 'stop') {
+        io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+      } else if (ownerId && ownerId !== guestId) {
+        emitFileControlToOwner(io, roomId, ownerId, result.value.control);
+      }
+      ack?.({ ok: true });
+    });
+
+    socket.on('file:stop', (payload, ack) => {
+      const parsed = roomActionSchema.safeParse(payload);
+      const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
+      const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
+      if (!parsed.success || !engine || !guestId) {
+        ack?.({ ok: false, error: 'Could not stop the local video' });
+        return;
+      }
+      const result = engine.controlLocalFile(guestId, { type: 'stop' });
+      if (!result.ok) {
+        ack?.({ ok: false, error: result.error });
+        return;
+      }
+      const roomId = parsed.data.roomId;
+      io.to(roomId).emit('file:state', { roomId, file: null });
+      io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
       ack?.({ ok: true });
     });
 
@@ -809,6 +934,21 @@ function clearRoom(io: VibeSocketServer, roomId: string) {
   }
 }
 
+/** Forward a play/pause/seek request to every active socket of the file owner. */
+function emitFileControlToOwner(
+  io: VibeSocketServer,
+  roomId: string,
+  ownerId: string,
+  control: LocalFileControl,
+) {
+  for (const target of io.sockets.sockets.values()) {
+    const targetData = target.data as RoomSocketData;
+    if (joinedIdentity(targetData, roomId) !== ownerId) continue;
+    if (!target.rooms.has(roomId)) continue;
+    target.emit('file:control', { roomId, control });
+  }
+}
+
 /** Relay a WebRTC signal to every socket of one room member. */
 function relaySignal(
   io: VibeSocketServer,
@@ -879,6 +1019,7 @@ function leaveRoom(
   }
   io.to(roomId).emit('room:members', engine.getMembers());
   io.to(roomId).emit('media:state', { roomId, media: engine.getMediaStates() });
+  io.to(roomId).emit('file:state', { roomId, file: engine.getLocalFile() });
   if (wasHost && !engine.isEmpty()) {
     const seconds = Math.round(HOST_HANDOFF_GRACE_MS / 1000);
     io.to(roomId).emit('notice', {
