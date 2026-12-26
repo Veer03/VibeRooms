@@ -54,13 +54,13 @@ input:focus-visible {
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: #e50914;
+  background: #b84a22;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 21px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.5px;
   flex: none;
@@ -162,7 +162,7 @@ input::placeholder {
 }
 
 input:focus {
-  border-color: #e50914;
+  border-color: #d87945;
   outline: none;
 }
 
@@ -183,14 +183,14 @@ input:disabled {
 }
 
 .primary {
-  background: #e50914;
-  border: 1px solid #e50914;
+  background: #b84a22;
+  border: 1px solid #b84a22;
   color: #ffffff;
 }
 
 .primary:hover:not(:disabled) {
-  background: #f6121d;
-  border-color: #f6121d;
+  background: #d05a2b;
+  border-color: #d05a2b;
 }
 
 .secondary {

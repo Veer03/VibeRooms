@@ -82,10 +82,12 @@ The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewri
    - `NODE_ENV=production`
    - `CLIENT_ORIGIN=https://<your-vercel-app>.vercel.app` — comma-separated list if you also want Vercel preview URLs, e.g. `https://viberooms.vercel.app,https://viberooms-git-veer.vercel.app`
    - `TRUST_PROXY=1` (default in production; keeps per-IP rate limits correct behind Render's proxy)
-   - `MAX_ROOMS=300`, `ROOM_EMPTY_TTL_MINUTES=120`, `ROOM_LOBBY_EMPTY_GRACE_MINUTES=5`, `ROOM_SNAPSHOT_MAX_AGE_DAYS=30`
+   - `MAX_ROOMS=300`, `ROOM_EMPTY_TTL_MINUTES=120`, `ROOM_LOBBY_EMPTY_GRACE_MINUTES=5`, `ROOM_SNAPSHOT_MAX_AGE_DAYS=1`
    - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (service role key, server-only; `SUPABASE_ANON_KEY` is optional)
    - Optional providers: `YOUTUBE_API_KEY`, `AUDIUS_APP_NAME`, `JAMENDO_CLIENT_ID`, `LASTFM_API_KEY`, `MUSICBRAINZ_USER_AGENT`
 3. After deploy, open `https://<render-service>.onrender.com/health` and check the logs for `[server] supabase configured: yes` and `restored N room(s) from Supabase`.
+
+**Keep the API at one instance.** Room state, Socket.IO rooms, host handoff, and rate-limit buckets are currently process-local. Scaling the Render API to multiple instances can split room membership and playback state between instances; Supabase snapshots do not provide live cross-instance coordination. Use one instance until a shared Socket.IO adapter and shared room-state/locking design are implemented.
 
 **Render free-tier wake-up (already handled in the app)**
 - Render free web services sleep after ~15 minutes without inbound traffic; the first request can take ~45–60 seconds while the instance boots.
@@ -103,10 +105,10 @@ VibeRooms stores JSON room snapshots (`room_snapshots`), cached provider lookups
 The `feedback` table (migration `0005_feedback.sql`) is insert-only for `anon` and `authenticated`: RLS allows a guest to attach only `user_id = auth.uid()` (or leave it null and use `session_id`), and there are no client `SELECT`/`UPDATE`/`DELETE` policies or grants. The **Community feedback** list reads `feedback_feed` (migration `0006_feedback_feed.sql`), a read-only view exposing only `id`, `category`, `message`, `current_track`, and `created_at` — never `session_id`, `user_id`, or `room_id` (private room links stay private). Read/triage full submissions in the Supabase dashboard or SQL editor, which use the service role. Because the client writes directly with the public anon key, a determined visitor could bypass the browser cooldown; add Supabase API rate limiting or a CAPTCHA if abuse becomes a problem.
 
 - Measured usage at the time of writing: ~26 MB database on a 500 MB free-tier database (mostly the 112 MB WAL / 168 MB system disk, ~15% of the 15 GB disk), ~2% CPU, ~56% memory, ~7/60 connections — comfortable headroom.
-- Built-in guards keep it bounded: `MAX_ROOMS=300` caps in-memory/persisted rooms, empty rooms are deleted after `ROOM_EMPTY_TTL_MINUTES=120`, snapshots untouched for `ROOM_SNAPSHOT_MAX_AGE_DAYS=30` are deleted from Supabase at boot, snapshots are sanitized and capped on load (queue 100, chat 50, bans 500, reports 200), and `search_cache` entries older than 7 days are pruned at boot and daily.
+- Built-in guards keep it bounded: `MAX_ROOMS=300` caps in-memory/persisted rooms, empty rooms are deleted after `ROOM_EMPTY_TTL_MINUTES=120`, snapshots untouched for `ROOM_SNAPSHOT_MAX_AGE_DAYS=1` are deleted from Supabase at boot, snapshots are sanitized and capped on load (queue 100, chat 50, bans 500, reports 200), and `search_cache` entries older than 7 days are pruned at boot and daily.
 - Manual cleanup anytime (Supabase SQL editor):
   ```sql
-  delete from public.room_snapshots where updated_at < now() - interval '30 days';
+  delete from public.room_snapshots where updated_at < now() - interval '1 day';
   delete from public.search_cache where created_at < now() - interval '7 days';
   delete from public.quota_log where day < current_date - 30;
   delete from public.feedback where created_at < now() - interval '180 days';

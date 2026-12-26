@@ -181,7 +181,26 @@ type RoomSocketData = {
   lastNetflixSyncAt?: number;
   netflixPairAttempts?: { count: number; resetAt: number };
   addTimes?: number[];
+  eventRate?: { count: number; resetAt: number };
 };
+
+/** Bound aggregate event traffic per connection, including events without their own limiter. */
+const SOCKET_EVENT_LIMIT = 1_200;
+const SOCKET_EVENT_WINDOW_MS = 60_000;
+
+export function allowSocketEvent(
+  data: RoomSocketData,
+  now = Date.now(),
+): boolean {
+  const bucket = data.eventRate;
+  if (!bucket || now >= bucket.resetAt) {
+    data.eventRate = { count: 1, resetAt: now + SOCKET_EVENT_WINDOW_MS };
+    return true;
+  }
+  if (bucket.count >= SOCKET_EVENT_LIMIT) return false;
+  bucket.count += 1;
+  return true;
+}
 
 function joinedIdentity(data: RoomSocketData, roomId: string): string | undefined {
   return data.joinedRooms?.get(roomId);
@@ -233,6 +252,17 @@ export function attachRoomHandlers(
   io.on('connection', (socket) => {
     const data = socket.data as RoomSocketData;
     if (!data.joinedRooms) data.joinedRooms = new Map();
+
+    socket.use(([event], next) => {
+      if (!allowSocketEvent(data)) {
+        socket.emit('notice', { text: 'Too many requests. Please slow down.' });
+        const error = new Error('Socket event rate limit exceeded');
+        (error as Error & { data?: { event?: string } }).data = { event: String(event) };
+        next(error);
+        return;
+      }
+      next();
+    });
 
     socket.on('room:join', (payload, ack) => {
       const parsed = joinSchema.safeParse(payload);

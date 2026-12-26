@@ -19,7 +19,7 @@ const envSchema = z.object({
   /** Newly created empty rooms stay visible in the lobby for this many minutes. */
   ROOM_LOBBY_EMPTY_GRACE_MINUTES: z.coerce.number().nonnegative().default(5),
   /** Snapshots untouched for this many days are removed from Supabase at boot. */
-  ROOM_SNAPSHOT_MAX_AGE_DAYS: z.coerce.number().int().positive().default(30),
+  ROOM_SNAPSHOT_MAX_AGE_DAYS: z.coerce.number().int().positive().default(1),
 
   YOUTUBE_API_KEY: optionalString,
   LASTFM_API_KEY: optionalString,

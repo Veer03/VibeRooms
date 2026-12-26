@@ -57,7 +57,7 @@ export const OVERLAY_STYLES = `
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: #e50914;
+  background: #b84a22;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -73,7 +73,7 @@ export const OVERLAY_STYLES = `
   height: 20px;
   padding: 0 5px;
   border-radius: 999px;
-  background: #e50914;
+  background: #b84a22;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -151,7 +151,7 @@ export const OVERLAY_STYLES = `
   background: #f5c518;
 }
 .vr-dot[data-status="disconnected"] {
-  background: #e50914;
+  background: #b84a22;
 }
 .vr-icon-btn {
   width: 28px;
@@ -388,7 +388,7 @@ export const OVERLAY_STYLES = `
   opacity: 1;
 }
 .vr-input:focus {
-  border-color: #e50914;
+  border-color: #d87945;
   outline: none;
 }
 .vr-input:disabled,
@@ -415,11 +415,11 @@ export const OVERLAY_STYLES = `
   background: #2d2d2d;
 }
 .vr-send {
-  background: #e50914;
-  border-color: #e50914;
+  background: #b84a22;
+  border-color: #b84a22;
 }
 .vr-send:hover:not(:disabled) {
-  background: #f6121d;
-  border-color: #f6121d;
+  background: #d05a2b;
+  border-color: #d05a2b;
 }
 `;

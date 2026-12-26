@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { NetflixCodeResult } from '@viberooms/shared';
-import NetflixNightDialog, { formatNetflixCode } from './NetflixNightDialog';
+import NetflixNightDialog, { formatNetflixCode, publicHttpsUrl } from './NetflixNightDialog';
 
 const baseProps = {
   open: true,
@@ -38,6 +38,9 @@ describe('NetflixNightDialog', () => {
     render(<NetflixNightDialog {...baseProps} onRequestCode={onRequestCode} />);
 
     expect(screen.getByRole('dialog', { name: 'Netflix night' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download ZIP · coming soon' })).toBeDisabled();
+    expect(screen.getByText('Load unpacked')).toBeInTheDocument();
+    expect(screen.getByText(/Firefox needs a separately signed add-on/)).toBeInTheDocument();
     expect(await screen.findByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
     expect(onRequestCode).toHaveBeenCalledWith('room-1');
     expect(screen.getByText(/Single use · expires in \d+:\d{2}/)).toBeInTheDocument();
@@ -109,5 +112,14 @@ describe('NetflixNightDialog', () => {
   it('formats codes for display', () => {
     expect(formatNetflixCode('ABCDEFGH')).toBe('ABCD-EFGH');
     expect(formatNetflixCode('SHORT')).toBe('SHORT');
+  });
+
+  it('only accepts secure public distribution links', () => {
+    expect(publicHttpsUrl('https://example.com/extension.zip')).toBe(
+      'https://example.com/extension.zip',
+    );
+    expect(publicHttpsUrl('http://example.com/extension.zip')).toBeUndefined();
+    expect(publicHttpsUrl('javascript:alert(1)')).toBeUndefined();
+    expect(publicHttpsUrl(undefined)).toBeUndefined();
   });
 });

@@ -45,6 +45,8 @@ export class RoomRegistry {
   private readonly writes = new Map<string, Promise<void>>();
   /** Rooms currently being deleted; blocks new persists from resurrecting them. */
   private readonly deleting = new Set<string>();
+  /** Prevent concurrent cleanup/delete calls from racing for the same room. */
+  private readonly removing = new Set<string>();
   private persistenceWarned = false;
 
   constructor(private readonly store: RoomStore = new NoopRoomStore()) {}
@@ -181,13 +183,9 @@ export class RoomRegistry {
       // Wait for any in-flight save so it cannot resurrect the snapshot.
       await (this.writes.get(roomId) ?? Promise.resolve());
       if (this.rooms.has(roomId)) {
+        await this.store.remove(roomId);
         this.rooms.delete(roomId);
         this.writes.delete(roomId);
-        try {
-          await this.store.remove(roomId);
-        } catch (error) {
-          console.error(`[persistence] could not delete room ${roomId}`, error);
-        }
       }
       return true;
     } finally {
@@ -198,19 +196,20 @@ export class RoomRegistry {
   /** Remove a room from memory and its persisted snapshot. */
   async remove(roomId: string): Promise<boolean> {
     const existing = this.rooms.get(roomId);
-    if (!existing) return false;
-    // Wait for any in-flight save so it cannot resurrect the snapshot.
-    await (this.writes.get(roomId) ?? Promise.resolve());
-    const current = this.rooms.get(roomId);
-    if (!current || !current.isEmpty()) return false;
-    this.rooms.delete(roomId);
-    this.writes.delete(roomId);
+    if (!existing || this.removing.has(roomId) || this.deleting.has(roomId)) return false;
+    this.removing.add(roomId);
     try {
+      // Wait for any in-flight save so it cannot resurrect the snapshot.
+      await (this.writes.get(roomId) ?? Promise.resolve());
+      const current = this.rooms.get(roomId);
+      if (!current || !current.isEmpty()) return false;
       await this.store.remove(roomId);
-    } catch (error) {
-      console.error(`[persistence] could not delete empty room ${roomId}`, error);
+      this.rooms.delete(roomId);
+      this.writes.delete(roomId);
+      return true;
+    } finally {
+      this.removing.delete(roomId);
     }
-    return true;
   }
 
   /**
@@ -226,7 +225,11 @@ export class RoomRegistry {
       if (!room.isEmpty()) continue;
       const emptySince = room.getEmptySince();
       if (emptySince === null || now - emptySince < ttlMs) continue;
-      if (await this.remove(room.id)) removed.push(room.id);
+      try {
+        if (await this.remove(room.id)) removed.push(room.id);
+      } catch (error) {
+        console.error(`[cleanup] could not remove expired room ${room.id}`, error);
+      }
     }
     return removed;
   }

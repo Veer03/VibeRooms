@@ -2,6 +2,9 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 
 test.use({
   launchOptions: {
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+      : {}),
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   },
 });

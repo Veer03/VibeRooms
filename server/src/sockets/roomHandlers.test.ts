@@ -12,6 +12,7 @@ import type {
 } from '@viberooms/shared';
 import { RoomRegistry } from '../rooms/RoomRegistry.js';
 import { attachSocketHandlers, type VibeSocketServer } from './index.js';
+import { allowSocketEvent } from './roomHandlers.js';
 
 const testSong: Song = {
   id: 'song-1',
@@ -41,6 +42,14 @@ const fakeDeps = {
 type TestClient = ClientSocket<ServerToClientEvents, ClientToServerEvents>;
 
 describe('room socket handlers', () => {
+  it('limits aggregate socket traffic and resets the window', () => {
+    const data: { eventRate?: { count: number; resetAt: number } } = {};
+    expect(allowSocketEvent(data, 1_000)).toBe(true);
+    for (let i = 1; i < 1_200; i += 1) expect(allowSocketEvent(data, 1_000)).toBe(true);
+    expect(allowSocketEvent(data, 1_000)).toBe(false);
+    expect(allowSocketEvent(data, 61_000)).toBe(true);
+  });
+
   let httpServer: http.Server;
   let io: VibeSocketServer;
   let registry: RoomRegistry;

@@ -19,6 +19,12 @@ class SlowMemoryStore extends MemoryRoomStore {
   }
 }
 
+class FailingRemoveStore extends MemoryRoomStore {
+  override async remove(): Promise<void> {
+    throw new Error('database unavailable');
+  }
+}
+
 const MINUTE = 60_000;
 
 describe('RoomRegistry', () => {
@@ -124,6 +130,16 @@ describe('RoomRegistry', () => {
     expect(registry.count()).toBe(0);
     expect(await store.loadAll()).toHaveLength(0);
     expect(await registry.delete(room.id)).toBe(false);
+  });
+
+  it('keeps a room available and reports failure when snapshot deletion fails', async () => {
+    const registry = new RoomRegistry(new FailingRemoveStore());
+    const room = registry.create({ name: 'Keep on failure' });
+    await registry.flush();
+
+    await expect(registry.delete(room.id)).rejects.toThrow('database unavailable');
+    expect(registry.get(room.id)).toBeDefined();
+    expect(registry.count()).toBe(1);
   });
 
   it('does not let an in-flight save or flush resurrect a deleted room', async () => {

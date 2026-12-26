@@ -14,6 +14,16 @@ export function formatNetflixCode(code: string): string {
   return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
 
+export function publicHttpsUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function formatRemaining(ms: number): string {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -28,6 +38,7 @@ export default function NetflixNightDialog({
   roomName,
   onRequestCode,
 }: Props) {
+  const extensionZipUrl = publicHttpsUrl(import.meta.env.VITE_EXTENSION_ZIP_URL?.trim());
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +109,43 @@ export default function NetflixNightDialog({
       subtitle="Watch Netflix in sync from this private room."
     >
       <div className="space-y-4 text-sm">
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+          <div className="mb-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+              VibeRooms for Netflix
+            </p>
+            <h3 className="mt-1 font-display text-lg font-semibold text-ink">
+              Get the browser extension
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Install once, then pair here with the one-time code below.
+            </p>
+          </div>
+          <div>
+            {extensionZipUrl ? (
+              <a
+                href={extensionZipUrl}
+                target="_blank"
+                rel="noreferrer"
+                download
+                className="btn btn-secondary btn-sm justify-center"
+              >
+                Download ZIP
+              </a>
+            ) : (
+              <button type="button" disabled className="btn btn-primary btn-sm justify-center">
+                Download ZIP · coming soon
+              </button>
+            )}
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            For Chrome and other Chromium browsers, unzip the file, open your browser’s extensions
+            page, enable developer mode, then choose{' '}
+            <span className="font-medium text-ink">Load unpacked</span>. Firefox needs a separately
+            signed add-on.
+          </p>
+        </section>
+
         <p className="text-muted">
           Open <span className="font-medium text-ink">{roomName}</span> on Netflix with the Netflix
           Sync extension. Chat moves to the Netflix overlay; voice stays in this VibeRooms tab.

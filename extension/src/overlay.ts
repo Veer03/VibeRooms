@@ -257,7 +257,7 @@ export class NetflixOverlay {
     this.panel.hidden = true;
 
     const header = createEl('header', 'vr-header');
-    const headerLogo = createEl('span', 'vr-logo', 'N');
+    const headerLogo = createEl('span', 'vr-logo', 'v');
     headerLogo.setAttribute('aria-hidden', 'true');
     const headerText = createEl('div', 'vr-header-text');
     const title = createEl('h2', 'vr-title', 'Netflix night');
