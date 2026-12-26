@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Socket } from 'socket.io';
+import { EXTENSION_VERSION, EXTENSION_ZIP_FILENAME } from '@viberooms/shared';
 import type { LocalFileControl, QueueItem, RtcSignal } from '@viberooms/shared';
+import { config, parseClientOrigins } from '../config.js';
 import type { VibeSocketServer } from './index.js';
 import type { RoomRegistry } from '../rooms/RoomRegistry.js';
 import { HOST_HANDOFF_GRACE_MS, QUEUE_ADD_RATE_LIMIT, type RoomEngine } from '../engine/RoomEngine.js';
@@ -15,6 +17,16 @@ import {
 } from '../sources/musicResolver.js';
 import { hashGuestSecret } from '../auth/guestCredential.js';
 import { NetflixPairingStore } from './netflixPairing.js';
+
+const extensionHelloSchema = z.object({
+  version: z.string().trim().min(1).max(40),
+});
+
+/** First http(s) site origin from CLIENT_ORIGIN, where the latest ZIP is served. */
+export function extensionDownloadUrl(clientOrigin: string): string | undefined {
+  const origin = parseClientOrigins(clientOrigin).find((item) => /^https?:\/\//i.test(item));
+  return origin ? `${origin}/${EXTENSION_ZIP_FILENAME}` : undefined;
+}
 
 const joinSchema = z.object({
   roomId: z.string().trim().min(1).max(80),
@@ -262,6 +274,20 @@ export function attachRoomHandlers(
         return;
       }
       next();
+    });
+
+    socket.on('extension:hello', (payload, ack) => {
+      const parsed = extensionHelloSchema.safeParse(payload);
+      if (!parsed.success) {
+        ack?.({ ok: false });
+        return;
+      }
+      const downloadUrl = extensionDownloadUrl(config.CLIENT_ORIGIN);
+      ack?.({
+        ok: true,
+        latestVersion: EXTENSION_VERSION,
+        ...(downloadUrl ? { downloadUrl } : {}),
+      });
     });
 
     socket.on('room:join', (payload, ack) => {

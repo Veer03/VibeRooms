@@ -249,6 +249,13 @@ export type NetflixPairResult = {
   sync?: NetflixSyncPayload | null;
 };
 
+/** Ack for `extension:hello`: the newest published extension version and ZIP link. */
+export type ExtensionHelloResult = {
+  ok: boolean;
+  latestVersion?: string;
+  downloadUrl?: string;
+};
+
 export type NetflixResumeResult = {
   ok: boolean;
   error?: string;

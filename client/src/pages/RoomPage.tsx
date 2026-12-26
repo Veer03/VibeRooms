@@ -1105,7 +1105,7 @@ export default function RoomPage() {
               onClick={() => setNetflixOpen(true)}
               aria-label="Netflix night"
               title="Netflix night"
-              className="btn btn-secondary btn-sm !px-3"
+              className="btn btn-secondary btn-sm hidden !px-3 lg:inline-flex"
             >
               <Icon name="theater" size={15} />
               <span>Netflix night</span>
@@ -1165,20 +1165,6 @@ export default function RoomPage() {
                 <SwapIcon name="copy" activeName="check" active={copied} size={15} />
                 <span>{copied ? 'Link copied' : 'Copy room link'}</span>
               </button>
-              {joined && isPrivate && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="room-menu__item"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setNetflixOpen(true);
-                  }}
-                >
-                  <Icon name="theater" size={15} />
-                  <span>Netflix night</span>
-                </button>
-              )}
               {isMod && (
                 <button
                   type="button"

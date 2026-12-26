@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import { EXTENSION_VERSION } from '@viberooms/shared';
 import type {
   ChatMessage,
   ClientToServerEvents,
@@ -28,8 +29,18 @@ const PING_INTERVAL_MS = 20_000;
 const PAIR_TIMEOUT_MS = 15_000;
 const SYNC_ACTIONS: NetflixSyncAction[] = ['play', 'pause', 'seek', 'sync'];
 
+function installedVersion(): string {
+  try {
+    const version = chrome.runtime.getManifest().version;
+    if (typeof version === 'string' && version.trim()) return version.trim();
+  } catch {
+    // Fall through to the version compiled into this bundle.
+  }
+  return EXTENSION_VERSION;
+}
+
 const ports = new Set<chrome.runtime.Port>();
-let state: ExtensionPublicState = emptyState(serverUrl());
+let state: ExtensionPublicState = emptyState(serverUrl(), installedVersion());
 state.connection = 'connecting';
 let storedSession: StoredSession | null = null;
 let socketJoinedRoomId: string | null = null;
@@ -315,6 +326,24 @@ function startPing(activeSocket: VibeSocket): void {
   pingTimer = setInterval(() => sendPing(activeSocket), PING_INTERVAL_MS);
 }
 
+function requestLatestVersion(activeSocket: VibeSocket): void {
+  activeSocket.emit('extension:hello', { version: state.extensionVersion }, (result) => {
+    if (!activeSocket.connected || !result?.ok) return;
+    const latestVersion =
+      typeof result.latestVersion === 'string' && result.latestVersion.trim()
+        ? result.latestVersion.trim()
+        : null;
+    const downloadUrl =
+      typeof result.downloadUrl === 'string' && /^https?:\/\//i.test(result.downloadUrl)
+        ? result.downloadUrl
+        : null;
+    if (state.latestVersion === latestVersion && state.downloadUrl === downloadUrl) return;
+    state.latestVersion = latestVersion;
+    state.downloadUrl = downloadUrl;
+    broadcastState();
+  });
+}
+
 function stopPing(): void {
   if (pingTimer !== undefined) clearInterval(pingTimer);
   pingTimer = undefined;
@@ -344,6 +373,7 @@ function createSocket(): VibeSocket {
     broadcastState();
     startPing(activeSocket);
     resumeStoredSession(activeSocket);
+    requestLatestVersion(activeSocket);
   });
 
   activeSocket.on('disconnect', () => {

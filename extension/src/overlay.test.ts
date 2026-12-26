@@ -19,6 +19,9 @@ function makeState(overrides: Partial<ExtensionPublicState> = {}): ExtensionPubl
   return {
     connection: 'connected',
     serverUrl: 'http://localhost:4000',
+    extensionVersion: '0.2.0',
+    latestVersion: null,
+    downloadUrl: null,
     clockOffsetMs: 0,
     session: null,
     pairing: false,

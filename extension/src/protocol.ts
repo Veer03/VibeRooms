@@ -20,6 +20,12 @@ export type PublicSession = {
 export type ExtensionPublicState = {
   connection: ConnectionStatus;
   serverUrl: string;
+  /** Version of this installed copy (manifest version). */
+  extensionVersion: string;
+  /** Newest version reported by the server, or null until it answers. */
+  latestVersion: string | null;
+  /** Where the newest ZIP can be downloaded, or null when unknown. */
+  downloadUrl: string | null;
   clockOffsetMs: number;
   session: PublicSession | null;
   pairing: boolean;
@@ -41,10 +47,13 @@ export type PortServerMessage =
   | { type: 'state'; state: ExtensionPublicState }
   | { type: 'toast'; kind: 'info' | 'error'; text: string; id: number };
 
-export function emptyState(serverUrl: string): ExtensionPublicState {
+export function emptyState(serverUrl: string, extensionVersion = ''): ExtensionPublicState {
   return {
     connection: 'disconnected',
     serverUrl,
+    extensionVersion,
+    latestVersion: null,
+    downloadUrl: null,
     clockOffsetMs: 0,
     session: null,
     pairing: false,

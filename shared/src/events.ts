@@ -1,6 +1,7 @@
 import type {
   BannedUser,
   ChatMessage,
+  ExtensionHelloResult,
   LocalFileControl,
   LocalFileState,
   MediaState,
@@ -173,6 +174,11 @@ export type ClientToServerEvents = {
     ack?: (result: { ok: boolean; error?: string }) => void,
   ) => void;
   'time:ping': (payload: { t0: number }, ack?: (res: { t0: number; serverNow: number }) => void) => void;
+  /** Extension: report its running version and learn the latest published version. */
+  'extension:hello': (
+    payload: { version: string },
+    ack?: (result: ExtensionHelloResult) => void,
+  ) => void;
 };
 
 export type ServerToClientEvents = {

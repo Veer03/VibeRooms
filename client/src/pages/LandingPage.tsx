@@ -11,7 +11,7 @@ import {
   useSpring,
   useTransform,
 } from 'motion/react';
-import Brand from '../components/ui/Brand';
+import Brand, { BrandMark } from '../components/ui/Brand';
 import Icon from '../components/ui/Icon';
 import ThemeLamp from '../components/ui/ThemeLamp';
 import EqBars from '../components/ui/EqBars';
@@ -31,6 +31,7 @@ import {
   VinylArt,
 } from '../components/landing/LandingArt';
 import { apiGet } from '../lib/api';
+import { EXTENSION_VERSION } from '../lib/extensionDownload';
 import { getGuest, saveNickname } from '../lib/guest';
 import { useDelayedLoading, useScrolled } from '../lib/hooks';
 import { fetchWithWakeRetry, WAKE_HINT } from '../lib/wake';
@@ -104,6 +105,28 @@ const STEPS = [
     title: 'Share the link',
     body: 'Invite friends or let the lobby wander in.',
   },
+];
+
+const NETFLIX_STEPS = [
+  {
+    title: 'Open a private room',
+    body: 'Make a private room on a laptop or desktop and open Netflix night.',
+  },
+  {
+    title: 'Add the free extension',
+    body: 'Download the sideload ZIP, unzip it, and load it in Chrome, Edge, or Firefox.',
+  },
+  {
+    title: 'Pair and press play',
+    body: 'Enter the one-time code on netflix.com. Play, pause, and seek stay together.',
+  },
+];
+
+const NETFLIX_HIGHLIGHTS = [
+  'Private rooms only',
+  'Free sideload ZIP',
+  'Chat + playback sync',
+  'Desktop browsers',
 ];
 
 export default function LandingPage() {
@@ -220,6 +243,9 @@ export default function LandingPage() {
             </a>
             <a href="#rooms" className="rounded-full px-3 py-1.5 transition-colors hover:bg-surface-2 hover:text-ink">
               Live rooms
+            </a>
+            <a href="#netflix" className="rounded-full px-3 py-1.5 transition-colors hover:bg-surface-2 hover:text-ink">
+              Netflix Sync
             </a>
             <a href="#how" className="rounded-full px-3 py-1.5 transition-colors hover:bg-surface-2 hover:text-ink">
               How it works
@@ -460,6 +486,146 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* Netflix Sync */}
+        <section
+          id="netflix"
+          aria-labelledby="netflix-heading"
+          className="vr-section-stage mx-auto w-full max-w-6xl px-4 py-14 sm:px-6 sm:py-28"
+        >
+          <div className="card relative overflow-hidden p-5 sm:p-8 lg:p-10">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(65%_80%_at_88%_8%,var(--accent-soft),transparent_65%),radial-gradient(45%_55%_at_8%_100%,var(--teal-soft),transparent_70%)]"
+            />
+            <div className="relative grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:gap-12">
+              <div>
+                <MaskReveal>
+                  <p className="vr-eyebrow inline-flex items-center gap-2">
+                    <Icon name="theater" size={14} /> Netflix night · Desktop extension
+                  </p>
+                  <h2
+                    id="netflix-heading"
+                    className="mt-3 text-balance text-[clamp(2rem,4.2vw,3.1rem)] font-semibold leading-[1.05] tracking-[-0.03em]"
+                  >
+                    Netflix together, even when you&apos;re apart.
+                  </h2>
+                  <p className="mt-4 max-w-xl text-muted">
+                    Pair the free{' '}
+                    <strong className="font-medium text-ink">VibeRooms Netflix Sync</strong>{' '}
+                    extension with a private room and watch the same movie or episode in step. Play,
+                    pause, and seek sync on netflix.com, while chat and emoji reactions sit in a
+                    Netflix overlay. Voice stays in your VibeRooms tab.
+                  </p>
+                </MaskReveal>
+
+                <ul className="mt-5 flex flex-wrap gap-2">
+                  {NETFLIX_HIGHLIGHTS.map((item) => (
+                    <li
+                      key={item}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg/60 px-3 py-1 text-[0.76rem] text-muted"
+                    >
+                      <Icon name="check" size={12} className="text-accent" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                  <Link
+                    to="/rooms?create=1"
+                    className="btn btn-primary justify-center"
+                  >
+                    Start a Netflix night
+                    <Icon name="arrowRight" size={16} />
+                  </Link>
+                  <span className="text-xs leading-relaxed text-faint">
+                    Private room needed · Extension v{EXTENSION_VERSION} · Laptop or desktop only
+                  </span>
+                </div>
+              </div>
+
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 22 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-60px' }}
+                transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }}
+                role="img"
+                aria-label="Preview of the Netflix night overlay: a private room pairing code, chat messages, and playback sync"
+                className="mx-auto w-full max-w-[25rem] lg:mx-0 lg:justify-self-end"
+              >
+                <div className="relative overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#141414] p-4 text-white shadow-[0_28px_70px_-32px_rgba(0,0,0,0.7)] sm:p-5">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(75%_65%_at_100%_0%,rgba(216,121,69,0.28),transparent_65%)]"
+                  />
+                  <div className="relative flex items-center gap-3">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[linear-gradient(135deg,#f38a5f,#e06a41)] text-[#221007]">
+                      <BrandMark className="h-[68%] w-[68%]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-[#e5a27e]">
+                        VibeRooms for Netflix
+                      </p>
+                      <p className="font-display text-lg font-semibold leading-tight">
+                        Netflix night
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1f7a55]/30 px-2.5 py-1 text-[0.66rem] font-semibold text-[#8ee8b6]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#46d369]" aria-hidden="true" />
+                      Paired
+                    </span>
+                  </div>
+
+                  <div className="relative mt-4 rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
+                    <p className="text-[0.62rem] font-semibold uppercase tracking-[0.15em] text-white/50">
+                      Private room pairing code
+                    </p>
+                    <p className="mt-1 font-mono text-[1.45rem] font-semibold tracking-[0.18em]">
+                      ABCD-EFGH
+                    </p>
+                    <p className="mt-1 text-[0.7rem] text-white/50">
+                      Single use · expires in 9:42
+                    </p>
+                  </div>
+
+                  <div className="relative mt-3 space-y-2 text-[0.78rem] leading-snug">
+                    <div className="flex items-baseline gap-2 rounded-2xl rounded-tl-md bg-white/[0.07] px-3 py-2">
+                      <span className="shrink-0 font-semibold text-[#f0a37f]">Sam</span>
+                      <span className="text-white/85">Starting episode 3 — ready?</span>
+                    </div>
+                    <div className="ml-auto w-fit rounded-2xl rounded-tr-md bg-[#b84a22] px-3 py-2 text-white">
+                      Ready. Press play.
+                    </div>
+                  </div>
+
+                  <div className="relative mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3 text-[0.68rem] text-white/55">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon name="play" size={11} filled /> Playback synced
+                    </span>
+                    <span>Voice stays in VibeRooms</span>
+                  </div>
+                </div>
+              </motion.div>
+            </div>
+
+            <ol className="relative mt-8 grid gap-4 border-t border-line pt-6 sm:mt-10 sm:grid-cols-3 sm:gap-5">
+              {NETFLIX_STEPS.map((step, index) => (
+                <li key={step.title} className="flex items-start gap-3">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line-strong font-display text-sm font-semibold text-accent">
+                    {index + 1}
+                  </span>
+                  <div>
+                    <h3 className="font-display text-[1.05rem] font-semibold tracking-tight">
+                      {step.title}
+                    </h3>
+                    <p className="mt-0.5 text-[0.84rem] leading-relaxed text-muted">{step.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
         {/* How it works */}
         <section
           id="how"
@@ -473,7 +639,8 @@ export default function LandingPage() {
                   Three small steps to a full room.
                 </h2>
                 <p className="mt-4 max-w-md text-muted">
-                  No sign-up, no downloads. Just a link.
+                  No sign-up for rooms — just a link. Netflix night adds a free desktop extension
+                  when you want it.
                 </p>
               </MaskReveal>
               <div className="mt-8 hidden max-w-xs sm:block">

@@ -5,6 +5,7 @@ import {
   type PortClientMessage,
   type PortServerMessage,
 } from './protocol';
+import { isNewerVersion } from './version';
 
 function byId<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -12,8 +13,24 @@ function byId<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
+function displayVersion(raw: string): string {
+  return `v${raw.trim().replace(/^v/i, '')}`;
+}
+
+function manifestVersion(): string {
+  try {
+    return chrome.runtime.getManifest().version ?? '';
+  } catch {
+    return '';
+  }
+}
+
 const connectionEl = byId<HTMLParagraphElement>('connection');
 const connectionText = byId<HTMLSpanElement>('connection-text');
+const versionNotice = byId<HTMLElement>('version-notice');
+const latestVersionEl = byId<HTMLSpanElement>('latest-version');
+const latestDownload = byId<HTMLAnchorElement>('latest-download');
+const extensionVersionEl = byId<HTMLSpanElement>('extension-version');
 const pairingView = byId<HTMLElement>('pairing-view');
 const pairedView = byId<HTMLElement>('paired-view');
 const form = byId<HTMLFormElement>('pair-form');
@@ -52,8 +69,25 @@ function renderConnection(): void {
         : 'Offline — reconnecting…';
 }
 
+function renderVersion(): void {
+  const current = state?.extensionVersion || manifestVersion();
+  extensionVersionEl.textContent = current ? displayVersion(current) : '';
+  extensionVersionEl.hidden = !current;
+
+  const latest = state?.latestVersion ?? null;
+  const newer = isNewerVersion(latest, current);
+  versionNotice.hidden = !newer;
+  if (!newer || !latest) return;
+  latestVersionEl.textContent = displayVersion(latest);
+  const url = state?.downloadUrl ?? null;
+  latestDownload.hidden = !url;
+  if (url) latestDownload.href = url;
+  else latestDownload.removeAttribute('href');
+}
+
 function render(): void {
   renderConnection();
+  renderVersion();
   if (!state) return;
   const session = state.session;
   pairingView.hidden = Boolean(session);
@@ -148,4 +182,5 @@ unpairBtn.addEventListener('click', () => {
 });
 
 connectPort();
+renderVersion();
 render();

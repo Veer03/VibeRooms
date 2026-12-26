@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { NetflixCodeResult } from '@viberooms/shared';
-import NetflixNightDialog, { formatNetflixCode, publicHttpsUrl } from './NetflixNightDialog';
+import NetflixNightDialog, { formatNetflixCode } from './NetflixNightDialog';
 
 const baseProps = {
   open: true,
@@ -38,9 +38,11 @@ describe('NetflixNightDialog', () => {
     render(<NetflixNightDialog {...baseProps} onRequestCode={onRequestCode} />);
 
     expect(screen.getByRole('dialog', { name: 'Netflix night' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download ZIP · coming soon' })).toBeDisabled();
-    expect(screen.getByText('Load unpacked')).toBeInTheDocument();
-    expect(screen.getByText(/Firefox needs a separately signed add-on/)).toBeInTheDocument();
+    const zipLink = screen.getByRole('link', { name: 'Download ZIP' });
+    expect(zipLink).toHaveAttribute('href', '/viberooms-netflix-sync.zip');
+    expect(zipLink).toHaveAttribute('download', 'viberooms-netflix-sync.zip');
+    expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'How to install' })).toBeEnabled();
     expect(await screen.findByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
     expect(onRequestCode).toHaveBeenCalledWith('room-1');
     expect(screen.getByText(/Single use · expires in \d+:\d{2}/)).toBeInTheDocument();
@@ -109,17 +111,53 @@ describe('NetflixNightDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the free install guide, switches browsers, and returns to pairing with the same code', async () => {
+    const onRequestCode = vi.fn().mockResolvedValue({
+      ok: true,
+      code: 'ABCDEFGH',
+      expiresAt: Date.now() + 60_000,
+      roomId: 'room-1',
+    } satisfies NetflixCodeResult);
+
+    render(<NetflixNightDialog {...baseProps} onRequestCode={onRequestCode} />);
+    expect(await screen.findByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
+
+    fireEvent.click(screen.getByRole('button', { name: 'How to install' }));
+    const guide = screen.getByRole('dialog', { name: 'Install Netflix Sync' });
+    expect(guide).toHaveTextContent('no browser store account or fee');
+    expect(screen.getByRole('tab', { name: 'Chrome / Edge / Brave' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(guide).toHaveTextContent('Load unpacked');
+    expect(guide).toHaveTextContent('chrome://extensions');
+    expect(guide).toHaveTextContent('edge://extensions');
+    expect(guide).toHaveTextContent('viberooms-netflix-sync.zip');
+    expect(guide).toHaveTextContent('v0.2.0');
+    expect(guide).toHaveTextContent(/always downloads the latest version/i);
+    expect(guide).toHaveTextContent(/click Reload on your extensions page/i);
+    expect(screen.getByRole('link', { name: 'Download ZIP' })).toHaveAttribute(
+      'href',
+      '/viberooms-netflix-sync.zip',
+    );
+    // The pairing code stays visible while reading the guide.
+    expect(screen.getByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Firefox' }));
+    expect(screen.queryByText('Load unpacked')).not.toBeInTheDocument();
+    expect(guide).toHaveTextContent('about:debugging#/runtime/this-firefox');
+    expect(guide).toHaveTextContent('Load Temporary Add-on');
+    expect(guide).toHaveTextContent('addons.mozilla.org');
+    expect(guide).toHaveTextContent(/click Reload next to the add-on/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to pairing' }));
+    expect(screen.getByRole('dialog', { name: 'Netflix night' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
+    expect(onRequestCode).toHaveBeenCalledTimes(1);
+  });
+
   it('formats codes for display', () => {
     expect(formatNetflixCode('ABCDEFGH')).toBe('ABCD-EFGH');
     expect(formatNetflixCode('SHORT')).toBe('SHORT');
-  });
-
-  it('only accepts secure public distribution links', () => {
-    expect(publicHttpsUrl('https://example.com/extension.zip')).toBe(
-      'https://example.com/extension.zip',
-    );
-    expect(publicHttpsUrl('http://example.com/extension.zip')).toBeUndefined();
-    expect(publicHttpsUrl('javascript:alert(1)')).toBeUndefined();
-    expect(publicHttpsUrl(undefined)).toBeUndefined();
   });
 });

@@ -1,9 +1,9 @@
 # VibeRooms Netflix Sync extension
 
-Cross-browser (Chrome, Edge, Firefox) companion extension for private VibeRooms rooms.
-It adds a Netflix-styled chat/emoji overlay on `netflix.com` and keeps playback in sync
-with the paired private room. Voice stays in the VibeRooms tab; once paired, the tab
-can be closed.
+Cross-browser (Chrome, Edge, Brave, Opera, Firefox) companion extension for private
+VibeRooms rooms. It adds a Netflix-styled chat/emoji overlay on `netflix.com` and keeps
+playback in sync with the paired private room. Voice stays in the VibeRooms tab; once
+paired, the tab can be closed.
 
 ## Build
 
@@ -13,27 +13,75 @@ From the repository root:
 npm run build -w @viberooms/extension
 ```
 
-The unpacked extension is written to `extension/dist/`.
+The build writes:
+
+- `extension/dist/` — the unpacked extension (`manifest.json` at the root). The build
+  stamps `EXTENSION_VERSION` from `shared/src/extension.ts` into the manifest.
+- `client/public/viberooms-netflix-sync.zip` — the same files zipped at the archive root,
+  including `INSTALL.txt`. The client's **Netflix night** dialog serves this ZIP from
+  `/viberooms-netflix-sync.zip` so anyone can sideload it for free (no Chrome Web Store
+  fee or account). The ZIP is generated and gitignored; `npm run dev`, `npm run build`,
+  and `npm run test:e2e` rebuild it automatically before the client starts.
 
 The server URL is baked in at build time. It defaults to `http://localhost:4000` and
-can be overridden with `VIBEROOMS_SERVER_URL` (or `VITE_SERVER_URL`):
+can be overridden with `VIBEROOMS_SERVER_URL` (or `VITE_SERVER_URL`, which Vercel
+already sets for production builds):
 
 ```bash
 VIBEROOMS_SERVER_URL=https://your-viberooms-server.example npm run build -w @viberooms/extension
 ```
 
-## Load unpacked
+`VITE_EXTENSION_ZIP_URL` is an optional HTTPS override if the ZIP is hosted elsewhere;
+otherwise the in-app guide downloads the bundled copy. If a production deployment needs
+the extension to talk to the deployed server, rebuild the extension with that server URL
+before deploying the client (Vercel's build command does this automatically).
 
-- **Chrome / Edge:** open `chrome://extensions` (or `edge://extensions`), enable
-  Developer mode, choose **Load unpacked**, and select `extension/dist/`.
+**Firefox / Edge store builds** must be built with the production server URL so the
+packaged extension connects to production. See [`PUBLISHING.md`](./PUBLISHING.md) for the
+full AMO and Edge submission steps, listing copy, and store assets.
+
+## Version and the new-version notice
+
+- `EXTENSION_VERSION` in `shared/src/extension.ts` is the single source of truth
+  (currently `0.2.0`). The extension build stamps it into `manifest.json`; the client
+  guide/landing page read it through `@viberooms/shared`; the server reports it as
+  `latestVersion`.
+- The popup footer shows the installed version (read from the running manifest). On every
+  socket connect the background worker sends `extension:hello { version }`; the server
+  acks `{ ok, latestVersion, downloadUrl }`. `downloadUrl` is
+  `<first http(s) CLIENT_ORIGIN>/viberooms-netflix-sync.zip`.
+- If `latestVersion` is strictly newer than the installed version (see
+  `extension/src/version.ts`), the popup shows **“New version vX.Y.Z is ready”** with a
+  **Get latest ZIP** link and instructions to unzip over the same extension folder and
+  click **Reload** (pairing stays). UI copy deliberately avoids the word “update”.
+- To ship a newer version: bump `EXTENSION_VERSION`, rebuild, redeploy server + client,
+  and upload the newly built ZIP (and the store listings if using AMO/Edge).
+- `manifest.json` declares Firefox `data_collection_permissions` (`authenticationInfo`,
+  `personalCommunications`, `websiteActivity`) and requires Firefox 142+; the Mozilla
+  privacy page in the app (`/privacy`) documents the same data. `web-ext lint` reports 0
+  errors and 2 expected warnings (Firefox ignores `background.service_worker`;
+  `DANGEROUS_EVAL` in a dead bundled `engine.io-client` fallback).
+
+## Load unpacked (free sideload)
+
+- **Chrome / Edge / Brave / Opera:** open `chrome://extensions` (or `edge://extensions`,
+  `brave://extensions`, `opera://extensions`), enable Developer mode, choose **Load
+  unpacked**, and select the unzipped folder that contains `manifest.json`.
 - **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary
-  Add-on**, and pick `extension/dist/manifest.json`. Temporary add-ons are removed when
-  Firefox closes.
+  Add-on…**, and pick `manifest.json`. Temporary add-ons are removed when Firefox
+  closes. A permanent unsigned build needs Firefox Developer Edition / Nightly with
+  signature checks disabled, or a free signature on addons.mozilla.org.
+
+The same steps (with a download button) live in the app under **Netflix night → How to
+install** and inside the ZIP's `INSTALL.txt`. The **Netflix night** entry point is hidden
+on mobile/tablet-sized screens since mobile browsers can't load extensions; use a laptop
+or desktop browser (the desktop room header shows it at `lg` and up).
 
 The manifest contains both `background.service_worker` (Chrome/Edge) and
-`background.scripts` (Firefox). Each browser may warn about the other's background key;
-that is expected. After rebuilding, reload the extension and refresh the Netflix tab so
-the updated content script is injected.
+`background.scripts` (Firefox), plus `browser_specific_settings.gecko` for Firefox.
+Each browser may warn about the other's background key; that is expected. After
+rebuilding, reload the extension and refresh the Netflix tab so the updated content
+script is injected.
 
 ## Pair and watch
 
@@ -44,8 +92,15 @@ the updated content script is injected.
    it to chat, use emojis, and see playback sync status.
 4. Every paired member in the private room can play, pause, or seek; updates relay
    through the VibeRooms server and apply at the shared clock position.
-5. Use **Disconnect** in the popup to leave the paired session.
+5. Use **Disconnect** in the popup to leave the paired session. Keep the VibeRooms tab
+   open if you want voice; playback and chat keep working without it.
 
 The extension requests only the `storage` permission (pairing session and recent emoji)
 and has no remote code. Chat, pairing, and sync run over a WebSocket from the extension
 background worker to the VibeRooms server.
+
+## Store assets
+
+`extension/store-assets/` contains ready-to-upload listing artwork: `logo-300.png`,
+1280×800 screenshots (landing feature, pair dialog, install guide, light + dark), and the
+optional `promo-440x280.png` tile. See `store-assets/README.md` for the file list.

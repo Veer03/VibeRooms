@@ -87,6 +87,7 @@ function installChrome(initialStorage: Record<string, unknown> = {}) {
   connectListeners = [];
   vi.stubGlobal('chrome', {
     runtime: {
+      getManifest: () => ({ name: 'VibeRooms Netflix Sync', version: '0.2.0' }),
       onConnect: {
         addListener(callback: (port: any) => void) {
           connectListeners.push(callback);
@@ -230,6 +231,45 @@ describe('Netflix Sync background worker', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it('reports its installed version and records the latest version and safe ZIP link', async () => {
+    const socket = await loadBackground();
+    const port = connectPort();
+    expect(port.lastState()).toMatchObject({
+      extensionVersion: '0.2.0',
+      latestVersion: null,
+      downloadUrl: null,
+    });
+    const firstHello = socket.last('extension:hello')!;
+    expect(firstHello.payload).toEqual({ version: '0.2.0' });
+
+    firstHello.ack?.({
+      ok: true,
+      latestVersion: '0.3.0',
+      downloadUrl: 'https://viberooms.app/viberooms-netflix-sync.zip',
+    });
+    expect(port.lastState()).toMatchObject({
+      latestVersion: '0.3.0',
+      downloadUrl: 'https://viberooms.app/viberooms-netflix-sync.zip',
+    });
+
+    // A non-http(s) link is dropped while the version is still recorded.
+    socket.connect();
+    const secondHello = socket.last('extension:hello')!;
+    expect(socket.all('extension:hello')).toHaveLength(2);
+    secondHello.ack?.({
+      ok: true,
+      latestVersion: '0.4.0',
+      downloadUrl: 'javascript:alert(1)',
+    });
+    expect(port.lastState()).toMatchObject({ latestVersion: '0.4.0', downloadUrl: null });
+
+    // Failed or malformed replies leave the last known version in place.
+    socket.connect();
+    const thirdHello = socket.last('extension:hello')!;
+    thirdHello.ack?.({ ok: false });
+    expect(port.lastState()).toMatchObject({ latestVersion: '0.4.0', downloadUrl: null });
   });
 
   it('pairs, syncs clock, relays chat/sync, and disconnects cleanly', async () => {

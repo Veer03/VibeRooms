@@ -1,0 +1,286 @@
+# Publishing VibeRooms Netflix Sync (AMO + Edge, free)
+
+This guide covers the two free stores that give the extension permanent installs and
+automatic browser-managed versions:
+
+- **Firefox** → [addons.mozilla.org](https://addons.mozilla.org) (AMO) — free account, free signing.
+- **Edge** → Microsoft Edge Add-ons via Partner Center — free registration, no listing fee.
+
+Chrome / Brave / Opera still use the free sideload ZIP (`client/public/viberooms-netflix-sync.zip`).
+The extension popup shows the installed version and tells users when a newer version is ready.
+
+> **Before you submit:** the store build must point at your **production** server, not
+> `http://localhost:4000`. See [Build the production ZIP](#1-build-the-production-zip) first.
+
+---
+
+## 1. Build the production ZIP
+
+The build bakes `VIBEROOMS_SERVER_URL` (or `VITE_SERVER_URL`) into `background.js` and
+`INSTALL.txt`. Use your deployed server URL (Render or wherever the server runs), with no
+trailing slash.
+
+**PowerShell**
+
+```powershell
+$env:VIBEROOMS_SERVER_URL = 'https://<your-render-service>.onrender.com'
+npm run build -w @viberooms/extension
+New-Item -ItemType Directory -Force extension/store-assets | Out-Null
+Copy-Item client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.2.0.zip
+Remove-Item Env:VIBEROOMS_SERVER_URL
+```
+
+**bash / macOS / Linux**
+
+```bash
+VIBEROOMS_SERVER_URL='https://<your-render-service>.onrender.com' npm run build -w @viberooms/extension
+mkdir -p extension/store-assets
+cp client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.2.0.zip
+```
+
+Alternatively, if Vercel already builds with `VITE_SERVER_URL` set, download the deployed ZIP:
+`https://<your-vercel-domain>/viberooms-netflix-sync.zip` and upload that file.
+
+**Verify the ZIP before uploading**
+
+1. Unzip it and open `INSTALL.txt` — the `Server:` line must show your production server.
+2. `background.js` must not contain `localhost:4000` (`Select-String -Path background.js -Pattern 'localhost:4000'` should be empty).
+3. `manifest.json` must show `"version": "0.2.0"` and
+   `"data_collection_permissions": { "required": ["authenticationInfo", "personalCommunications", "websiteActivity"] }`.
+
+The copy in `extension/store-assets/` is just a saved artifact for upload. Rebuild without
+`VIBEROOMS_SERVER_URL` if you want `client/public/viberooms-netflix-sync.zip` to point back at
+your local server for development.
+
+---
+
+## 2. Firefox — addons.mozilla.org (AMO)
+
+AMO is Mozilla's official add-on gallery and signing service. It is free and has nothing to
+do with npm. A listed (signed) add-on installs permanently in regular Firefox and updates
+automatically when you upload a new version.
+
+### One-time account setup
+
+1. Create a free Mozilla account at <https://accounts.firefox.com> (or sign in at
+   <https://addons.mozilla.org/developers/>).
+2. Open the **Developer Hub**: <https://addons.mozilla.org/developers/>.
+3. Complete the developer profile if prompted (name/email; an email is needed for review
+   notifications).
+
+### Submit version 0.2.0
+
+1. In the Developer Hub, click **Submit a New Add-on** (may be labelled **Submit New Add-on**).
+2. Choose **On this site** (listed) — recommended: it gives a public listing, permanent
+   install, and automatic updates. (**On your own** gives only a signed file for you to host;
+   it still installs permanently.)
+3. Upload `extension/store-assets/viberooms-netflix-sync-v0.2.0.zip`.
+4. If AMO asks about source code / build steps: the extension is built with esbuild (not
+   minified). Either link the public GitHub repository with the build command
+   `npm run build -w @viberooms/extension`, or upload a source archive:
+   `git archive --format=zip -o ../viberooms-source.zip HEAD` (commit your changes first; this
+   excludes `node_modules`, `.env`, and generated files). Add a note: “UI source lives in
+   `extension/src`; shared constants/types in `shared/src`; build with
+   `npm run build -w @viberooms/extension`.”
+5. **Name:** `VibeRooms Netflix Sync`
+6. **Summary (up to 250 characters):**
+
+   ```text
+   Watch Netflix in sync with your private VibeRooms room — chat, reactions, and playback control in one overlay.
+   ```
+
+7. **Description:**
+
+   ```text
+   VibeRooms Netflix Sync keeps a private VibeRooms watch party in step while you watch Netflix on desktop.
+
+   PAIR ONCE
+   In a private VibeRooms room, open Netflix night and copy the one-time 8-character code. Click the VibeRooms Netflix Sync toolbar icon on netflix.com, enter the code, and press Pair. You can close the VibeRooms tab after pairing if you only want chat and playback sync — keep it open if you want voice chat.
+
+   WATCH TOGETHER
+   - Play, pause, and seek sync through your private VibeRooms room.
+   - Chat and emoji reactions live in a Netflix-styled overlay on netflix.com.
+   - Voice stays in the VibeRooms room tab.
+   - The popup shows the installed version and tells you when a newer version is ready.
+
+   PRIVATE AND LIGHTWEIGHT
+   - Works only with private VibeRooms rooms.
+   - No VibeRooms account or password.
+   - Requests only the storage permission (pairing token and recent emoji).
+   - No remote code, analytics, ads, or data sold to anyone.
+
+   Works on desktop/laptop Chrome, Edge, Brave, Opera, and Firefox. Mobile browsers cannot load extensions.
+   ```
+
+8. **Category:** choose the closest match (e.g. **Social & Communication** or
+   **Photos, Music & Videos → Video**, depending on what AMO offers).
+9. **Privacy policy URL:** `https://<your-vercel-domain>/privacy` (the deployed VibeRooms
+   Privacy & Storage page already has a **Netflix Sync extension** section).
+10. **Data collection:** the manifest already declares the required permissions for AMO:
+    `authenticationInfo`, `personalCommunications`, `websiteActivity`. If the form asks why:
+
+    - `authenticationInfo` — the one-time pairing code/token that connects the extension to a private VibeRooms room.
+    - `personalCommunications` — chat messages and emoji reactions sent in the room.
+    - `websiteActivity` — playback state (play, pause, seek, position) on netflix.com, sent only to the paired VibeRooms server.
+
+11. **Notes to reviewer** (adjust URLs):
+
+    ```text
+    To test: open https://<your-vercel-domain>/, create a private room (no account needed) on a desktop-width window, click "Netflix night" in the room header, and copy the 8-character pairing code. Open https://www.netflix.com, click the extension toolbar icon, enter the code, and press Pair. Start any video on netflix.com to see the VibeRooms launcher in the bottom-right corner. Chat and playback sync need a second participant in the same private room.
+
+    The extension requests only the "storage" permission, loads no remote code, and connects only to https://<your-render-service>.onrender.com over WebSocket. Source: <public GitHub URL or "source ZIP attached">. Build: npm run build -w @viberooms/extension.
+    ```
+
+12. **License:** choose your own license (or “All Rights Reserved” if the repo has no LICENSE file).
+13. Submit for review. Mozilla runs automated checks plus human review for new add-ons; a small
+    extension usually clears within hours to a few days. Watch the email tied to your Mozilla
+    account for reviewer questions.
+14. After approval, open **Developer Hub → My Add-ons → VibeRooms Netflix Sync** and copy the
+    public listing URL (`https://addons.mozilla.org/firefox/addon/<slug>/`). Send that URL over
+    so the in-app Firefox install guide can link straight to it.
+
+### Shipping a newer version on AMO
+
+1. Bump `EXTENSION_VERSION` in `shared/src/extension.ts` (e.g. `0.2.1`). Rebuild the ZIP with
+   the production server URL.
+2. In the AMO Developer Hub, open the add-on → **Upload New Version** (or **New Version**) and
+   upload the new ZIP. AMO requires the version number to be higher than the previous one.
+3. After review/signing, Firefox auto-updates listed add-ons. Users on the sideload ZIP get the
+   in-popup “New version vX.Y.Z is ready” notice instead.
+
+---
+
+## 3. Microsoft Edge Add-ons
+
+### One-time account setup
+
+1. Go to <https://partner.microsoft.com/dashboard/microsoftedge/overview> and sign in with a
+   Microsoft account.
+2. Register as an Edge extension developer (Partner Center → **Register**). Registration for
+   Edge extensions is free; if a checkout or fee screen appears, stop and check before paying.
+3. Complete company/individual details and verification if prompted.
+
+### Submit version 0.2.0
+
+1. In Partner Center, open **Microsoft Edge** → **Extensions** → **New extension** (or
+   **Create new submission**).
+2. **Packages:** upload `extension/store-assets/viberooms-netflix-sync-v0.2.0.zip`.
+   Edge uses the Chromium MV3 manifest; the Firefox-only `browser_specific_settings` key is
+   ignored.
+3. **Properties / Store listing** (labels vary slightly by Partner Center revision):
+
+   - **Display name:** `VibeRooms Netflix Sync`
+   - **Short description (max 132 characters):**
+     `Watch Netflix in sync with your private VibeRooms room — chat, reactions, and playback control in one overlay.`
+   - **Detailed description:** use the same description block as AMO above.
+   - **Category:** `Entertainment` (or the closest category, e.g. Social / Communication).
+   - **Search terms / keywords:** `Netflix watch party, Netflix sync, watch together, VibeRooms, movie night`
+   - **Store logo (300×300):** `extension/store-assets/logo-300.png`
+   - **Screenshots (1280×800, upload 3–4):**
+     - `extension/store-assets/screenshot-landing-netflix-1280x800.png`
+     - `extension/store-assets/screenshot-netflix-night-1280x800.png`
+     - `extension/store-assets/screenshot-install-guide-1280x800.png`
+     - `extension/store-assets/screenshot-netflix-night-dark-1280x800.png`
+     - (dark install guide is also available: `screenshot-install-guide-dark-1280x800.png`)
+   - **Small promotional tile (440×280):** `extension/store-assets/promo-440x280.png`
+   - **Privacy policy URL:** `https://<your-vercel-domain>/privacy`
+   - **Website URL (optional):** `https://<your-vercel-domain>/`
+   - **Support / contact:** `https://<your-vercel-domain>/contact` or your support email.
+   - **Mature content:** No.
+   - **Languages:** English.
+
+4. **Permissions / notes for certification:** Edge usually shows the `storage` permission and
+   the `netflix.com` content-script match. Justification text:
+
+   ```text
+   storage — keeps the private room pairing token and recent emoji so pairing survives browser restarts.
+   netflix.com content script — shows the chat and playback-sync overlay only on netflix.com after the user pairs with a private VibeRooms room. No remote code is loaded; all scripts are bundled in the package. Connects only to the user's VibeRooms server.
+   ```
+
+   Add the same reviewer test steps as the AMO section (with your URLs).
+5. **Submit** for certification. Edge review is typically a few business days (up to 7).
+6. After approval, open the extension in Partner Center and copy the public listing URL
+   (`https://microsoftedge.microsoft.com/addons/detail/<id>`). Send it over so the in-app
+   install guide can link to it.
+
+### Shipping a newer version on Edge
+
+1. Bump `EXTENSION_VERSION` in `shared/src/extension.ts` and rebuild the ZIP with the
+   production server URL.
+2. In Partner Center, open the existing extension → **New submission** (or **New version**),
+   upload the new ZIP, and submit for certification. Keep the same listing. Edge auto-updates
+   installed users after certification.
+
+---
+
+## 4. Deploy order for the version notice + “Get latest ZIP”
+
+The popup learns the latest version from the **server** (`extension:hello` handshake) and links
+“Get latest ZIP” to the **first http(s) entry in `CLIENT_ORIGIN`**:
+
+```env
+# server environment
+CLIENT_ORIGIN=https://<your-vercel-domain>,https://<preview>.vercel.app
+```
+
+1. Make sure the first `CLIENT_ORIGIN` entry is the public production Vercel URL (the one that
+   serves `/viberooms-netflix-sync.zip`).
+2. Set `VITE_SERVER_URL` to the production server URL in Vercel so the redeployed ZIP bakes the
+   right server.
+3. Redeploy **server** and **client** after bumping `EXTENSION_VERSION` so both build from the
+   same `shared` version. The server reports `latestVersion` from `shared/src/extension.ts`;
+   the client guide and landing section show the same version.
+4. If you host the ZIP somewhere else instead, update `CLIENT_ORIGIN` / put the ZIP at the first
+   origin; `VITE_EXTENSION_ZIP_URL` only affects the in-app guide button, not the popup link.
+
+---
+
+## 5. Store listing copy (copy-paste)
+
+**Short description (≤132 chars)**
+
+```text
+Watch Netflix in sync with your private VibeRooms room — chat, reactions, and playback control in one overlay.
+```
+
+**Long description**
+
+Use the AMO description block in section 2 above (it works for both stores).
+
+**What’s new / release notes for 0.2.0**
+
+```text
+- Popup shows the installed version and a “New version is ready” notice with a link to the latest ZIP.
+- Updated brand icon: dark VibeRooms mark on an orange tile.
+- Simplified install guide with Reload steps that keep your pairing.
+- Desktop-only Netflix night entry point (hidden on phones/tablets).
+```
+
+---
+
+## 6. Checklist before hitting submit
+
+- [ ] `npm run typecheck` passes.
+- [ ] `npm test` passes.
+- [ ] `npm run build` passes and `client/public/viberooms-netflix-sync.zip` is fresh.
+- [ ] Production ZIP built with `VIBEROOMS_SERVER_URL=https://<your-render-service>.onrender.com`.
+- [ ] `manifest.json` has version `0.2.0` and `data_collection_permissions` required list.
+- [ ] `npx --yes web-ext lint --source-dir extension/dist` → 0 errors (2 expected warnings:
+      Firefox ignores `background.service_worker`; `DANGEROUS_EVAL` in bundled
+      `engine.io-client` fallback).
+- [ ] Privacy policy URL live: `https://<your-vercel-domain>/privacy`.
+- [ ] `extension/store-assets/` logo, screenshots, and promo tile look right.
+- [ ] Store builds uploaded from `extension/store-assets/viberooms-netflix-sync-v0.2.0.zip`.
+- [ ] After approval, send both store URLs back so the guide can link them.
+
+## 7. After both stores approve
+
+Once the listings are live, the next small change is to link them from the in-app guide:
+
+- Firefox tab: primary **Install from Firefox Add-ons** button linking to the AMO listing
+  (sideload stays as fallback).
+- Chrome/Edge tab: **Install from Microsoft Edge Add-ons** link for Edge users, with the ZIP
+  still covering Chrome, Brave, and Opera.
+- Landing page Netflix section: mention the store listings.
+
+Send the two URLs and I’ll wire them in.

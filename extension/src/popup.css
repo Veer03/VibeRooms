@@ -51,18 +51,10 @@ input:focus-visible {
 }
 
 .logo {
+  display: block;
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: #b84a22;
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
   flex: none;
 }
 
@@ -257,7 +249,62 @@ input:disabled {
   margin: 0;
 }
 
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(216, 121, 69, 0.55);
+  background: rgba(216, 121, 69, 0.14);
+}
+
+.notice__title {
+  margin: 0;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.notice__hint {
+  margin: 0;
+  color: #d8c3b4;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.notice__hint strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.notice__link {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #b84a22;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.notice__link:hover {
+  background: #d05a2b;
+}
+
+.notice__link:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
 .footnote {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   margin: 0;
   padding-top: 10px;
   border-top: 1px solid #262626;
@@ -265,4 +312,10 @@ input:disabled {
   font-size: 11px;
   line-height: 1.4;
   text-align: center;
+}
+
+.footnote .version {
+  color: #b3b3b3;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }

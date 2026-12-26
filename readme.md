@@ -46,12 +46,14 @@ npx playwright install chromium
 - **Moderation**: host/mod roles, kick, ban/unban with banned list and blocked rejoin, report inbox with dismiss, chat message deletion, host transfer, live room settings (who can add, songs per person, skip threshold, slow mode, mature keyword filter), and add/chat/reaction/report rate limits.
 - **Persistence**: room snapshots (config, queue, votes, current song, chat, settings, bans, reports) saved to Supabase on change every ~15s and on shutdown, restored on restart; empty rooms cleaned up after 2h; falls back to memory when unconfigured. Search cache/quota persist via migration `0004_search_grants.sql` with memory fallback.
 - **Feedback & bug reports**: a footer-triggered modal (category bug/feature/other, message, optional room id + current track) inserts directly into the Supabase `feedback` table via REST (`Prefer: return=minimal`) with client validation, a 60s local cooldown, HTTP 429 handling, and success/error toasts. A **Community feedback** modal reads the safe public `feedback_feed` view (newest first, refresh/retry, empty state) so people can see what others shared without exposing session ids, user ids, or room links. No socket traffic; the base table stays insert-only for clients.
+- **Voice, cameras, screen share, and local video**: private rooms support host/mod policy controls for WebRTC voice, cameras, and screen sharing; hosts and mods can play a local video file peer-to-peer (streamed via WebRTC, never uploaded) in any room, capped at the host plus five remote viewers.
+- **Netflix Sync**: private rooms generate one-time pairing codes for the companion browser extension (`extension/`), which syncs Netflix playback and adds a Shadow DOM chat/emoji overlay on netflix.com while voice stays in the VibeRooms tab. The **Netflix night** dialog offers a free sideload ZIP (`/viberooms-netflix-sync.zip`) and an in-app install guide for Chrome, Edge, Brave, Opera, and Firefox — no browser store fee. Its entry point is shown only on laptop/desktop widths (`lg+`) and in the desktop room header; mobile browsers can't load extensions. The landing page has a dedicated Netflix Sync feature section, and the extension popup shows the installed version (`v0.2.0` from `shared/src/extension.ts`) plus a “New version vX.Y.Z is ready” notice with a **Get latest ZIP** link when the server reports a newer one (unzip over the same folder + Reload keeps pairing). Firefox AMO and Edge Add-ons submissions are prepared in `extension/PUBLISHING.md` with artwork in `extension/store-assets/`, and `/privacy` documents the extension's data use.
 
 ## Tests & checks
 ```bash
-npm run typecheck    # shared + server + client + e2e typecheck
-npm test             # server 159 tests + client 110 tests
-npm run build        # production build
+npm run typecheck    # shared + server + client + extension + e2e typecheck
+npm test             # server + client + extension unit tests
+npm run build        # production build (also packages the extension ZIP into client/public)
 npm run test:e2e     # offline Playwright tests (ports 4100/5174)
 ```
 
@@ -65,9 +67,9 @@ E2E runs against `e2e/harness.ts`: real `RoomRegistry`, `RoomEngine`, Socket.io 
 The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewrite to `/index.html` for `/rooms`, `/room/:id`, and legal pages) and is ready for a Render web service.
 
 **Frontend → Vercel**
-1. Import the GitHub repo in Vercel with **Root Directory = repo root**. The root `vercel.json` runs `npm run build:shared && npm run build -w @viberooms/client` and serves `client/dist`.
+1. Import the GitHub repo in Vercel with **Root Directory = repo root**. The root `vercel.json` runs `npm run build:shared && npm run build -w @viberooms/extension && npm run build -w @viberooms/client` and serves `client/dist` (including `/viberooms-netflix-sync.zip`, built with the same `VITE_SERVER_URL` so the extension talks to the deployed server).
 2. Add environment variables (Production + Preview) and redeploy (Vite inlines `VITE_*` at build time):
-   - `VITE_SERVER_URL` = `https://<your-render-service>.onrender.com` (no trailing slash)
+   - `VITE_SERVER_URL` = `https://<your-render-service>.onrender.com` (no trailing slash) — also baked into the built `/viberooms-netflix-sync.zip`, so the downloadable extension talks to production
    - `VITE_SUPABASE_URL` = `https://<project-ref>.supabase.co` and `VITE_SUPABASE_ANON_KEY` = your project's anon/publishable key (public by design; required for the feedback modal, and the `feedback` migration must be applied first)
    - Optional: `VITE_LOVE_NOTE_EYEBROW`, `VITE_LOVE_NOTE_TITLE`, `VITE_LOVE_NOTE_MESSAGE`, `VITE_LOVE_NOTE_SIGNATURE` (see **Hidden love note** below)
 3. Do **not** add `SUPABASE_SERVICE_KEY` to Vercel — it is server-only.
@@ -80,7 +82,7 @@ The repo ships a root `vercel.json` (Vite build, `client/dist` output, SPA rewri
    - Render injects `PORT` automatically; the server binds to it.
 2. Environment variables:
    - `NODE_ENV=production`
-   - `CLIENT_ORIGIN=https://<your-vercel-app>.vercel.app` — comma-separated list if you also want Vercel preview URLs, e.g. `https://viberooms.vercel.app,https://viberooms-git-veer.vercel.app`
+   - `CLIENT_ORIGIN=https://<your-vercel-app>.vercel.app` — comma-separated list if you also want Vercel preview URLs, e.g. `https://viberooms.vercel.app,https://viberooms-git-veer.vercel.app`. Put the public production URL first: the first `http(s)` entry also serves the extension popup's **Get latest ZIP** link (`<origin>/viberooms-netflix-sync.zip`).
    - `TRUST_PROXY=1` (default in production; keeps per-IP rate limits correct behind Render's proxy)
    - `MAX_ROOMS=300`, `ROOM_EMPTY_TTL_MINUTES=120`, `ROOM_LOBBY_EMPTY_GRACE_MINUTES=5`, `ROOM_SNAPSHOT_MAX_AGE_DAYS=1`
    - `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (service role key, server-only; `SUPABASE_ANON_KEY` is optional)

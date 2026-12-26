@@ -10,9 +10,11 @@ import type {
   ServerToClientEvents,
   Song,
 } from '@viberooms/shared';
+import { EXTENSION_VERSION } from '@viberooms/shared';
+import { config } from '../config.js';
 import { RoomRegistry } from '../rooms/RoomRegistry.js';
 import { attachSocketHandlers, type VibeSocketServer } from './index.js';
-import { allowSocketEvent } from './roomHandlers.js';
+import { allowSocketEvent, extensionDownloadUrl } from './roomHandlers.js';
 
 const testSong: Song = {
   id: 'song-1',
@@ -118,6 +120,32 @@ describe('room socket handlers', () => {
   }
 
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('answers extension:hello with the latest extension version and ZIP link', async () => {
+    const client = await connect();
+    const reply = await ack<{ ok: boolean; latestVersion?: string; downloadUrl?: string }>(
+      client,
+      'extension:hello',
+      { version: '0.1.0' },
+    );
+    expect(reply).toEqual({
+      ok: true,
+      latestVersion: EXTENSION_VERSION,
+      downloadUrl: extensionDownloadUrl(config.CLIENT_ORIGIN),
+    });
+    const invalid = await ack<{ ok: boolean }>(client, 'extension:hello', { version: '' });
+    expect(invalid).toEqual({ ok: false });
+  });
+
+  it('derives the extension ZIP link from the first http(s) CLIENT_ORIGIN entry', () => {
+    expect(extensionDownloadUrl('https://viberooms.app/, https://preview.vercel.app')).toBe(
+      'https://viberooms.app/viberooms-netflix-sync.zip',
+    );
+    expect(extensionDownloadUrl('not-a-url, http://localhost:5173')).toBe(
+      'http://localhost:5173/viberooms-netflix-sync.zip',
+    );
+    expect(extensionDownloadUrl('')).toBeUndefined();
+  });
 
   it('lets two clients join, chat, and see membership updates', async () => {
     const room = registry.create({ name: 'Test Room' });

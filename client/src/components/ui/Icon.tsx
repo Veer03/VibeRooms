@@ -36,7 +36,8 @@ export type IconName =
   | 'more'
   | 'volume'
   | 'volumeX'
-  | 'lock';
+  | 'lock'
+  | 'download';
 
 type Props = {
   name: IconName;
@@ -256,5 +257,7 @@ function paths(name: IconName, solid: boolean) {
           <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2" />
         </>
       );
+    case 'download':
+      return <path d="M12 4v11M7.5 10.8L12 15.2l4.5-4.4M5 19.5h14" />;
   }
 }
