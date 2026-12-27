@@ -43,9 +43,9 @@ export function DownloadZipLink({ href }: { href: string }) {
 }
 
 /**
- * Free sideload instructions for the VibeRooms Netflix Sync extension. A ZIP
- * avoids the paid Chrome Web Store listing and works in Chromium browsers and
- * Firefox (desktop) without an account.
+ * Free sideload instructions for the VibeRooms Sync extension. A ZIP avoids
+ * the paid Chrome Web Store listing and works in Chromium browsers and Firefox
+ * (desktop) without an account.
  */
 export default function NetflixSyncInstallGuide({ zipHref }: { zipHref: string }) {
   const [family, setFamily] = useState<BrowserFamily>(detectBrowserFamily);
@@ -59,17 +59,23 @@ export default function NetflixSyncInstallGuide({ zipHref }: { zipHref: string }
             v{EXTENSION_VERSION} · free, no store account or fee
           </span>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          Unzip the download, then load the folder in your browser. Works on desktop Chrome, Edge,
-          Brave, Opera, Vivaldi, and Firefox. Mobile browsers can&apos;t load extensions.
-        </p>
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          This button always downloads the latest version (currently{' '}
-          <strong className="font-medium text-ink">v{EXTENSION_VERSION}</strong>). Already set up?
-          Unzip the new ZIP over the same folder and click{' '}
-          <strong className="font-medium text-ink">Reload</strong> on your extensions page — your
-          pairing stays. The popup shows your version and tells you when a newer one is ready.
-        </p>
+        <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-muted">
+          <p>Desktop only: Chrome, Edge, Brave, Opera, Vivaldi, and Firefox.</p>
+          <p>Netflix works automatically. Other sites are opt-in from the popup.</p>
+          <p>Mobile browsers can&apos;t load extensions.</p>
+        </div>
+        <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-muted">
+          <p>
+            Always downloads the latest version (currently{' '}
+            <strong className="font-medium text-ink">v{EXTENSION_VERSION}</strong>).
+          </p>
+          <p>
+            Already set up? Unzip the new ZIP over the folder and click{' '}
+            <strong className="font-medium text-ink">Reload</strong> on your extensions page.
+            Pairing stays.
+          </p>
+          <p>The popup shows your version and flags updates.</p>
+        </div>
       </section>
 
       <SegmentedControl
@@ -92,8 +98,7 @@ export default function NetflixSyncInstallGuide({ zipHref }: { zipHref: string }
           <h3 className="vr-panel-title">Chrome, Edge, Brave, or Opera</h3>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-muted marker:font-semibold marker:text-accent">
             <li>
-              Unzip <Code>{EXTENSION_ZIP_FILENAME}</Code> and keep the folder — it contains{' '}
-              <Code>manifest.json</Code>.
+              Unzip <Code>{EXTENSION_ZIP_FILENAME}</Code> and keep the folder.
             </li>
             <li>
               Open <Code>chrome://extensions</Code>. Edge uses <Code>edge://extensions</Code>, Brave{' '}
@@ -104,21 +109,20 @@ export default function NetflixSyncInstallGuide({ zipHref }: { zipHref: string }
             </li>
             <li>
               Click <strong className="font-medium text-ink">Load unpacked</strong> and choose the
-              unzipped folder.
+              folder.
             </li>
             <li>
-              Pin <strong className="font-medium text-ink">VibeRooms Netflix Sync</strong> from the
+              Pin <strong className="font-medium text-ink">VibeRooms Sync</strong> from the
               puzzle-piece menu.
             </li>
             <li>
-              For a newer version later, unzip it over the same folder and click{' '}
-              <strong className="font-medium text-ink">Reload</strong> on this page. Pairing stays.
+              For a newer version, unzip over the same folder and click{' '}
+              <strong className="font-medium text-ink">Reload</strong>. Pairing stays.
             </li>
           </ol>
           <p className="mt-2 text-[11px] leading-relaxed text-faint">
-            Chrome may show a &ldquo;developer mode extensions&rdquo; notice at startup and label the
-            extension as unpacked. That is normal for sideloaded extensions — don&apos;t click
-            Disable, and keep the unzipped folder where it is.
+            Chrome may warn about developer mode and label the extension as unpacked. That&apos;s
+            normal. Don&apos;t click Disable, and keep the folder in place.
           </p>
         </section>
       ) : (
@@ -138,22 +142,22 @@ export default function NetflixSyncInstallGuide({ zipHref }: { zipHref: string }
             </li>
             <li>
               Click <strong className="font-medium text-ink">Load Temporary Add-on…</strong> and
-              choose <Code>manifest.json</Code> inside the folder.
+              choose <Code>manifest.json</Code>.
             </li>
             <li>
-              Pin <strong className="font-medium text-ink">VibeRooms Netflix Sync</strong> from the
+              Pin <strong className="font-medium text-ink">VibeRooms Sync</strong> from the
               extensions menu.
             </li>
             <li>
-              For a newer version later, unzip it over the same folder and click{' '}
+              For a newer version, unzip over the folder and click{' '}
               <strong className="font-medium text-ink">Reload</strong> next to the add-on. Pairing
               stays.
             </li>
           </ol>
           <p className="mt-2 text-[11px] leading-relaxed text-faint">
-            Firefox clears temporary add-ons when it restarts. For a permanent free install, use the
-            signed addons.mozilla.org listing when it is live, or load in Firefox Developer Edition
-            / Nightly with signature checks disabled.
+            Firefox clears temporary add-ons on restart. For a permanent free install, use the
+            addons.mozilla.org listing when live — or Developer Edition / Nightly with signature
+            checks off.
           </p>
         </section>
       )}
@@ -161,17 +165,24 @@ export default function NetflixSyncInstallGuide({ zipHref }: { zipHref: string }
       <section className="rounded-2xl border border-line bg-bg/50 p-4">
         <h3 className="vr-panel-title">Then pair in this room</h3>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-muted marker:font-semibold marker:text-accent">
-          <li>Open netflix.com, sign in, and start the movie or episode you want.</li>
+          <li>Open Netflix or a site you enable, then start a movie or episode.</li>
           <li>
-            Click the <strong className="font-medium text-ink">VibeRooms Netflix Sync</strong> icon,
-            enter the 8-character pairing code from this room, and press{' '}
+            Click the <strong className="font-medium text-ink">VibeRooms Sync</strong> icon, enter
+            this room&apos;s 8-character code, and press{' '}
             <strong className="font-medium text-ink">Pair</strong>.
           </li>
           <li>
-            Open the VibeRooms launcher on Netflix for chat and sync status. Keep the VibeRooms tab
-            open if you want voice — playback and chat keep working after you close it.
+            Open the VibeRooms Sync launcher for chat and sync status. Keep the VibeRooms tab open
+            for voice; chat and playback keep working if you close it.
           </li>
         </ol>
+        <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-faint">
+          <p>
+            Other sites are opt-in: click <strong>Enable on this site</strong> in the popup, or
+            paste a link under <strong>Enable a different site…</strong>.
+          </p>
+          <p>Your browser asks you to confirm access for that site only.</p>
+        </div>
       </section>
     </div>
   );

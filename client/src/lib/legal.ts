@@ -54,10 +54,17 @@ export const LEGAL_DOCS: Record<LegalSlug, LegalDoc> = {
         ],
       },
       {
-        heading: 'Netflix Sync extension (optional)',
+        heading: 'VibeRooms Sync extension (optional)',
         paragraphs: [
-          'The optional VibeRooms Netflix Sync browser extension keeps its pairing token, recent emoji, and connection details in your browser’s extension storage. When paired, it sends your pairing code or token, chat messages, and playback state (play, pause, seek, and position) to the VibeRooms server over a WebSocket so your private room stays in sync.',
-          'On netflix.com the extension only finds the video player and shows the chat and sync overlay. It does not read your Netflix password, save your Netflix account details, track browsing history, or send data anywhere other than your VibeRooms server. It requests the storage permission only and loads no remote code.',
+          'VibeRooms Sync is optional and desktop-only.',
+          'It stores your pairing token, recent emoji, panel size, and connection details in extension storage.',
+          'When paired, it sends your token, chat messages, and playback state (play, pause, seek, position) to the VibeRooms server over a WebSocket.',
+        ],
+        bullets: [
+          'Works automatically on netflix.com. Other sites run only after you click Enable on this site.',
+          'Only finds the video player and shows the chat and sync overlay.',
+          'Never reads passwords, saves account details, or tracks browsing history.',
+          'Loads no remote code and sends data only to your VibeRooms server.',
         ],
       },
       {

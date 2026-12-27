@@ -1,5 +1,15 @@
 import { formatNetflixCode, isCompleteNetflixCode, normalizeNetflixCode } from './codes';
 import {
+  disableSiteAccess,
+  enableSiteAccess,
+  ensureSiteScript,
+  hasSitePermission,
+  isBuiltinSite,
+  parseSiteOrigin,
+  siteLabel,
+  sitePermissionPattern,
+} from './siteAccess';
+import {
   PORT_NAME,
   type ExtensionPublicState,
   type PortClientMessage,
@@ -43,11 +53,33 @@ const syncStatus = byId<HTMLParagraphElement>('sync-status');
 const pairedError = byId<HTMLParagraphElement>('paired-error');
 const unpairBtn = byId<HTMLButtonElement>('unpair-btn');
 
+const siteView = byId<HTMLElement>('site-view');
+const siteHost = byId<HTMLParagraphElement>('site-host');
+const siteStatus = byId<HTMLSpanElement>('site-status');
+const siteHint = byId<HTMLParagraphElement>('site-hint');
+const siteErrorEl = byId<HTMLParagraphElement>('site-error');
+const siteToggle = byId<HTMLButtonElement>('site-toggle');
+const otherToggle = byId<HTMLButtonElement>('site-other-toggle');
+const otherForm = byId<HTMLFormElement>('site-other-form');
+const siteUrlInput = byId<HTMLInputElement>('site-url');
+const otherSubmit = byId<HTMLButtonElement>('site-other-submit');
+const otherMsg = byId<HTMLParagraphElement>('site-other-msg');
+
 let port: chrome.runtime.Port | null = null;
 let state: ExtensionPublicState | null = null;
 let localError: string | null = null;
 let unpairPending = false;
 let reconnectTimer: number | undefined;
+
+type SiteState = 'unsupported' | 'builtin' | 'enabled' | 'disabled';
+
+let siteState: SiteState = 'unsupported';
+let siteOrigin: string | null = null;
+let siteTabId: number | undefined;
+let siteBusy = false;
+let siteError: string | null = null;
+let otherBusy = false;
+let otherMessage: { text: string; tone: 'info' | 'error' } | null = null;
 
 function send(message: PortClientMessage): void {
   if (!port) return;
@@ -120,6 +152,150 @@ function render(): void {
   pairError.hidden = !error;
 }
 
+function renderSite(): void {
+  const visible =
+    Boolean(siteOrigin) && siteState !== 'unsupported' && siteState !== 'builtin';
+  siteView.hidden = !visible;
+  if (visible && siteOrigin) {
+    siteHost.textContent = siteLabel(siteOrigin);
+    siteStatus.textContent = siteState === 'enabled' ? 'Enabled' : 'Off';
+    siteStatus.dataset.state = siteState;
+    siteHint.textContent =
+      siteState === 'enabled'
+        ? 'Overlay on for this site. Reload an open tab if needed.'
+        : 'Turn on chat and sync for this site only. Reload to remove it from an open tab.';
+    siteToggle.textContent = siteBusy
+      ? siteState === 'enabled'
+        ? 'Disabling…'
+        : 'Enabling…'
+      : siteState === 'enabled'
+        ? 'Disable on this site'
+        : 'Enable on this site';
+    siteToggle.disabled = siteBusy;
+  }
+  siteErrorEl.textContent = siteError ?? '';
+  siteErrorEl.hidden = !siteError || !visible;
+  renderOtherSite();
+}
+
+function renderOtherSite(): void {
+  otherSubmit.disabled = otherBusy;
+  otherSubmit.textContent = otherBusy ? 'Enabling…' : 'Enable';
+  otherMsg.hidden = !otherMessage;
+  otherMsg.textContent = otherMessage?.text ?? '';
+  otherMsg.dataset.tone = otherMessage?.tone ?? 'info';
+}
+
+function queryActiveTab(): Promise<chrome.tabs.Tab | null> {
+  return new Promise((resolve) => {
+    try {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        void chrome.runtime.lastError;
+        resolve(tabs[0] ?? null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function refreshSiteState(): Promise<void> {
+  const tab = await queryActiveTab();
+  siteTabId = typeof tab?.id === 'number' ? tab.id : undefined;
+  const origin = tab?.url ? parseSiteOrigin(tab.url) : null;
+  siteOrigin = origin;
+
+  if (!origin) {
+    siteState = 'unsupported';
+    renderSite();
+    return;
+  }
+  if (isBuiltinSite(origin)) {
+    siteState = 'builtin';
+    renderSite();
+    return;
+  }
+
+  const granted = await hasSitePermission(origin);
+  if (!granted) {
+    siteState = 'disabled';
+    renderSite();
+    return;
+  }
+
+  const repaired = await ensureSiteScript(origin);
+  if (!repaired.ok && !siteError) siteError = repaired.error;
+  siteState = 'enabled';
+  renderSite();
+}
+
+async function toggleSiteAccess(): Promise<void> {
+  if (siteBusy || !siteOrigin) return;
+  const origin = siteOrigin;
+  const wasEnabled = siteState === 'enabled';
+  siteBusy = true;
+  siteError = null;
+  renderSite();
+
+  const result = wasEnabled
+    ? await disableSiteAccess(origin)
+    : await enableSiteAccess(origin, { tabId: siteTabId, tabOrigin: siteOrigin });
+
+  siteBusy = false;
+  if (!result.ok) siteError = result.error;
+  await refreshSiteState();
+  renderSite();
+}
+
+async function submitOtherSite(event: Event): Promise<void> {
+  event.preventDefault();
+  if (otherBusy) return;
+
+  const origin = parseSiteOrigin(siteUrlInput.value);
+  if (!origin) {
+    otherMessage = {
+      text: 'Paste a full http(s) link, like https://example.com/watch.',
+      tone: 'error',
+    };
+    renderOtherSite();
+    siteUrlInput.focus();
+    return;
+  }
+  if (isBuiltinSite(origin)) {
+    otherMessage = {
+      text: 'Netflix already works automatically — no need to enable it.',
+      tone: 'info',
+    };
+    renderOtherSite();
+    return;
+  }
+
+  otherBusy = true;
+  otherMessage = null;
+  renderOtherSite();
+
+  const matchesCurrent =
+    Boolean(siteOrigin) &&
+    sitePermissionPattern(origin) === sitePermissionPattern(siteOrigin as string);
+  const result = await enableSiteAccess(
+    origin,
+    matchesCurrent ? { tabId: siteTabId, tabOrigin: siteOrigin } : undefined,
+  );
+
+  otherBusy = false;
+  if (!result.ok) {
+    otherMessage = { text: result.error ?? 'Could not enable that site.', tone: 'error' };
+  } else {
+    otherMessage = {
+      text: `Enabled for ${siteLabel(origin)}. Open or reload the site to use the overlay.`,
+      tone: 'info',
+    };
+    siteUrlInput.value = '';
+    if (matchesCurrent) await refreshSiteState();
+  }
+  renderOtherSite();
+}
+
 function connectPort(): void {
   try {
     port = chrome.runtime.connect({ name: PORT_NAME });
@@ -181,6 +357,24 @@ unpairBtn.addEventListener('click', () => {
   send({ type: 'unpair' });
 });
 
+siteToggle.addEventListener('click', () => {
+  void toggleSiteAccess();
+});
+
+otherToggle.addEventListener('click', () => {
+  const opening = otherForm.hidden;
+  otherForm.hidden = !opening;
+  otherToggle.setAttribute('aria-expanded', String(opening));
+  otherToggle.textContent = opening ? 'Hide site link' : 'Enable a different site…';
+  if (opening) siteUrlInput.focus();
+});
+
+otherForm.addEventListener('submit', (event) => {
+  void submitOtherSite(event);
+});
+
 connectPort();
 renderVersion();
 render();
+renderSite();
+void refreshSiteState();

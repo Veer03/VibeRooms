@@ -1103,12 +1103,12 @@ export default function RoomPage() {
             <TactileButton
               type="button"
               onClick={() => setNetflixOpen(true)}
-              aria-label="Netflix night"
-              title="Netflix night"
+              aria-label="Watch night"
+              title="Watch night"
               className="btn btn-secondary btn-sm hidden !px-3 lg:inline-flex"
             >
               <Icon name="theater" size={15} />
-              <span>Netflix night</span>
+              <span>Watch night</span>
             </TactileButton>
           )}
           {isMod && (

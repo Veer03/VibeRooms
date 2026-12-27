@@ -1,4 +1,4 @@
-// Minimal Chrome/Firefox WebExtension API surface used by Netflix Sync.
+// Minimal Chrome/Firefox WebExtension API surface used by VibeRooms Sync.
 // Kept local so the extension needs no extra type dependency.
 
 declare namespace chrome {
@@ -39,5 +39,65 @@ declare namespace chrome {
     }
 
     const local: StorageArea;
+  }
+
+  namespace tabs {
+    interface Tab {
+      id?: number;
+      url?: string;
+      active?: boolean;
+      windowId?: number;
+    }
+
+    function query(
+      queryInfo: { active?: boolean; currentWindow?: boolean; url?: string[] },
+      callback: (tabs: Tab[]) => void,
+    ): void;
+  }
+
+  namespace permissions {
+    interface Permissions {
+      permissions?: string[];
+      origins?: string[];
+    }
+
+    function contains(permissions: Permissions, callback: (result: boolean) => void): void;
+    function request(permissions: Permissions, callback: (granted: boolean) => void): void;
+    function remove(permissions: Permissions, callback: (removed: boolean) => void): void;
+
+    const onAdded: {
+      addListener(callback: (permissions: Permissions) => void): void;
+    };
+
+    const onRemoved: {
+      addListener(callback: (permissions: Permissions) => void): void;
+    };
+  }
+
+  namespace scripting {
+    interface RegisteredContentScript {
+      id: string;
+      matches: string[];
+      js: string[];
+      runAt?: string;
+      persistAcrossSessions?: boolean;
+    }
+
+    function registerContentScripts(
+      scripts: Array<Omit<RegisteredContentScript, 'id'> & { id: string }>,
+      callback?: () => void,
+    ): void;
+    function unregisterContentScripts(
+      filter: { ids?: string[] },
+      callback?: () => void,
+    ): void;
+    function getRegisteredContentScripts(
+      filter: Record<string, never>,
+      callback: (scripts: RegisteredContentScript[]) => void,
+    ): void;
+    function executeScript(
+      injection: { target: { tabId: number }; files: string[] },
+      callback?: () => void,
+    ): void;
   }
 }

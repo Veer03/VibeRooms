@@ -37,13 +37,13 @@ describe('NetflixNightDialog', () => {
 
     render(<NetflixNightDialog {...baseProps} onRequestCode={onRequestCode} />);
 
-    expect(screen.getByRole('dialog', { name: 'Netflix night' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Watch night' })).toBeInTheDocument();
     const zipLink = screen.getByRole('link', { name: 'Download ZIP' });
     expect(zipLink).toHaveAttribute('href', '/viberooms-netflix-sync.zip');
     expect(zipLink).toHaveAttribute('download', 'viberooms-netflix-sync.zip');
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'How to install' })).toBeEnabled();
-    expect(await screen.findByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
+    expect(await screen.findByLabelText('Watch night pairing code')).toHaveTextContent('ABCD-EFGH');
     expect(onRequestCode).toHaveBeenCalledWith('room-1');
     expect(screen.getByText(/Single use · expires in \d+:\d{2}/)).toBeInTheDocument();
     expect(screen.getByText(/voice stays in this VibeRooms tab/i)).toBeInTheDocument();
@@ -55,14 +55,14 @@ describe('NetflixNightDialog', () => {
     expect(await screen.findByRole('button', { name: 'Copied!' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'New code' }));
-    expect(await screen.findByLabelText('Netflix pairing code')).toHaveTextContent('JKLM-NPQR');
+    expect(await screen.findByLabelText('Watch night pairing code')).toHaveTextContent('JKLM-NPQR');
     expect(onRequestCode).toHaveBeenCalledTimes(2);
   });
 
   it('shows an error and retries', async () => {
     const onRequestCode = vi
       .fn<(roomId: string) => Promise<NetflixCodeResult>>()
-      .mockResolvedValueOnce({ ok: false, error: 'Netflix Sync only works in private rooms' })
+      .mockResolvedValueOnce({ ok: false, error: 'VibeRooms Sync only works in private rooms' })
       .mockResolvedValueOnce({
         ok: true,
         code: 'PQRSTUVW',
@@ -73,10 +73,10 @@ describe('NetflixNightDialog', () => {
     render(<NetflixNightDialog {...baseProps} onRequestCode={onRequestCode} />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Netflix Sync only works in private rooms',
+      'VibeRooms Sync only works in private rooms',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByLabelText('Netflix pairing code')).toHaveTextContent('PQRS-TUVW');
+    expect(await screen.findByLabelText('Watch night pairing code')).toHaveTextContent('PQRS-TUVW');
   });
 
   it('treats an expired code as unusable until a new one is generated', async () => {
@@ -106,7 +106,7 @@ describe('NetflixNightDialog', () => {
     render(
       <NetflixNightDialog {...baseProps} onClose={onClose} onRequestCode={onRequestCode} />,
     );
-    await screen.findByLabelText('Netflix pairing code');
+    await screen.findByLabelText('Watch night pairing code');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -120,10 +120,10 @@ describe('NetflixNightDialog', () => {
     } satisfies NetflixCodeResult);
 
     render(<NetflixNightDialog {...baseProps} onRequestCode={onRequestCode} />);
-    expect(await screen.findByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
+    expect(await screen.findByLabelText('Watch night pairing code')).toHaveTextContent('ABCD-EFGH');
 
     fireEvent.click(screen.getByRole('button', { name: 'How to install' }));
-    const guide = screen.getByRole('dialog', { name: 'Install Netflix Sync' });
+    const guide = screen.getByRole('dialog', { name: 'Install VibeRooms Sync' });
     expect(guide).toHaveTextContent('no browser store account or fee');
     expect(screen.getByRole('tab', { name: 'Chrome / Edge / Brave' })).toHaveAttribute(
       'aria-selected',
@@ -133,7 +133,7 @@ describe('NetflixNightDialog', () => {
     expect(guide).toHaveTextContent('chrome://extensions');
     expect(guide).toHaveTextContent('edge://extensions');
     expect(guide).toHaveTextContent('viberooms-netflix-sync.zip');
-    expect(guide).toHaveTextContent('v0.2.0');
+    expect(guide).toHaveTextContent('v0.3.0');
     expect(guide).toHaveTextContent(/always downloads the latest version/i);
     expect(guide).toHaveTextContent(/click Reload on your extensions page/i);
     expect(screen.getByRole('link', { name: 'Download ZIP' })).toHaveAttribute(
@@ -141,7 +141,7 @@ describe('NetflixNightDialog', () => {
       '/viberooms-netflix-sync.zip',
     );
     // The pairing code stays visible while reading the guide.
-    expect(screen.getByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
+    expect(screen.getByLabelText('Watch night pairing code')).toHaveTextContent('ABCD-EFGH');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Firefox' }));
     expect(screen.queryByText('Load unpacked')).not.toBeInTheDocument();
@@ -151,8 +151,8 @@ describe('NetflixNightDialog', () => {
     expect(guide).toHaveTextContent(/click Reload next to the add-on/i);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to pairing' }));
-    expect(screen.getByRole('dialog', { name: 'Netflix night' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Netflix pairing code')).toHaveTextContent('ABCD-EFGH');
+    expect(screen.getByRole('dialog', { name: 'Watch night' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Watch night pairing code')).toHaveTextContent('ABCD-EFGH');
     expect(onRequestCode).toHaveBeenCalledTimes(1);
   });
 

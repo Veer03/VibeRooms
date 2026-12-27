@@ -885,16 +885,16 @@ export function attachRoomHandlers(
       const engine = parsed.success ? registry.get(parsed.data.roomId) : undefined;
       const guestId = parsed.success ? joinedIdentity(data, parsed.data.roomId) : undefined;
       if (!parsed.success || !engine || !guestId) {
-        ack?.({ ok: false, error: 'Join the room before starting Netflix night' });
+        ack?.({ ok: false, error: 'Join the room before starting Watch night' });
         return;
       }
       const member = engine.getMembers().find((entry) => entry.userId === guestId);
       if (!member) {
-        ack?.({ ok: false, error: 'Join the room before starting Netflix night' });
+        ack?.({ ok: false, error: 'Join the room before starting Watch night' });
         return;
       }
       if (engine.getConfig().isPublic) {
-        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        ack?.({ ok: false, error: 'VibeRooms Sync only works in private rooms' });
         return;
       }
       const created = netflix.createCode({
@@ -928,7 +928,7 @@ export function attachRoomHandlers(
         return;
       }
       if (engine.getConfig().isPublic) {
-        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        ack?.({ ok: false, error: 'VibeRooms Sync only works in private rooms' });
         return;
       }
       const joined = joinPairedClient(io, registry, socket, engine, record.roomId, record.guestId, record.nickname);
@@ -972,7 +972,7 @@ export function attachRoomHandlers(
       }
       if (engine.getConfig().isPublic) {
         netflix.deleteSession(session.token);
-        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        ack?.({ ok: false, error: 'VibeRooms Sync only works in private rooms' });
         return;
       }
       const joined = joinPairedClient(
@@ -1004,7 +1004,7 @@ export function attachRoomHandlers(
     socket.on('netflix:unpair', (payload, ack) => {
       const parsed = netflixUnpairSchema.safeParse(payload);
       if (!parsed.success) {
-        ack?.({ ok: false, error: 'Could not disconnect Netflix Sync' });
+        ack?.({ ok: false, error: 'Could not disconnect VibeRooms Sync' });
         return;
       }
       const session = netflix.getSession(parsed.data.token);
@@ -1026,7 +1026,7 @@ export function attachRoomHandlers(
         return;
       }
       if (engine.getConfig().isPublic) {
-        ack?.({ ok: false, error: 'Netflix Sync only works in private rooms' });
+        ack?.({ ok: false, error: 'VibeRooms Sync only works in private rooms' });
         return;
       }
       const now = Date.now();

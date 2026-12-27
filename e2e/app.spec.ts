@@ -170,19 +170,20 @@ test('landing story scrolls to live rooms and the lobby supports create, filter,
   await nicknameDialog.getByRole('button', { name: /Not yet/ }).click();
   await expect(nicknameDialog).toHaveCount(0);
 
-  // The landing page surfaces Netflix Sync as its own feature section.
+  // The landing page surfaces VibeRooms Sync as its own feature section.
   await expect(
-    host.page.getByRole('link', { name: 'Netflix Sync', exact: true }),
+    host.page.getByRole('link', { name: 'VibeRooms Sync', exact: true }),
   ).toHaveAttribute('href', '#netflix');
   const netflixSection = host.page.locator('#netflix');
   await netflixSection.scrollIntoViewIfNeeded();
   await expect(
-    netflixSection.getByRole('heading', { name: /Netflix together/i }),
+    netflixSection.getByRole('heading', { name: /Watch together/i }),
   ).toBeVisible();
   await expect(netflixSection).toContainText('Free sideload ZIP');
-  await expect(netflixSection).toContainText('Extension v0.2.0');
+  await expect(netflixSection).toContainText('Works on sites you enable');
+  await expect(netflixSection).toContainText('Extension v0.3.0');
   await expect(
-    netflixSection.getByRole('link', { name: 'Start a Netflix night' }),
+    netflixSection.getByRole('link', { name: 'Start a watch night' }),
   ).toHaveAttribute('href', '/rooms?create=1');
   await host.page.evaluate(() => window.scrollTo(0, 0));
 
@@ -950,19 +951,19 @@ test('hidden love note opens after Ctrl+Shift then dumd and closes with Escape',
   await guest.context.close();
 });
 
-test('Netflix night offers a working extension ZIP and a browser install guide', async ({
+test('Watch night offers a working extension ZIP and a browser install guide', async ({
   browser,
 }) => {
-  const host = await openGuest(browser, 'Netflix Host');
+  const host = await openGuest(browser, 'Watch Host');
   await createRoom(host.page, {
-    name: `Netflix Night ${Date.now().toString(36)}`,
+    name: `Watch Night ${Date.now().toString(36)}`,
     isPublic: false,
   });
 
-  await host.page.getByRole('button', { name: 'Netflix night' }).click();
-  const dialog = host.page.getByRole('dialog', { name: 'Netflix night' });
+  await host.page.getByRole('button', { name: 'Watch night' }).click();
+  const dialog = host.page.getByRole('dialog', { name: 'Watch night' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Netflix pairing code')).toBeVisible();
+  await expect(dialog.getByLabel('Watch night pairing code')).toBeVisible();
 
   // The bundled ZIP is linked with a download name, is served, and starts with PK.
   const zipLink = dialog.getByRole('link', { name: 'Download ZIP' });
@@ -982,16 +983,16 @@ test('Netflix night offers a working extension ZIP and a browser install guide',
 
   // The guide explains the free sideload install for Chromium and Firefox.
   await dialog.getByRole('button', { name: 'How to install' }).click();
-  const guide = host.page.getByRole('dialog', { name: 'Install Netflix Sync' });
+  const guide = host.page.getByRole('dialog', { name: 'Install VibeRooms Sync' });
   await expect(guide).toBeVisible();
   await expect(guide).toContainText('no browser store account or fee');
-  await expect(guide).toContainText('v0.2.0');
+  await expect(guide).toContainText('v0.3.0');
   await expect(guide).toContainText(/always downloads the latest version/i);
   await expect(guide.getByText('Load unpacked', { exact: true })).toBeVisible();
   await expect(guide.getByText('chrome://extensions', { exact: true })).toBeVisible();
   await expect(guide.getByText('edge://extensions', { exact: true })).toBeVisible();
   await expect(guide.getByRole('link', { name: 'Download ZIP' })).toBeVisible();
-  await expect(guide.getByLabel('Netflix pairing code')).toBeVisible();
+  await expect(guide.getByLabel('Watch night pairing code')).toBeVisible();
 
   await guide.getByRole('tab', { name: 'Firefox' }).click();
   await expect(guide.getByText(/Load Temporary Add-on/)).toBeVisible();
@@ -999,19 +1000,19 @@ test('Netflix night offers a working extension ZIP and a browser install guide',
   await expect(guide.getByText(/addons\.mozilla\.org/)).toBeVisible();
 
   await guide.getByRole('button', { name: 'Back to pairing' }).click();
-  await expect(host.page.getByRole('dialog', { name: 'Netflix night' })).toBeVisible();
+  await expect(host.page.getByRole('dialog', { name: 'Watch night' })).toBeVisible();
   await expect(
-    host.page.getByRole('dialog', { name: 'Netflix night' }).getByLabel('Netflix pairing code'),
+    host.page.getByRole('dialog', { name: 'Watch night' }).getByLabel('Watch night pairing code'),
   ).toBeVisible();
-  await host.page.getByRole('dialog', { name: 'Netflix night' }).getByRole('button', { name: 'Done' }).click();
+  await host.page.getByRole('dialog', { name: 'Watch night' }).getByRole('button', { name: 'Done' }).click();
 
   // Desktop-only feature: the entry point is hidden on phone-sized screens.
   await host.page.setViewportSize({ width: 390, height: 844 });
   await host.page.getByRole('button', { name: 'Room menu' }).click();
   const mobileMenu = host.page.getByRole('menu', { name: 'Room menu' });
   await expect(mobileMenu.getByRole('menuitem', { name: 'Copy room link' })).toBeVisible();
-  await expect(mobileMenu.getByRole('menuitem', { name: 'Netflix night' })).toHaveCount(0);
-  await expect(host.page.getByRole('button', { name: 'Netflix night' })).toHaveCount(0);
+  await expect(mobileMenu.getByRole('menuitem', { name: 'Watch night' })).toHaveCount(0);
+  await expect(host.page.getByRole('button', { name: 'Watch night' })).toHaveCount(0);
 
   await host.context.close();
 });

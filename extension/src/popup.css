@@ -19,8 +19,8 @@ body {
 
 body {
   width: 330px;
-  color: #ffffff;
-  font-family: "Netflix Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: #f4f0e3;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -196,6 +196,125 @@ input:disabled {
   background: #2d2d2d;
 }
 
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #c9c3b2;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: #ffffff;
+}
+
+.site-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #2c2c2c;
+  background: #1b1b1b;
+}
+
+.site-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.site-host {
+  margin: 0;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.site-pill {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #2a2a2a;
+  color: #b3b3b3;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.site-pill[data-state="enabled"] {
+  background: rgba(70, 211, 105, 0.16);
+  color: #8ee8b6;
+}
+
+.site-card .hint {
+  margin: 0;
+}
+
+.site-card .error {
+  margin: 0;
+}
+
+.site-card .secondary {
+  height: 36px;
+}
+
+.site-other {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.site-other__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #2c2c2c;
+  background: #181818;
+}
+
+.site-other__form label {
+  margin: 0;
+}
+
+.site-other__form .code-row input {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.site-other__form .code-row .primary {
+  height: 40px;
+  padding: 0 12px;
+}
+
+.site-other__hint {
+  margin: 0;
+}
+
+.site-other__msg {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-other__msg[data-tone="error"] {
+  color: #ffb3b3;
+}
+
 .primary:disabled,
 .secondary:disabled {
   opacity: 0.5;
@@ -222,7 +341,7 @@ input:disabled {
 
 .eyebrow {
   margin: 0 0 3px;
-  color: #e50914;
+  color: #f0774f;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.1em;

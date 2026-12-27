@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>VibeRooms Netflix Sync</title>
+    <title>VibeRooms Sync</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -11,7 +11,7 @@
       <header class="top">
         <img class="logo" src="icons/icon128.png" alt="" width="36" height="36" aria-hidden="true" />
         <div class="top-text">
-          <h1>Netflix Sync</h1>
+          <h1>VibeRooms Sync</h1>
           <p id="connection" class="connection" data-status="connecting">
             <span class="dot" aria-hidden="true"></span>
             <span id="connection-text">Connecting…</span>
@@ -22,20 +22,33 @@
       <section id="version-notice" class="notice" aria-live="polite" hidden>
         <p class="notice__title">New version <span id="latest-version"></span> is ready</p>
         <p class="notice__hint">
-          Unzip the latest ZIP over your extension folder, then click
-          <strong>Reload</strong> on your extensions page. Your pairing stays.
+          Unzip the new ZIP over your extension folder, click <strong>Reload</strong>, and keep your
+          pairing.
         </p>
         <a id="latest-download" class="notice__link" href="#" target="_blank" rel="noreferrer" hidden>
           Get latest ZIP
         </a>
       </section>
 
+      <section id="site-view" class="site-card" hidden>
+        <div class="site-card__head">
+          <div>
+            <p class="eyebrow">Site access</p>
+            <p id="site-host" class="site-host"></p>
+          </div>
+          <span id="site-status" class="site-pill"></span>
+        </div>
+        <p id="site-hint" class="hint"></p>
+        <p id="site-error" class="error" role="alert" hidden></p>
+        <button id="site-toggle" type="button" class="secondary"></button>
+      </section>
+
       <section id="pairing-view" class="view" hidden>
         <form id="pair-form" novalidate>
           <label for="pair-code">Pairing code</label>
           <p class="hint">
-            In your private VibeRooms room, click <strong>Netflix night</strong> to get a one-time
-            8-character code.
+            Open <strong>Watch night</strong> in your private room to get a one-time 8-character
+            code.
           </p>
           <div class="code-row">
             <input
@@ -64,12 +77,38 @@
           <p id="sync-status" class="meta"></p>
         </div>
         <p class="hint">
-          Open <strong>netflix.com</strong> and start your show. Chat and playback sync live in the
-          Netflix overlay; no VibeRooms tab is needed after pairing.
+          Open <strong>Netflix</strong> or a site you enabled and start watching. Chat and sync live
+          in the overlay — no VibeRooms tab needed.
         </p>
         <p id="paired-error" class="error" role="alert" hidden></p>
         <button id="unpair-btn" type="button" class="secondary">Disconnect</button>
       </section>
+
+      <div class="site-other">
+        <button id="site-other-toggle" type="button" class="link-btn" aria-expanded="false">
+          Enable a different site…
+        </button>
+        <form id="site-other-form" class="site-other__form" hidden novalidate>
+          <label for="site-url">Site link</label>
+          <div class="code-row">
+            <input
+              id="site-url"
+              name="site-url"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="https://example.com/watch"
+            />
+            <button id="site-other-submit" type="submit" class="primary">Enable</button>
+          </div>
+          <p class="hint site-other__hint">
+            Grants access to that site only. Your browser asks you to confirm.
+          </p>
+          <p id="site-other-msg" class="meta site-other__msg" aria-live="polite" hidden></p>
+        </form>
+      </div>
 
       <p class="footnote">
         <span id="extension-version" class="version" hidden></span>

@@ -9,6 +9,12 @@ import type {
   ServerToClientEvents,
 } from '@viberooms/shared';
 import { serverUrl } from './config';
+import {
+  activateGrantedSite,
+  isBuiltinSite,
+  siteOriginFromPattern,
+  unregisterSiteScript,
+} from './siteAccess';
 import { normalizeNetflixCode } from './codes';
 import {
   PORT_NAME,
@@ -500,6 +506,33 @@ chrome.runtime.onConnect.addListener((port) => {
   });
   port.postMessage({ type: 'state', state: publicState() } satisfies PortServerMessage);
 });
+
+// Granting a site's host permission from the popup usually closes the popup
+// before its request callback runs, so register and inject the site's script
+// here as soon as the browser confirms the grant.
+try {
+  chrome.permissions?.onAdded?.addListener((added) => {
+    for (const pattern of added.origins ?? []) {
+      const origin = siteOriginFromPattern(pattern);
+      if (origin && !isBuiltinSite(origin)) void activateGrantedSite(origin);
+    }
+  });
+} catch {
+  // Permission events are optional in partial test/browser environments.
+}
+
+// If the user revokes a site's host permission from browser settings, remove
+// the matching dynamic content-script registration as well.
+try {
+  chrome.permissions?.onRemoved?.addListener((removed) => {
+    for (const pattern of removed.origins ?? []) {
+      const origin = siteOriginFromPattern(pattern);
+      if (origin && !isBuiltinSite(origin)) void unregisterSiteScript(origin);
+    }
+  });
+} catch {
+  // Permission events are optional in partial test/browser environments.
+}
 
 async function init(): Promise<void> {
   storedSession = await loadStoredSession();

@@ -10,8 +10,8 @@ const publicDir = path.resolve(root, '..', 'client', 'public');
 const dist = path.join(root, 'dist');
 const zipPath = path.join(publicDir, EXTENSION_ZIP_FILENAME);
 const serverUrl = (
-  process.env.VIBEROOMS_SERVER_URL ||
-  process.env.VITE_SERVER_URL ||
+  process.env.VIBEROOMS_SERVER_URL?.trim() ||
+  process.env.VITE_SERVER_URL?.trim() ||
   'http://localhost:4000'
 ).replace(/\/+$/, '');
 
@@ -62,8 +62,8 @@ const manifest = JSON.parse(await readFile(path.join(dist, 'manifest.json'), 'ut
 manifest.version = EXTENSION_VERSION;
 await writeFile(path.join(dist, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
-const installNote = `VibeRooms Netflix Sync v${EXTENSION_VERSION}
-========================================
+const installNote = `VibeRooms Sync v${EXTENSION_VERSION}
+===========================
 
 Server: ${serverUrl}
 
@@ -75,13 +75,13 @@ CHROME, EDGE, BRAVE, OPERA (desktop)
    Edge: edge://extensions - Brave: brave://extensions - Opera: opera://extensions
 3. Turn on Developer mode.
 4. Click "Load unpacked" and select this unzipped folder.
-5. Pin "VibeRooms Netflix Sync" from the puzzle-piece menu.
+5. Pin "VibeRooms Sync" from the puzzle-piece menu.
 
 FIREFOX (desktop)
 1. Keep this folder unzipped.
 2. Open about:debugging#/runtime/this-firefox
 3. Click "Load Temporary Add-on..." and choose manifest.json in this folder.
-4. Pin "VibeRooms Netflix Sync" from the extensions menu.
+4. Pin "VibeRooms Sync" from the extensions menu.
 Note: Firefox clears temporary add-ons when it restarts. For a permanent free
 install, sign the extension on addons.mozilla.org, or use Firefox Developer
 Edition / Nightly with signature checks disabled.
@@ -97,11 +97,17 @@ To move to it:
 Your browser keeps the same extension folder, so pairing and settings stay.
 
 THEN PAIR
-1. In a private VibeRooms room, open Netflix night and copy the one-time code.
-2. On netflix.com, open the VibeRooms Netflix Sync popup, enter the code, and press Pair.
-3. Start a movie or episode and open the VibeRooms launcher on Netflix for chat and sync.
-   Keep the VibeRooms tab open if you want voice chat. The code expires after 10 minutes
-   and works once.
+1. In a private VibeRooms room, open Watch night and copy the one-time code.
+2. On Netflix, open the VibeRooms Sync popup, enter the code, and press Pair.
+3. Start a movie or episode and open the VibeRooms Sync launcher on the page for chat
+   and sync. Keep the VibeRooms tab open if you want voice chat. The code expires
+   after 10 minutes and works once.
+
+OTHER SITES
+Netflix works automatically. For another site, open its page, click the VibeRooms Sync
+icon, and click "Enable on this site" (or paste the site link under "Enable a
+different site..."). Your browser asks you to confirm access to that site only, and
+you can click "Disable on this site" later. Then pair or reload the page as usual.
 `;
 await writeFile(path.join(dist, 'INSTALL.txt'), installNote, 'utf8');
 

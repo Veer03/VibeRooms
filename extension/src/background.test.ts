@@ -81,17 +81,84 @@ type PortMessage = Record<string, any>;
 
 let storageData: Record<string, unknown> = {};
 let connectListeners: Array<(port: any) => void> = [];
+let permissionAddedListeners: Array<(permissions: { origins?: string[] }) => void> = [];
+let permissionRemovedListeners: Array<(permissions: { origins?: string[] }) => void> = [];
+let registeredScripts: Array<{
+  id: string;
+  matches: string[];
+  js: string[];
+  runAt?: string;
+  persistAcrossSessions?: boolean;
+}> = [];
+let registeredScriptCalls: unknown[][] = [];
+let injectedScriptCalls: unknown[] = [];
+let tabsForQuery: Array<{ id?: number; url?: string }> = [];
+let tabsQueryCalls: Array<Record<string, unknown>> = [];
+let unregisteredScriptCalls: string[][] = [];
 
 function installChrome(initialStorage: Record<string, unknown> = {}) {
   storageData = { ...initialStorage };
   connectListeners = [];
+  permissionAddedListeners = [];
+  permissionRemovedListeners = [];
+  registeredScripts = [];
+  registeredScriptCalls = [];
+  injectedScriptCalls = [];
+  tabsForQuery = [];
+  tabsQueryCalls = [];
+  unregisteredScriptCalls = [];
   vi.stubGlobal('chrome', {
     runtime: {
-      getManifest: () => ({ name: 'VibeRooms Netflix Sync', version: '0.2.0' }),
+      getManifest: () => ({ name: 'VibeRooms Sync', version: '0.2.0' }),
       onConnect: {
         addListener(callback: (port: any) => void) {
           connectListeners.push(callback);
         },
+      },
+    },
+    tabs: {
+      query(queryInfo: Record<string, unknown>, callback: (tabs: any[]) => void) {
+        tabsQueryCalls.push(queryInfo);
+        callback(tabsForQuery);
+      },
+    },
+    permissions: {
+      onAdded: {
+        addListener(callback: (permissions: { origins?: string[] }) => void) {
+          permissionAddedListeners.push(callback);
+        },
+      },
+      onRemoved: {
+        addListener(callback: (permissions: { origins?: string[] }) => void) {
+          permissionRemovedListeners.push(callback);
+        },
+      },
+    },
+    scripting: {
+      getRegisteredContentScripts(
+        _filter: Record<string, never>,
+        callback: (scripts: any[]) => void,
+      ) {
+        callback([...registeredScripts]);
+      },
+      registerContentScripts(scripts: any[], callback?: () => void) {
+        registeredScriptCalls.push(scripts);
+        registeredScripts.push(...scripts);
+        callback?.();
+      },
+      executeScript(
+        injection: { target: { tabId: number }; files: string[] },
+        callback?: () => void,
+      ) {
+        injectedScriptCalls.push(injection);
+        callback?.();
+      },
+      unregisterContentScripts(
+        filter: { ids: string[] },
+        callback?: () => void,
+      ) {
+        unregisteredScriptCalls.push(filter.ids);
+        callback?.();
       },
     },
     storage: {
@@ -221,7 +288,7 @@ function pairSuccess(socket: FakeSocket, code: string, extra: Record<string, unk
   });
 }
 
-describe('Netflix Sync background worker', () => {
+describe('VibeRooms Sync background worker', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     storageData = {};
@@ -629,5 +696,53 @@ describe('Netflix Sync background worker', () => {
       'This pairing expired. Get a fresh code from the private room',
     );
     expect(storageData[storedSessionKey]).toBeUndefined();
+  });
+
+  it('registers and injects a dynamic site script when its host permission is granted', async () => {
+    const { siteScriptId } = await import('./siteAccess');
+    await loadBackground();
+    expect(permissionAddedListeners).toHaveLength(1);
+    tabsForQuery = [
+      { id: 21, url: 'https://example.com/watch' },
+      { id: 22, url: 'https://example.com/episode' },
+    ];
+
+    permissionAddedListeners[0]?.({ origins: ['https://example.com/*'] });
+    permissionAddedListeners[0]?.({
+      origins: ['https://www.netflix.com/*', '<all_urls>', 'https://*/*'],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(registeredScriptCalls).toEqual([
+      [
+        {
+          id: siteScriptId('https://example.com'),
+          matches: ['https://example.com/*'],
+          js: ['content.js'],
+          runAt: 'document_idle',
+          persistAcrossSessions: true,
+        },
+      ],
+    ]);
+    expect(tabsQueryCalls).toEqual([{ url: ['https://example.com/*'] }]);
+    expect(injectedScriptCalls).toEqual([
+      { target: { tabId: 21 }, files: ['content.js'] },
+      { target: { tabId: 22 }, files: ['content.js'] },
+    ]);
+  });
+
+  it('unregisters a dynamic site script when its host permission is revoked', async () => {
+    const { siteScriptId } = await import('./siteAccess');
+    await loadBackground();
+    expect(permissionRemovedListeners).toHaveLength(1);
+
+    permissionRemovedListeners[0]?.({ origins: ['https://example.com/*'] });
+    permissionRemovedListeners[0]?.({
+      origins: ['https://www.netflix.com/*', '<all_urls>'],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(unregisteredScriptCalls).toEqual([[siteScriptId('https://example.com')]]);
   });
 });

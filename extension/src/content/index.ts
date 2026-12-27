@@ -1,4 +1,5 @@
 import { NetflixOverlay } from '../overlay';
+import { chromeOverlaySizeStore } from '../overlaySize';
 import {
   PORT_NAME,
   type ExtensionPublicState,
@@ -27,6 +28,7 @@ function main(): void {
 
   const overlay = new NetflixOverlay({
     recents: chromeRecentsStore(),
+    sizeStore: chromeOverlaySizeStore(),
     onSendChat: (body) => send({ type: 'chat:send', body }),
   });
 

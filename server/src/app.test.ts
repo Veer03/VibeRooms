@@ -64,7 +64,7 @@ describe('GET /health', () => {
     expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('allows Chrome and Firefox extension origins for the Netflix Sync extension', async () => {
+  it('allows Chrome and Firefox extension origins for the VibeRooms Sync extension', async () => {
     const app = createApp();
     for (const origin of [
       'chrome-extension://abcdefghijklmnopabcdefghijklmnop',

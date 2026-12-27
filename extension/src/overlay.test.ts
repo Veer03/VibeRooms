@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, RoomMember } from '@viberooms/shared';
 import { NetflixOverlay } from './overlay';
+import type { OverlaySize, OverlaySizeStore } from './overlaySize';
 import type { ExtensionPublicState } from './protocol';
 
 const members: RoomMember[] = [
@@ -19,7 +20,7 @@ function makeState(overrides: Partial<ExtensionPublicState> = {}): ExtensionPubl
   return {
     connection: 'connected',
     serverUrl: 'http://localhost:4000',
-    extensionVersion: '0.2.0',
+    extensionVersion: '0.3.0',
     latestVersion: null,
     downloadUrl: null,
     clockOffsetMs: 0,
@@ -74,7 +75,7 @@ describe('NetflixOverlay', () => {
     vi.useRealTimers();
   });
 
-  function createOverlay(initialRecents: string[] = []) {
+  function createOverlay(initialRecents: string[] = [], sizeStore?: OverlaySizeStore) {
     let recents = [...initialRecents];
     const recentsStore = {
       load: vi.fn(async () => [...recents]),
@@ -82,7 +83,11 @@ describe('NetflixOverlay', () => {
         recents = [...list];
       }),
     };
-    const overlay = new NetflixOverlay({ onSendChat: sendChat, recents: recentsStore });
+    const overlay = new NetflixOverlay({
+      onSendChat: sendChat,
+      recents: recentsStore,
+      sizeStore,
+    });
     overlays.push(overlay);
     overlay.mount();
     return { overlay, recentsStore, getRecents: () => recents };
@@ -105,7 +110,7 @@ describe('NetflixOverlay', () => {
     const launcher = inShadow<HTMLButtonElement>(overlay, '.vr-launcher');
     expect(launcher.hidden).toBe(false);
     expect(launcher.getAttribute('aria-expanded')).toBe('false');
-    expect(launcher.textContent).toContain('Netflix night');
+    expect(launcher.textContent).toContain('VibeRooms Sync');
 
     const pairing = inShadow<HTMLElement>(overlay, '.vr-pairing');
     const paired = inShadow<HTMLElement>(overlay, '.vr-paired');
@@ -296,7 +301,7 @@ describe('NetflixOverlay', () => {
     );
     expect(badge.hidden).toBe(false);
     expect(badge.textContent).toBe('1');
-    expect(launcher.getAttribute('aria-label')).toBe('Open Netflix night chat (1 unread)');
+    expect(launcher.getAttribute('aria-label')).toBe('Open VibeRooms Sync chat (1 unread)');
 
     overlay.setState(
       makeState({
@@ -316,7 +321,7 @@ describe('NetflixOverlay', () => {
     // Opening clears the badge and focuses the composer.
     launcher.click();
     expect(badge.hidden).toBe(true);
-    expect(launcher.getAttribute('aria-label')).toBe('Open Netflix night chat');
+    expect(launcher.getAttribute('aria-label')).toBe('Open VibeRooms Sync chat');
 
     // Messages that arrive while the panel is open do not raise the badge.
     overlay.setState(
@@ -345,7 +350,7 @@ describe('NetflixOverlay', () => {
     );
     expect(badge.hidden).toBe(false);
     expect(badge.textContent).toBe('9+');
-    expect(launcher.getAttribute('aria-label')).toBe('Open Netflix night chat (10 unread)');
+    expect(launcher.getAttribute('aria-label')).toBe('Open VibeRooms Sync chat (10 unread)');
 
     // Empty state copy.
     const fresh = createOverlay().overlay;
@@ -505,5 +510,304 @@ describe('NetflixOverlay', () => {
     } finally {
       delete (document as unknown as { fullscreenElement?: unknown }).fullscreenElement;
     }
+  });
+
+  it('uses the dark-tile brand mark and shows the room member count in the launcher chip', () => {
+    const { overlay } = createOverlay();
+    const launcherLogo = inShadow<SVGSVGElement>(overlay, '.vr-launcher .vr-logo svg');
+    const headerLogo = inShadow<SVGSVGElement>(overlay, '.vr-header .vr-logo svg');
+    expect(launcherLogo.getAttribute('viewBox')).toBe('0 0 48 48');
+    expect(headerLogo.getAttribute('viewBox')).toBe('0 0 48 48');
+    for (const logo of [launcherLogo, headerLogo]) {
+      expect(logo.querySelector('path[stroke="#f4f0e3"]')).not.toBeNull();
+      expect(logo.querySelector('path[fill="#f0774f"]')).not.toBeNull();
+    }
+
+    const chip = inShadow<HTMLElement>(overlay, '.vr-chip');
+    const count = inShadow<HTMLElement>(overlay, '.vr-chip-count');
+    expect(chip.hidden).toBe(true);
+    expect(chip.querySelector('svg')).not.toBeNull();
+
+    overlay.setState(makeState({ session, members }));
+    expect(chip.hidden).toBe(false);
+    expect(count.textContent).toBe('2');
+    expect(chip.title).toBe('2 members in room');
+
+    overlay.setState(makeState({ session, members: members.slice(0, 1) }));
+    expect(count.textContent).toBe('1');
+    expect(chip.title).toBe('1 member in room');
+
+    overlay.setState(makeState());
+    expect(chip.hidden).toBe(true);
+  });
+
+  it('groups consecutive bubbles, right-aligns own messages, and appends without replacing old nodes', () => {
+    const { overlay } = createOverlay();
+    const initial = [
+      message('m1', { userId: 'guest-2', nickname: 'Sam', body: 'hi', createdAt: 1_000 }),
+      message('m2', { userId: 'guest-2', nickname: 'Sam', body: 'there', createdAt: 2_000 }),
+      message('m3', { userId: 'guest-1', nickname: 'Veer', body: 'hey', createdAt: 3_000 }),
+      message('m4', { userId: 'guest-2', nickname: 'Sam', body: 'yo', createdAt: 4_000 }),
+    ];
+    overlay.setState(makeState({ session, members, messages: initial }));
+    const messagesEl = inShadow<HTMLElement>(overlay, '.vr-messages');
+    expect(messagesEl.querySelectorAll('.vr-message--own')).toHaveLength(1);
+    expect(messagesEl.querySelectorAll('.vr-message--other')).toHaveLength(3);
+    expect(messagesEl.querySelectorAll('.vr-message-meta')).toHaveLength(2);
+    const rows = Array.from(messagesEl.querySelectorAll<HTMLElement>('.vr-message'));
+    expect(rows[1]?.classList.contains('vr-message--cont')).toBe(true);
+    expect(rows[1]?.querySelector('.vr-message-meta')).toBeNull();
+    // Own messages never show the sender name.
+    expect(rows[2]?.querySelector('.vr-message-meta')).toBeNull();
+
+    const firstBody = messagesEl.querySelector('.vr-message-body');
+    const m5 = message('m5', {
+      userId: 'guest-2',
+      nickname: 'Sam',
+      body: 'again',
+      createdAt: 5_000,
+    });
+    overlay.setState(makeState({ session, members, messages: [...initial, m5] }));
+    expect(messagesEl.querySelector('.vr-message-body')).toBe(firstBody);
+    const latestRow = messagesEl.querySelector<HTMLElement>('[data-message-id="m5"]');
+    expect(latestRow?.classList.contains('vr-message--cont')).toBe(true);
+    expect(latestRow?.querySelector('.vr-message-meta')).toBeNull();
+    expect(messagesEl.querySelectorAll('.vr-message-meta')).toHaveLength(2);
+
+    // A system line renders as a pill and breaks the sender grouping.
+    const withSystem = [
+      ...initial,
+      m5,
+      message('m6', {
+        body: 'Sam left the room',
+        system: true,
+        nickname: 'System',
+        createdAt: 6_000,
+      }),
+      message('m7', {
+        userId: 'guest-2',
+        nickname: 'Sam',
+        body: 'back',
+        createdAt: 7_000,
+      }),
+    ];
+    overlay.setState(makeState({ session, members, messages: withSystem }));
+    const pill = inShadow<HTMLElement>(overlay, '.vr-sys-pill');
+    expect(pill.textContent).toBe('Sam left the room');
+    const backRow = messagesEl.querySelector<HTMLElement>('[data-message-id="m7"]');
+    expect(backRow?.classList.contains('vr-message--start')).toBe(true);
+    expect(backRow?.querySelector('.vr-message-meta')?.textContent).toBe('Sam');
+  });
+
+  it('keeps the reader position and shows a jump pill when new messages arrive while scrolled up', () => {
+    const { overlay } = createOverlay();
+    const initial = [message('m1', { body: 'one' }), message('m2', { body: 'two' })];
+    overlay.setState(makeState({ session, members, messages: initial }));
+    const messagesEl = inShadow<HTMLElement>(overlay, '.vr-messages');
+    const jump = inShadow<HTMLButtonElement>(overlay, '.vr-jump');
+    let scrollTop = 0;
+    Object.defineProperty(messagesEl, 'clientHeight', { configurable: true, get: () => 200 });
+    Object.defineProperty(messagesEl, 'scrollHeight', {
+      configurable: true,
+      get: () => 360 + messagesEl.querySelectorAll('.vr-message').length * 40,
+    });
+    Object.defineProperty(messagesEl, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+
+    // Scroll up to read history; a new message must not yank the viewport.
+    scrollTop = 0;
+    expect(jump.hidden).toBe(true);
+    overlay.setState(
+      makeState({ session, members, messages: [...initial, message('m3', { body: 'three' })] }),
+    );
+    expect(jump.hidden).toBe(false);
+    expect(scrollTop).toBe(0);
+
+    jump.click();
+    expect(jump.hidden).toBe(true);
+    expect(scrollTop).toBe(messagesEl.scrollHeight);
+
+    // When already near the bottom, a new message keeps the chat pinned there.
+    scrollTop = messagesEl.scrollHeight - 200 - 20;
+    overlay.setState(
+      makeState({
+        session,
+        members,
+        messages: [...initial, message('m3', { body: 'three' }), message('m4', { body: 'four' })],
+      }),
+    );
+    expect(jump.hidden).toBe(true);
+    expect(scrollTop).toBe(messagesEl.scrollHeight);
+
+    // Jump pill hides once the user scrolls back to the bottom.
+    scrollTop = 0;
+    overlay.setState(
+      makeState({
+        session,
+        members,
+        messages: [
+          ...initial,
+          message('m3', { body: 'three' }),
+          message('m4', { body: 'four' }),
+          message('m5', { body: 'five' }),
+        ],
+      }),
+    );
+    expect(jump.hidden).toBe(false);
+    scrollTop = messagesEl.scrollHeight;
+    messagesEl.dispatchEvent(new Event('scroll'));
+    expect(jump.hidden).toBe(true);
+  });
+
+  it('shows a timed message peek while minimized for incoming and own messages', () => {
+    vi.useFakeTimers();
+    const { overlay } = createOverlay();
+    const seed = [message('m1', { userId: 'guest-2', nickname: 'Sam', body: 'seed' })];
+    overlay.setState(makeState({ session, members, messages: seed }));
+    const collapseBtn = inShadow<HTMLButtonElement>(overlay, 'button[aria-label="Collapse chat"]');
+    collapseBtn.click();
+
+    const peek = inShadow<HTMLButtonElement>(overlay, '.vr-peek');
+    const sender = inShadow<HTMLElement>(overlay, '.vr-peek-sender');
+    const body = inShadow<HTMLElement>(overlay, '.vr-peek-body');
+    const badge = inShadow<HTMLElement>(overlay, '.vr-badge');
+    const panel = inShadow<HTMLElement>(overlay, '.vr-panel');
+    expect(peek.hidden).toBe(true);
+
+    const incoming = [
+      ...seed,
+      message('m2', {
+        userId: 'guest-2',
+        nickname: 'Sam',
+        body: 'starting episode 3',
+        createdAt: 2_000,
+      }),
+    ];
+    overlay.setState(makeState({ session, members, messages: incoming }));
+    expect(peek.hidden).toBe(false);
+    expect(sender.textContent).toBe('Sam');
+    expect(body.textContent).toBe('starting episode 3');
+    expect(badge.textContent).toBe('1');
+    vi.advanceTimersByTime(4_999);
+    expect(peek.hidden).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(peek.hidden).toBe(true);
+
+    // Own messages echoed back while minimized peek too, without raising unread.
+    const withOwn = [
+      ...incoming,
+      message('m3', {
+        userId: 'guest-1',
+        nickname: 'Veer',
+        body: 'my sent text',
+        createdAt: 3_000,
+      }),
+    ];
+    overlay.setState(makeState({ session, members, messages: withOwn }));
+    expect(peek.hidden).toBe(false);
+    expect(sender.textContent).toBe('You');
+    expect(body.textContent).toBe('my sent text');
+    expect(badge.textContent).toBe('1');
+
+    peek.click();
+    expect(panel.hidden).toBe(false);
+    expect(peek.hidden).toBe(true);
+    expect(badge.hidden).toBe(true);
+
+    // Own message peek also auto-hides.
+    collapseBtn.click();
+    overlay.setState(
+      makeState({
+        session,
+        members,
+        messages: [
+          ...withOwn,
+          message('m4', {
+            userId: 'guest-1',
+            nickname: 'Veer',
+            body: 'one more',
+            createdAt: 4_000,
+          }),
+        ],
+      }),
+    );
+    expect(peek.hidden).toBe(false);
+    expect(sender.textContent).toBe('You');
+    vi.advanceTimersByTime(5_000);
+    expect(peek.hidden).toBe(true);
+  });
+
+  it('resizes the panel with a top-left drag, clamps to the viewport, persists, restores, and resets', async () => {
+    let savedSize: OverlaySize | null = null;
+    const sizeStore: OverlaySizeStore = {
+      load: vi.fn(async () => (savedSize ? { ...savedSize } : null)),
+      save: vi.fn((size: OverlaySize | null) => {
+        savedSize = size ? { ...size } : null;
+      }),
+    };
+    const { overlay } = createOverlay([], sizeStore);
+    await Promise.resolve();
+    await Promise.resolve();
+    const panel = inShadow<HTMLElement>(overlay, '.vr-panel');
+    const handle = inShadow<HTMLButtonElement>(overlay, '.vr-resize');
+
+    handle.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: 500,
+        clientY: 500,
+      }),
+    );
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 460, clientY: 470 }));
+    expect(panel.style.width).toBe('380px');
+    expect(panel.style.height).toBe('510px');
+    expect(sizeStore.save).not.toHaveBeenCalled();
+    window.dispatchEvent(new MouseEvent('pointerup'));
+    expect(sizeStore.save).toHaveBeenCalledWith({ width: 380, height: 510 });
+    expect(savedSize).toEqual({ width: 380, height: 510 });
+
+    // Dragging far past the edges clamps to the viewport and minimum size.
+    const maxWidth = window.innerWidth - 32;
+    const maxHeight = window.innerHeight - 32;
+    handle.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: 500,
+        clientY: 500,
+      }),
+    );
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: -2000, clientY: -2000 }));
+    expect(panel.style.width).toBe(`${maxWidth}px`);
+    expect(panel.style.height).toBe(`${maxHeight}px`);
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 5000, clientY: 5000 }));
+    expect(panel.style.width).toBe('300px');
+    expect(panel.style.height).toBe('340px');
+    window.dispatchEvent(new MouseEvent('pointerup'));
+    expect(savedSize).toEqual({ width: 300, height: 340 });
+
+    // Double-clicking the handle resets to the CSS default and clears the saved size.
+    handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    expect(panel.style.width).toBe('');
+    expect(panel.style.height).toBe('');
+    expect(savedSize).toBeNull();
+
+    // A saved size (even an oversized one) is restored clamped on mount.
+    savedSize = { width: 2000, height: 1000 };
+    const second = createOverlay([], sizeStore).overlay;
+    expect(panel.style.width).toBe('');
+    await Promise.resolve();
+    await Promise.resolve();
+    const secondPanel = inShadow<HTMLElement>(second, '.vr-panel');
+    expect(secondPanel.style.width).toBe(`${maxWidth}px`);
+    expect(secondPanel.style.height).toBe(`${maxHeight}px`);
   });
 });

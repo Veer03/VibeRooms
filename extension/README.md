@@ -1,9 +1,10 @@
-# VibeRooms Netflix Sync extension
+# VibeRooms Sync extension
 
 Cross-browser (Chrome, Edge, Brave, Opera, Firefox) companion extension for private
-VibeRooms rooms. It adds a Netflix-styled chat/emoji overlay on `netflix.com` and keeps
-playback in sync with the paired private room. Voice stays in the VibeRooms tab; once
-paired, the tab can be closed.
+VibeRooms rooms. It adds a chat/emoji overlay on `netflix.com` out of the box, and on
+other sites the user explicitly enables from the popup, while keeping playback in sync
+with the paired private room. Voice stays in the VibeRooms tab; once paired, the tab
+can be closed.
 
 ## Build
 
@@ -18,7 +19,7 @@ The build writes:
 - `extension/dist/` — the unpacked extension (`manifest.json` at the root). The build
   stamps `EXTENSION_VERSION` from `shared/src/extension.ts` into the manifest.
 - `client/public/viberooms-netflix-sync.zip` — the same files zipped at the archive root,
-  including `INSTALL.txt`. The client's **Netflix night** dialog serves this ZIP from
+  including `INSTALL.txt`. The client's **Watch night** dialog serves this ZIP from
   `/viberooms-netflix-sync.zip` so anyone can sideload it for free (no Chrome Web Store
   fee or account). The ZIP is generated and gitignored; `npm run dev`, `npm run build`,
   and `npm run test:e2e` rebuild it automatically before the client starts.
@@ -43,7 +44,7 @@ full AMO and Edge submission steps, listing copy, and store assets.
 ## Version and the new-version notice
 
 - `EXTENSION_VERSION` in `shared/src/extension.ts` is the single source of truth
-  (currently `0.2.0`). The extension build stamps it into `manifest.json`; the client
+  (currently `0.3.0`). The extension build stamps it into `manifest.json`; the client
   guide/landing page read it through `@viberooms/shared`; the server reports it as
   `latestVersion`.
 - The popup footer shows the installed version (read from the running manifest). On every
@@ -72,21 +73,21 @@ full AMO and Edge submission steps, listing copy, and store assets.
   closes. A permanent unsigned build needs Firefox Developer Edition / Nightly with
   signature checks disabled, or a free signature on addons.mozilla.org.
 
-The same steps (with a download button) live in the app under **Netflix night → How to
-install** and inside the ZIP's `INSTALL.txt`. The **Netflix night** entry point is hidden
+The same steps (with a download button) live in the app under **Watch night → How to
+install** and inside the ZIP's `INSTALL.txt`. The **Watch night** entry point is hidden
 on mobile/tablet-sized screens since mobile browsers can't load extensions; use a laptop
 or desktop browser (the desktop room header shows it at `lg` and up).
 
 The manifest contains both `background.service_worker` (Chrome/Edge) and
 `background.scripts` (Firefox), plus `browser_specific_settings.gecko` for Firefox.
 Each browser may warn about the other's background key; that is expected. After
-rebuilding, reload the extension and refresh the Netflix tab so the updated content
-script is injected.
+rebuilding, reload the extension and refresh the Netflix or enabled-site tab so the
+updated content script is injected.
 
 ## Pair and watch
 
-1. In a **private** VibeRooms room, click **Netflix night** and copy the one-time code.
-2. Click the **VibeRooms Netflix Sync** toolbar icon, enter the code, and press **Pair**.
+1. In a **private** VibeRooms room, click **Watch night** and copy the one-time code.
+2. Click the **VibeRooms Sync** toolbar icon, enter the code, and press **Pair**.
    The code expires after 10 minutes and works only once.
 3. Open a movie or episode on Netflix. The overlay launcher appears in the corner; open
    it to chat, use emojis, and see playback sync status.
@@ -95,8 +96,45 @@ script is injected.
 5. Use **Disconnect** in the popup to leave the paired session. Keep the VibeRooms tab
    open if you want voice; playback and chat keep working without it.
 
-The extension requests only the `storage` permission (pairing session and recent emoji)
-and has no remote code. Chat, pairing, and sync run over a WebSocket from the extension
+## Other sites (user-enabled)
+
+Netflix needs no setup. For any other http(s) site, the user opts in per site:
+
+1. Open the site in a desktop tab and click the **VibeRooms Sync** toolbar icon.
+2. In the popup's **Site access** card, click **Enable on this site** — or use
+   **Enable a different site…** and paste a site link (e.g.
+   `https://example.com/watch`). The link is reduced to its scheme and hostname, and
+   the browser asks you to confirm access to that site only. The prompt normally
+   closes the popup.
+3. Once you confirm, the background worker registers the bundled `content.js` for that
+   origin and injects it into any matching open tabs, so the overlay appears without a
+   reload. Future loads pick it up automatically. The normal pairing UI works
+   unchanged. (If a browser keeps the popup open, the popup performs the same
+   registration and injection as a fallback.)
+4. Click **Disable on this site** to unregister the script and drop the permission.
+   Revoking site access from the browser's extension settings is also cleaned up by the
+   background worker (`permissions.onRemoved`). Reload an already-open tab after
+   enabling or disabling so the overlay loads or disappears.
+
+The content script runs in the top frame only. Sites that only expose a `<video>`
+inside a cross-origin iframe (or use a non-HTML5 player) won't have a controllable
+player yet; no extra permissions are requested for those frames.
+
+## Permissions
+
+The minimal permission set is:
+
+- `storage` — pairing session, recent emoji, and chat panel size.
+- `activeTab` — read the current tab's URL when the popup opens so it can offer to
+  enable that site. No background tab history is collected.
+- `scripting` — register the bundled `content.js` for user-enabled origins and inject
+  it into the current tab after enabling.
+- `content_scripts` for `https://www.netflix.com/*` — the built-in Netflix experience.
+- `optional_host_permissions` for `http://*/*` and `https://*/*` — not granted at
+  install time. The browser prompts for one origin only when the user clicks
+  **Enable on this site** or submits a site link in the popup.
+
+No remote code is loaded. Chat, pairing, and sync run over a WebSocket from the extension
 background worker to the VibeRooms server.
 
 ## Store assets

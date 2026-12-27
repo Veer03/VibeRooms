@@ -110,15 +110,15 @@ const STEPS = [
 const NETFLIX_STEPS = [
   {
     title: 'Open a private room',
-    body: 'Make a private room on a laptop or desktop and open Netflix night.',
+    body: 'Create one on desktop, then open Watch night.',
   },
   {
     title: 'Add the free extension',
-    body: 'Download the sideload ZIP, unzip it, and load it in Chrome, Edge, or Firefox.',
+    body: 'Unzip the ZIP and load it in Chrome, Edge, or Firefox.',
   },
   {
     title: 'Pair and press play',
-    body: 'Enter the one-time code on netflix.com. Play, pause, and seek stay together.',
+    body: 'Enter the code on Netflix or a site you enable. Play, pause, and seek stay in sync.',
   },
 ];
 
@@ -126,7 +126,7 @@ const NETFLIX_HIGHLIGHTS = [
   'Private rooms only',
   'Free sideload ZIP',
   'Chat + playback sync',
-  'Desktop browsers',
+  'Works on sites you enable',
 ];
 
 export default function LandingPage() {
@@ -245,7 +245,7 @@ export default function LandingPage() {
               Live rooms
             </a>
             <a href="#netflix" className="rounded-full px-3 py-1.5 transition-colors hover:bg-surface-2 hover:text-ink">
-              Netflix Sync
+              VibeRooms Sync
             </a>
             <a href="#how" className="rounded-full px-3 py-1.5 transition-colors hover:bg-surface-2 hover:text-ink">
               How it works
@@ -486,7 +486,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Netflix Sync */}
+        {/* VibeRooms Sync */}
         <section
           id="netflix"
           aria-labelledby="netflix-heading"
@@ -501,20 +501,26 @@ export default function LandingPage() {
               <div>
                 <MaskReveal>
                   <p className="vr-eyebrow inline-flex items-center gap-2">
-                    <Icon name="theater" size={14} /> Netflix night · Desktop extension
+                    <Icon name="theater" size={14} /> Watch night · Desktop extension
                   </p>
                   <h2
                     id="netflix-heading"
                     className="mt-3 text-balance text-[clamp(2rem,4.2vw,3.1rem)] font-semibold leading-[1.05] tracking-[-0.03em]"
                   >
-                    Netflix together, even when you&apos;re apart.
+                    Watch together, even when you&apos;re apart.
                   </h2>
-                  <p className="mt-4 max-w-xl text-muted">
-                    Pair the free{' '}
-                    <strong className="font-medium text-ink">VibeRooms Netflix Sync</strong>{' '}
-                    extension with a private room and watch the same movie or episode in step. Play,
-                    pause, and seek sync on netflix.com, while chat and emoji reactions sit in a
-                    Netflix overlay. Voice stays in your VibeRooms tab.
+                  <p className="mt-4 max-w-xl space-y-1.5 text-muted">
+                    <span className="block">
+                      Pair the free{' '}
+                      <strong className="font-medium text-ink">VibeRooms Sync</strong> extension
+                      with a private room.
+                    </span>
+                    <span className="block">
+                      Watch the same movie or episode in step on Netflix or any site you enable.
+                    </span>
+                    <span className="block">
+                      Chat and emoji live in the overlay. Voice stays in your VibeRooms tab.
+                    </span>
                   </p>
                 </MaskReveal>
 
@@ -535,7 +541,7 @@ export default function LandingPage() {
                     to="/rooms?create=1"
                     className="btn btn-primary justify-center"
                   >
-                    Start a Netflix night
+                    Start a watch night
                     <Icon name="arrowRight" size={16} />
                   </Link>
                   <span className="text-xs leading-relaxed text-faint">
@@ -550,7 +556,7 @@ export default function LandingPage() {
                 viewport={{ once: true, margin: '-60px' }}
                 transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1] }}
                 role="img"
-                aria-label="Preview of the Netflix night overlay: a private room pairing code, chat messages, and playback sync"
+                aria-label="Preview of the Watch night overlay: a private room pairing code, chat messages, and playback sync"
                 className="mx-auto w-full max-w-[25rem] lg:mx-0 lg:justify-self-end"
               >
                 <div className="relative overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#141414] p-4 text-white shadow-[0_28px_70px_-32px_rgba(0,0,0,0.7)] sm:p-5">
@@ -564,10 +570,10 @@ export default function LandingPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-[#e5a27e]">
-                        VibeRooms for Netflix
+                        VibeRooms Sync
                       </p>
                       <p className="font-display text-lg font-semibold leading-tight">
-                        Netflix night
+                        Watch night
                       </p>
                     </div>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1f7a55]/30 px-2.5 py-1 text-[0.66rem] font-semibold text-[#8ee8b6]">
@@ -639,7 +645,7 @@ export default function LandingPage() {
                   Three small steps to a full room.
                 </h2>
                 <p className="mt-4 max-w-md text-muted">
-                  No sign-up for rooms — just a link. Netflix night adds a free desktop extension
+                  No sign-up for rooms — just a link. Watch night adds a free desktop extension
                   when you want it.
                 </p>
               </MaskReveal>

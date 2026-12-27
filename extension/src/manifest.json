@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "VibeRooms Netflix Sync",
-  "version": "0.2.0",
-  "description": "Sync Netflix playback and chat with your private VibeRooms room.",
-  "permissions": ["storage"],
+  "name": "VibeRooms Sync",
+  "version": "0.3.0",
+  "description": "Sync playback and chat with your private VibeRooms room on Netflix and sites you enable.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -15,7 +16,7 @@
     "scripts": ["background.js"]
   },
   "action": {
-    "default_title": "VibeRooms Netflix Sync",
+    "default_title": "VibeRooms Sync",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

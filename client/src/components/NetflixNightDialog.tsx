@@ -104,7 +104,7 @@ export default function NetflixNightDialog({
         <p className="text-xs font-medium uppercase tracking-[0.14em] text-faint">Pairing code</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <output
-            aria-label="Netflix pairing code"
+            aria-label="Watch night pairing code"
             className={`font-mono text-[1.75rem] font-semibold tracking-[0.18em] text-ink ${
               expired ? 'line-through opacity-50' : ''
             }`}
@@ -122,7 +122,7 @@ export default function NetflixNightDialog({
         </div>
         <p className="mt-2 text-xs text-muted" aria-live="polite">
           {expired
-            ? 'This code expired. Generate a new one to pair.'
+            ? 'This code expired. Generate a new one.'
             : `Single use · expires in ${formatRemaining(remainingMs)}`}
         </p>
       </div>
@@ -134,11 +134,11 @@ export default function NetflixNightDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={installing ? 'Install Netflix Sync' : 'Netflix night'}
+      title={installing ? 'Install VibeRooms Sync' : 'Watch night'}
       subtitle={
         installing
           ? 'Free sideload install — no browser store account or fee.'
-          : 'Watch Netflix in sync from this private room.'
+          : 'Watch in sync on Netflix or any site you enable.'
       }
     >
       {installing ? (
@@ -163,13 +163,13 @@ export default function NetflixNightDialog({
           <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
             <div className="mb-3">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">
-                VibeRooms for Netflix
+                VibeRooms Sync
               </p>
               <h3 className="mt-1 font-display text-lg font-semibold text-ink">
                 Get the browser extension
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-muted">
-                Install once, then pair here with the one-time code below.
+                Install once, then pair with the code below.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -183,14 +183,13 @@ export default function NetflixNightDialog({
               </button>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              Free sideload install for Chrome, Edge, Brave, Opera, and Firefox on desktop. No
-              browser store account needed.
+              Free sideload for Chrome, Edge, Brave, Opera, and Firefox on desktop.
             </p>
           </section>
 
           <p className="text-muted">
-            Open <span className="font-medium text-ink">{roomName}</span> on Netflix with the Netflix
-            Sync extension. Chat moves to the Netflix overlay; voice stays in this VibeRooms tab.
+            Open <span className="font-medium text-ink">{roomName}</span> on Netflix or a site you
+            enable. Chat moves to the overlay; voice stays in this VibeRooms tab.
           </p>
 
           {loading && (
@@ -223,17 +222,20 @@ export default function NetflixNightDialog({
 
           <ol className="list-decimal space-y-1.5 pl-5 text-muted marker:font-semibold marker:text-accent">
             <li>
-              Install the <span className="font-medium text-ink">Netflix Sync</span> extension once
-              with <span className="font-medium text-ink">How to install</span>.
+              Install the <span className="font-medium text-ink">VibeRooms Sync</span> extension
+              once.
             </li>
-            <li>Open Netflix, click the extension icon, enter this code, and press Pair.</li>
+            <li>
+              Open Netflix or an enabled site. Click the extension icon, enter this code, and press
+              Pair.
+            </li>
             <li>Start the movie or episode. Everyone paired can pause or seek together.</li>
           </ol>
 
           {code && (
             <p className="text-xs text-faint">
-              Private rooms only. Codes are one-time and last 10 minutes. No VibeRooms password or
-              open VibeRooms tab needed after pairing.
+              Private rooms only. Codes last 10 minutes. No open VibeRooms tab needed after
+              pairing.
             </p>
           )}
 
