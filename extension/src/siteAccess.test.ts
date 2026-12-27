@@ -56,6 +56,7 @@ function installChromeMock(options: {
   const state = {
     granted: options.granted ?? false,
     requestGrant: options.requestGrant ?? true,
+    requestCalls: [] as string[][],
     removeResult: options.removeResult ?? true,
     removeCalls: [] as string[][],
     registerCalls: [] as RegisteredScript[][],
@@ -96,6 +97,7 @@ function installChromeMock(options: {
         );
       },
       request: (_details: { origins: string[] }, callback: (granted: boolean) => void) => {
+        state.requestCalls.push(_details.origins);
         if (state.requestGrant) {
           for (const pattern of _details.origins) grantedPatterns.add(pattern);
           state.granted = true;
@@ -442,6 +444,25 @@ describe('site access chrome wrappers', () => {
     });
   });
 
+  it('requests the embedded player permission synchronously before awaiting anything', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com'],
+    });
+    const pending = enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 9,
+    });
+    // No await has happened yet: the permission call must already be in flight.
+    expect(state.requestCalls).toEqual([['https://player.example/*']]);
+    await expect(pending).resolves.toEqual({ ok: true, error: null });
+    expect(state.executeCalls).toEqual([
+      { target: { tabId: 9, allFrames: true }, files: ['content.js'] },
+    ]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'https://player.example': ['https://example.com'],
+    });
+  });
+
   it('drops the link when the embedded player permission is denied', async () => {
     const state = installChromeMock({
       grantedOrigins: ['https://example.com'],
@@ -531,6 +552,7 @@ describe('site access chrome wrappers', () => {
     const embedded = await enableEmbeddedPlayerAccess('https://player.example', {
       parentOrigin: 'https://example.com',
       tabId: 1,
+      standalone: true,
     });
     expect(embedded).toEqual({ ok: true, error: null });
     expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY] ?? {}).toEqual({});

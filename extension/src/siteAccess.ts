@@ -408,23 +408,30 @@ export async function enableSiteAccess(
  */
 export async function enableEmbeddedPlayerAccess(
   playerOrigin: string,
-  context: { parentOrigin: string; tabId?: number },
+  context: { parentOrigin: string; tabId?: number; standalone?: boolean },
 ): Promise<SiteActionResult> {
   const player = parseSiteOrigin(playerOrigin);
   const parent = parseSiteOrigin(context.parentOrigin);
   if (!player || !parent) return { ok: false, error: 'Could not read that player site.' };
   if (isBuiltinSite(player)) return { ok: true, error: null };
 
-  const alreadyPermitted = await hasSitePermission(player);
-  const links = await readEmbeddedPlayerLinks();
-  const standalone = alreadyPermitted && !(links[player]?.length);
-  if (!standalone) await addEmbeddedPlayerLink(player, parent);
-
+  const standalone = context.standalone === true;
+  // This runs from the popup's click handler. Start the link write without
+  // awaiting so the background worker can find parent tabs if the permission
+  // prompt closes the popup, then request permission synchronously so Chrome
+  // still sees the click's user gesture.
+  const linkPromise = standalone
+    ? Promise.resolve()
+    : addEmbeddedPlayerLink(player, parent);
   const permission = await requestSitePermission(player);
   if (!permission.ok) {
-    if (!standalone) await removeEmbeddedPlayerLink(player, parent);
+    if (!standalone) {
+      await linkPromise;
+      await removeEmbeddedPlayerLink(player, parent);
+    }
     return permission;
   }
+  await linkPromise;
 
   const registered = await registerSiteScript(player);
   if (!registered.ok) {
