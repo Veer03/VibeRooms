@@ -58,12 +58,21 @@ export function siteLabel(origin: string): string {
 }
 
 /**
+ * Canonical origin key without a port, matching how host permissions behave.
+ * Used for storage keys and lookups so ported URLs stay consistent with the
+ * permission patterns and permission events.
+ */
+export function sitePermissionOrigin(origin: string): string {
+  const url = new URL(origin);
+  return `${url.protocol}//${url.hostname}`;
+}
+
+/**
  * Match patterns intentionally omit the port: Firefox doesn't support ports in
  * match patterns, and Chrome otherwise ignores ports when matching anyway.
  */
 export function sitePermissionPattern(origin: string): string {
-  const url = new URL(origin);
-  return `${url.protocol}//${url.hostname}/*`;
+  return `${sitePermissionOrigin(origin)}/*`;
 }
 
 /** Extract the site origin from a single-origin match pattern. */
@@ -151,7 +160,7 @@ function sanitizeOrigins(values: unknown): string[] {
   for (const value of values) {
     if (typeof value !== 'string') continue;
     const origin = parseSiteOrigin(value);
-    if (origin) origins.add(origin);
+    if (origin) origins.add(sitePermissionOrigin(origin));
   }
   return [...origins];
 }
@@ -170,10 +179,15 @@ function readEmbeddedPlayerLinks(): Promise<EmbeddedPlayerLinks> {
         const links: EmbeddedPlayerLinks = {};
         if (raw && typeof raw === 'object') {
           for (const [player, parents] of Object.entries(raw as Record<string, unknown>)) {
-            const playerOrigin = parseSiteOrigin(player);
-            if (!playerOrigin) continue;
-            const validParents = sanitizeOrigins(parents).filter((parent) => parent !== playerOrigin);
-            if (validParents.length > 0) links[playerOrigin] = validParents;
+            const parsedPlayer = parseSiteOrigin(player);
+            if (!parsedPlayer) continue;
+            // Merge legacy ported entries into the canonical portless key.
+            const playerOrigin = sitePermissionOrigin(parsedPlayer);
+            const merged = new Set(links[playerOrigin] ?? []);
+            for (const parent of sanitizeOrigins(parents)) {
+              if (parent !== playerOrigin) merged.add(parent);
+            }
+            if (merged.size > 0) links[playerOrigin] = [...merged];
           }
         }
         resolve(links);
@@ -202,61 +216,145 @@ function writeEmbeddedPlayerLinks(links: EmbeddedPlayerLinks): Promise<void> {
   });
 }
 
-async function addEmbeddedPlayerLink(playerOrigin: string, parentOrigin: string): Promise<void> {
-  const links = await readEmbeddedPlayerLinks();
-  const parents = new Set(links[playerOrigin] ?? []);
-  parents.add(parentOrigin);
-  links[playerOrigin] = [...parents];
-  await writeEmbeddedPlayerLinks(links);
+// Serialize link read-modify-write operations so concurrent permission flows
+// can't overwrite each other's links. When idle the operation starts right away
+// so the storage read begins before a permission prompt can close the popup.
+let embeddedPlayerLinkQueue: Promise<void> | null = null;
+
+function queueEmbeddedPlayerLinkMutation<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = embeddedPlayerLinkQueue;
+  const result = previous ? previous.then(operation) : operation();
+  const tail = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  embeddedPlayerLinkQueue = tail;
+  void tail.then(() => {
+    if (embeddedPlayerLinkQueue === tail) embeddedPlayerLinkQueue = null;
+  });
+  return result;
 }
 
-async function removeEmbeddedPlayerLink(playerOrigin: string, parentOrigin: string): Promise<void> {
-  const links = await readEmbeddedPlayerLinks();
-  if (!(playerOrigin in links)) return;
-  const remaining = (links[playerOrigin] ?? []).filter((parent) => parent !== parentOrigin);
-  if (remaining.length > 0) links[playerOrigin] = remaining;
-  else delete links[playerOrigin];
-  await writeEmbeddedPlayerLinks(links);
+function addEmbeddedPlayerLink(playerOrigin: string, parentOrigin: string): Promise<void> {
+  const player = sitePermissionOrigin(playerOrigin);
+  const parent = sitePermissionOrigin(parentOrigin);
+  if (player === parent) return Promise.resolve();
+  return queueEmbeddedPlayerLinkMutation(async () => {
+    const links = await readEmbeddedPlayerLinks();
+    const parents = new Set(links[player] ?? []);
+    if (parents.has(parent)) return;
+    parents.add(parent);
+    links[player] = [...parents];
+    await writeEmbeddedPlayerLinks(links);
+  });
+}
+
+function removeEmbeddedPlayerLink(playerOrigin: string, parentOrigin: string): Promise<void> {
+  const player = sitePermissionOrigin(playerOrigin);
+  const parent = sitePermissionOrigin(parentOrigin);
+  return queueEmbeddedPlayerLinkMutation(async () => {
+    const links = await readEmbeddedPlayerLinks();
+    if (!(player in links)) return;
+    const remaining = (links[player] ?? []).filter((entry) => entry !== parent);
+    if (remaining.length > 0) links[player] = remaining;
+    else delete links[player];
+    await writeEmbeddedPlayerLinks(links);
+  });
 }
 
 /** Promote an origin enabled directly as a site so disabling parents leaves it on. */
-async function forgetEmbeddedPlayerOrigin(origin: string): Promise<void> {
-  const links = await readEmbeddedPlayerLinks();
-  if (!(origin in links)) return;
-  delete links[origin];
-  await writeEmbeddedPlayerLinks(links);
+function forgetEmbeddedPlayerOrigin(origin: string): Promise<void> {
+  const key = sitePermissionOrigin(origin);
+  return queueEmbeddedPlayerLinkMutation(async () => {
+    const links = await readEmbeddedPlayerLinks();
+    if (!(key in links)) return;
+    delete links[key];
+    await writeEmbeddedPlayerLinks(links);
+  });
 }
 
 /**
  * Remove `roots` from the embedded-player link map and collect player origins
  * that no longer have any enabled parent site.
  */
-async function detachDisabledOrigins(
+function detachDisabledOrigins(
   roots: string[],
 ): Promise<{ dependents: string[] }> {
-  const links = await readEmbeddedPlayerLinks();
-  const dependents: string[] = [];
-  const queue = [...roots];
-  const visited = new Set<string>();
-  while (queue.length > 0) {
-    const current = queue.shift() as string;
-    if (visited.has(current)) continue;
-    visited.add(current);
-    delete links[current];
-    for (const [playerOrigin, parents] of Object.entries(links)) {
-      if (!parents.includes(current)) continue;
-      const remaining = parents.filter((parent) => parent !== current);
-      if (remaining.length === 0) {
-        delete links[playerOrigin];
-        dependents.push(playerOrigin);
-        queue.push(playerOrigin);
-      } else {
-        links[playerOrigin] = remaining;
+  const rootKeys = [...new Set(roots.map(sitePermissionOrigin))];
+  return queueEmbeddedPlayerLinkMutation(async () => {
+    const links = await readEmbeddedPlayerLinks();
+    const dependents: string[] = [];
+    const queue = [...rootKeys];
+    const visited = new Set<string>();
+    while (queue.length > 0) {
+      const current = queue.shift() as string;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      delete links[current];
+      for (const [playerOrigin, parents] of Object.entries(links)) {
+        if (!parents.includes(current)) continue;
+        const remaining = parents.filter((parent) => parent !== current);
+        if (remaining.length === 0) {
+          delete links[playerOrigin];
+          dependents.push(playerOrigin);
+          queue.push(playerOrigin);
+        } else {
+          links[playerOrigin] = remaining;
+        }
       }
     }
+    await writeEmbeddedPlayerLinks(links);
+    return { dependents };
+  });
+}
+
+/**
+ * Drop links for players whose permission was never granted (for example a
+ * dismissed permission prompt) and clean up linked players whose parent sites
+ * were revoked outside the popup. Only call this when no permission prompt can
+ * be in flight, such as when the popup opens.
+ */
+export async function reconcileEmbeddedPlayerLinks(): Promise<void> {
+  let stalePlayers: string[] = [];
+  let orphanedPlayers: string[] = [];
+  await queueEmbeddedPlayerLinkMutation(async () => {
+    const links = await readEmbeddedPlayerLinks();
+    const players = Object.keys(links);
+    if (players.length === 0) return;
+
+    const allOrigins = new Set<string>(players);
+    for (const parents of Object.values(links)) {
+      for (const parent of parents) allOrigins.add(parent);
+    }
+    const granted = new Set<string>();
+    await Promise.all(
+      [...allOrigins].map(async (origin) => {
+        if (await hasSitePermission(origin)) granted.add(origin);
+      }),
+    );
+
+    const next: EmbeddedPlayerLinks = {};
+    for (const player of players) {
+      if (!granted.has(player)) {
+        stalePlayers.push(player);
+        continue;
+      }
+      const parents = (links[player] ?? []).filter((parent) => granted.has(parent));
+      if (parents.length === 0) {
+        orphanedPlayers.push(player);
+        continue;
+      }
+      next[player] = parents;
+    }
+    await writeEmbeddedPlayerLinks(next);
+  });
+
+  for (const player of stalePlayers) {
+    await unregisterSiteScript(player);
   }
-  await writeEmbeddedPlayerLinks(links);
-  return { dependents };
+  if (orphanedPlayers.length > 0) {
+    await disableOrigins(orphanedPlayers, { removeRootPermission: true });
+  }
 }
 
 function getRegisteredSiteScripts(): Promise<chrome.scripting.RegisteredContentScript[]> {
@@ -325,7 +423,13 @@ export function unregisterSiteScript(origin: string): Promise<SiteActionResult> 
     try {
       chrome.scripting.unregisterContentScripts({ ids: [siteScriptId(origin)] }, () => {
         const error = lastErrorMessage();
-        resolve(error ? { ok: false, error } : { ok: true, error: null });
+        // Chrome reports an error when the registration was already gone;
+        // cleanup should still succeed in that case.
+        if (error && !/nonexistent script id/i.test(error)) {
+          resolve({ ok: false, error });
+          return;
+        }
+        resolve({ ok: true, error: null });
       });
     } catch (error) {
       resolve({ ok: false, error: errorMessage(error) });
@@ -408,34 +512,29 @@ export async function enableSiteAccess(
  */
 export async function enableEmbeddedPlayerAccess(
   playerOrigin: string,
-  context: { parentOrigin: string; tabId?: number; standalone?: boolean },
+  context: { parentOrigin: string; tabId?: number },
 ): Promise<SiteActionResult> {
   const player = parseSiteOrigin(playerOrigin);
   const parent = parseSiteOrigin(context.parentOrigin);
   if (!player || !parent) return { ok: false, error: 'Could not read that player site.' };
   if (isBuiltinSite(player)) return { ok: true, error: null };
 
-  const standalone = context.standalone === true;
   // This runs from the popup's click handler. Start the link write without
   // awaiting so the background worker can find parent tabs if the permission
   // prompt closes the popup, then request permission synchronously so Chrome
   // still sees the click's user gesture.
-  const linkPromise = standalone
-    ? Promise.resolve()
-    : addEmbeddedPlayerLink(player, parent);
+  const linkPromise = addEmbeddedPlayerLink(player, parent);
   const permission = await requestSitePermission(player);
   if (!permission.ok) {
-    if (!standalone) {
-      await linkPromise;
-      await removeEmbeddedPlayerLink(player, parent);
-    }
+    await linkPromise;
+    await removeEmbeddedPlayerLink(player, parent);
     return permission;
   }
   await linkPromise;
 
   const registered = await registerSiteScript(player);
   if (!registered.ok) {
-    if (!standalone) await removeEmbeddedPlayerLink(player, parent);
+    await removeEmbeddedPlayerLink(player, parent);
     await removeSitePermission(player);
     return registered;
   }
@@ -456,14 +555,15 @@ async function disableOrigins(
   roots: string[],
   options: { removeRootPermission: boolean },
 ): Promise<SiteActionResult> {
-  const { dependents } = await detachDisabledOrigins(roots);
-  const targets = [...roots, ...dependents];
+  const rootKeys = [...new Set(roots.map(sitePermissionOrigin))];
+  const { dependents } = await detachDisabledOrigins(rootKeys);
+  const targets = [...rootKeys, ...dependents];
   let firstError: SiteActionResult | null = null;
   const seen = new Set<string>();
   for (const origin of targets) {
     if (seen.has(origin) || isBuiltinSite(origin)) continue;
     seen.add(origin);
-    const isRoot = roots.includes(origin);
+    const isRoot = rootKeys.includes(origin);
     const unregistered = await unregisterSiteScript(origin);
     if (!unregistered.ok && !firstError) firstError = unregistered;
     if (isRoot && !options.removeRootPermission) continue;
@@ -506,7 +606,7 @@ export async function activateGrantedSite(origin: string): Promise<SiteActionRes
   // Open tabs are best-effort; persisted registration covers future loads.
   // For embedded players, also revisit tabs of the parent site(s).
   const links = await readEmbeddedPlayerLinks();
-  const parents = links[origin] ?? [];
+  const parents = links[sitePermissionOrigin(origin)] ?? [];
   const tabIds = new Set<number>();
   for (const candidate of [origin, ...parents]) {
     const tabs = await querySiteTabs(candidate);

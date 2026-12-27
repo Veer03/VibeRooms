@@ -133,7 +133,7 @@ describe('NetflixNightDialog', () => {
     expect(guide).toHaveTextContent('chrome://extensions');
     expect(guide).toHaveTextContent('edge://extensions');
     expect(guide).toHaveTextContent('viberooms-netflix-sync.zip');
-    expect(guide).toHaveTextContent('v0.4.1');
+    expect(guide).toHaveTextContent('v0.4.2');
     expect(guide).toHaveTextContent(/always downloads the latest version/i);
     expect(guide).toHaveTextContent(/click Reload on your extensions page/i);
     expect(screen.getByRole('link', { name: 'Download ZIP' })).toHaveAttribute(

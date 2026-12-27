@@ -8,6 +8,7 @@ import {
   hasSitePermission,
   isBuiltinSite,
   parseSiteOrigin,
+  reconcileEmbeddedPlayerLinks,
   siteLabel,
   sitePermissionPattern,
 } from './siteAccess';
@@ -462,8 +463,17 @@ otherForm.addEventListener('submit', (event) => {
   void submitOtherSite(event);
 });
 
+async function bootSiteView(): Promise<void> {
+  try {
+    await reconcileEmbeddedPlayerLinks();
+  } catch {
+    // Never block the popup if stale-link cleanup fails.
+  }
+  await refreshSiteState();
+}
+
 connectPort();
 renderVersion();
 render();
 renderSite();
-void refreshSiteState();
+void bootSiteView();

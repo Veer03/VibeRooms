@@ -26,7 +26,7 @@ trailing slash.
 $env:VIBEROOMS_SERVER_URL = 'https://<your-render-service>.onrender.com'
 npm run build -w @viberooms/extension
 New-Item -ItemType Directory -Force extension/store-assets | Out-Null
-Copy-Item client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.4.1.zip
+Copy-Item client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.4.2.zip
 Remove-Item Env:VIBEROOMS_SERVER_URL
 ```
 
@@ -35,7 +35,7 @@ Remove-Item Env:VIBEROOMS_SERVER_URL
 ```bash
 VIBEROOMS_SERVER_URL='https://<your-render-service>.onrender.com' npm run build -w @viberooms/extension
 mkdir -p extension/store-assets
-cp client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.4.1.zip
+cp client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.4.2.zip
 ```
 
 Alternatively, if Vercel already builds with `VITE_SERVER_URL` set, download the deployed ZIP:
@@ -45,7 +45,7 @@ Alternatively, if Vercel already builds with `VITE_SERVER_URL` set, download the
 
 1. Unzip it and open `INSTALL.txt` — the `Server:` line must show your production server.
 2. `background.js` must not contain `localhost:4000` (`Select-String -Path background.js -Pattern 'localhost:4000'` should be empty).
-3. `manifest.json` must show `"version": "0.4.1"` and
+3. `manifest.json` must show `"version": "0.4.2"` and
    `"data_collection_permissions": { "required": ["authenticationInfo", "personalCommunications", "websiteActivity"] }`.
 
 The copy in `extension/store-assets/` is just a saved artifact for upload. Rebuild without
@@ -68,13 +68,13 @@ automatically when you upload a new version.
 3. Complete the developer profile if prompted (name/email; an email is needed for review
    notifications).
 
-### Submit version 0.4.1
+### Submit version 0.4.2
 
 1. In the Developer Hub, click **Submit a New Add-on** (may be labelled **Submit New Add-on**).
 2. Choose **On this site** (listed) — recommended: it gives a public listing, permanent
    install, and automatic updates. (**On your own** gives only a signed file for you to host;
    it still installs permanently.)
-3. Upload `extension/store-assets/viberooms-netflix-sync-v0.4.1.zip`.
+3. Upload `extension/store-assets/viberooms-netflix-sync-v0.4.2.zip`.
 4. If AMO asks about source code / build steps: the extension is built with esbuild (not
    minified). Either link the public GitHub repository with the build command
    `npm run build -w @viberooms/extension`, or upload a source archive:
@@ -160,11 +160,11 @@ automatically when you upload a new version.
    Edge extensions is free; if a checkout or fee screen appears, stop and check before paying.
 3. Complete company/individual details and verification if prompted.
 
-### Submit version 0.4.1
+### Submit version 0.4.2
 
 1. In Partner Center, open **Microsoft Edge** → **Extensions** → **New extension** (or
    **Create new submission**).
-2. **Packages:** upload `extension/store-assets/viberooms-netflix-sync-v0.4.1.zip`.
+2. **Packages:** upload `extension/store-assets/viberooms-netflix-sync-v0.4.2.zip`.
    Edge uses the Chromium MV3 manifest; the Firefox-only `browser_specific_settings` key is
    ignored.
 3. **Properties / Store listing** (labels vary slightly by Partner Center revision):
@@ -251,7 +251,16 @@ Watch in sync with your private VibeRooms room on Netflix or sites you enable �
 
 Use the AMO description block in section 2 above (it works for both stores).
 
-**What’s new / release notes for 0.4.1**
+**What’s new / release notes for 0.4.2**
+
+```text
+- Embedded player access stays consistent on sites with custom ports, and linked player entries are stored in the same canonical form used by browser permissions.
+- Declining an embedded player permission prompt no longer leaves stale linked-player state behind; it is reconciled the next time the popup opens.
+- Disabling a site now tolerates missing script registrations and concurrent permission changes, and cleans up linked players reliably.
+- Embedded player setup handles overlapping permission flows without losing links.
+```
+
+**Release notes for 0.4.1**
 
 ```text
 - Fixed enabling an embedded player from the popup: the browser permission prompt now opens from the click instead of failing with "permissions.request may only be called from a user input handler".
@@ -285,7 +294,7 @@ Use the AMO description block in section 2 above (it works for both stores).
 - [ ] `npm test` passes.
 - [ ] `npm run build` passes and `client/public/viberooms-netflix-sync.zip` is fresh.
 - [ ] Production ZIP built with `VIBEROOMS_SERVER_URL=https://<your-render-service>.onrender.com`.
-- [ ] `manifest.json` has version `0.4.1`, `activeTab` + `scripting` permissions,
+- [ ] `manifest.json` has version `0.4.2`, `activeTab` + `scripting` permissions,
       `optional_host_permissions` for http/https, and the `data_collection_permissions`
       required list.
 - [ ] `npx --yes web-ext lint --source-dir extension/dist` → 0 errors (2 expected warnings:
@@ -293,7 +302,7 @@ Use the AMO description block in section 2 above (it works for both stores).
       `engine.io-client` fallback).
 - [ ] Privacy policy URL live: `https://<your-vercel-domain>/privacy`.
 - [ ] `extension/store-assets/` logo, screenshots, and promo tile look right.
-- [ ] Store builds uploaded from `extension/store-assets/viberooms-netflix-sync-v0.4.1.zip`.
+- [ ] Store builds uploaded from `extension/store-assets/viberooms-netflix-sync-v0.4.2.zip`.
 - [ ] After approval, send both store URLs back so the guide can link them.
 
 ## 7. After both stores approve

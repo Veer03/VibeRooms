@@ -11,13 +11,16 @@ import {
   hasSitePermission,
   isBuiltinSite,
   parseSiteOrigin,
+  reconcileEmbeddedPlayerLinks,
   registerSiteScript,
   removeSitePermission,
   requestSitePermission,
   siteLabel,
   siteOriginFromPattern,
+  sitePermissionOrigin,
   sitePermissionPattern,
   siteScriptId,
+  unregisterSiteScript,
   type SiteActionResult,
 } from './siteAccess';
 
@@ -43,7 +46,9 @@ function installChromeMock(options: {
   lastError?: string | null;
   registered?: RegisteredScript[];
   registerError?: string | null;
+  unregisterError?: string | null;
   rejectFallback?: boolean;
+  asyncStorage?: boolean;
   tabs?: Array<{ id?: number; url?: string }>;
   storage?: Record<string, unknown>;
 }) {
@@ -67,6 +72,11 @@ function installChromeMock(options: {
     registered: [...(options.registered ?? [])],
     storage: { ...(options.storage ?? {}) },
     lastError: options.lastError ?? null,
+  };
+
+  const defer = (callback: () => void) => {
+    if (options.asyncStorage) setTimeout(callback, 0);
+    else callback();
   };
 
   vi.stubGlobal('chrome', {
@@ -116,15 +126,16 @@ function installChromeMock(options: {
     storage: {
       local: {
         get: (key: string, callback: (items: Record<string, unknown>) => void) => {
-          callback({ [key]: state.storage[key] });
+          const value = state.storage[key];
+          defer(() => callback({ [key]: value }));
         },
         set: (items: Record<string, unknown>, callback?: () => void) => {
           Object.assign(state.storage, items);
-          callback?.();
+          defer(() => callback?.());
         },
         remove: (keys: string | string[], callback?: () => void) => {
           for (const key of Array.isArray(keys) ? keys : [keys]) delete state.storage[key];
-          callback?.();
+          defer(() => callback?.());
         },
       },
     },
@@ -149,8 +160,14 @@ function installChromeMock(options: {
       },
       unregisterContentScripts: (filter: { ids: string[] }, callback?: () => void) => {
         state.unregisterCalls.push(...filter.ids);
+        const missing = filter.ids.find(
+          (id) => !state.registered.some((script) => script.id === id),
+        );
         state.registered = state.registered.filter((script) => !filter.ids.includes(script.id));
+        if (options.unregisterError) state.lastError = options.unregisterError;
+        else if (missing) state.lastError = `Nonexistent script ID '${missing}'`;
         callback?.();
+        state.lastError = null;
       },
       executeScript: (
         injection: { target: { tabId: number; allFrames?: boolean }; files: string[] },
@@ -191,6 +208,8 @@ describe('site access helpers', () => {
 
   it('builds host-only match patterns and labels', () => {
     expect(siteLabel('http://localhost:8096')).toBe('localhost:8096');
+    expect(sitePermissionOrigin('http://localhost:8096')).toBe('http://localhost');
+    expect(sitePermissionOrigin('https://example.com')).toBe('https://example.com');
     expect(sitePermissionPattern('http://localhost:8096')).toBe('http://localhost/*');
     expect(sitePermissionPattern('https://example.com')).toBe('https://example.com/*');
     expect(siteOriginFromPattern('https://example.com/*')).toBe('https://example.com');
@@ -302,6 +321,18 @@ describe('site access chrome wrappers', () => {
     expect(state.registerCalls[1]?.[0]).toMatchObject({ allFrames: true });
     expect(state.registerCalls[1]?.[0]?.matchOriginAsFallback).toBeUndefined();
     expect(state.registered[0]).toMatchObject({ allFrames: true });
+  });
+
+  it('treats an already-missing script registration as removed but keeps real errors', async () => {
+    const state = installChromeMock({});
+    const missing = await unregisterSiteScript('https://example.com');
+    expect(missing).toEqual({ ok: true, error: null });
+    expect(state.unregisterCalls).toEqual([siteScriptId('https://example.com')]);
+
+    const failing = installChromeMock({ unregisterError: 'Permission denied' });
+    const failed = await unregisterSiteScript('https://example.com');
+    expect(failed).toEqual({ ok: false, error: 'Permission denied' });
+    expect(failing.unregisterCalls).toEqual([siteScriptId('https://example.com')]);
   });
 
   it('activates a newly granted site by registering it and injecting matching open tabs', async () => {
@@ -544,24 +575,148 @@ describe('site access chrome wrappers', () => {
     expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
   });
 
-  it('keeps an independently enabled player when its parent site is disabled', async () => {
-    const state = installChromeMock({ granted: false });
-    const direct = await enableSiteAccess('https://player.example');
-    expect(direct).toEqual({ ok: true, error: null });
-
+  it('keeps a linked player after it is promoted to direct site access', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com'],
+    });
     const embedded = await enableEmbeddedPlayerAccess('https://player.example', {
       parentOrigin: 'https://example.com',
       tabId: 1,
-      standalone: true,
     });
     expect(embedded).toEqual({ ok: true, error: null });
-    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY] ?? {}).toEqual({});
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'https://player.example': ['https://example.com'],
+    });
+
+    const direct = await enableSiteAccess('https://player.example');
+    expect(direct).toEqual({ ok: true, error: null });
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
 
     await disableSiteAccess('https://example.com');
     expect(
       state.registered.some((script) => script.id === siteScriptId('https://player.example')),
     ).toBe(true);
     expect(state.removeCalls).toEqual([['https://example.com/*']]);
+  });
+
+  it('normalizes ported origins in embedded-player links and cleanup', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['http://parent.example:8080'],
+    });
+    const result = await enableEmbeddedPlayerAccess('http://player.example:9090', {
+      parentOrigin: 'http://parent.example:8080',
+      tabId: 4,
+    });
+    expect(result).toEqual({ ok: true, error: null });
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'http://player.example': ['http://parent.example'],
+    });
+
+    const disabled = await disableSiteAccess('http://parent.example:8080');
+    expect(disabled).toEqual({ ok: true, error: null });
+    expect(state.removeCalls).toEqual([
+      ['http://parent.example/*'],
+      ['http://player.example/*'],
+    ]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
+  });
+
+  it('merges legacy ported link entries under the canonical permission origin', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['http://player.example', 'http://parent.example'],
+      storage: {
+        [EMBEDDED_PLAYERS_STORAGE_KEY]: {
+          'http://player.example:9090': ['http://parent.example:8080'],
+          'http://player.example': ['http://other.example:7070'],
+        },
+      },
+      tabs: [{ id: 12, url: 'http://parent.example:8080/watch' }],
+    });
+    const activated = await activateGrantedSite('http://player.example');
+    expect(activated).toEqual({ ok: true, error: null });
+    expect(state.tabQueries).toEqual([
+      { url: ['http://player.example/*'] },
+      { url: ['http://parent.example/*'] },
+      { url: ['http://other.example/*'] },
+    ]);
+    expect(state.executeCalls).toEqual([
+      { target: { tabId: 12, allFrames: true }, files: ['content.js'] },
+    ]);
+
+    const linked = await enableEmbeddedPlayerAccess('http://player.example:9090', {
+      parentOrigin: 'http://third.example:6060',
+      tabId: 12,
+    });
+    expect(linked).toEqual({ ok: true, error: null });
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'http://player.example': [
+        'http://parent.example',
+        'http://other.example',
+        'http://third.example',
+      ],
+    });
+  });
+
+  it('serializes concurrent embedded-player link updates', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com', 'https://other.example'],
+      asyncStorage: true,
+    });
+    const results = await Promise.all([
+      enableEmbeddedPlayerAccess('https://player.example', {
+        parentOrigin: 'https://example.com',
+        tabId: 1,
+      }),
+      enableEmbeddedPlayerAccess('https://other-player.example', {
+        parentOrigin: 'https://other.example',
+        tabId: 2,
+      }),
+    ]);
+    expect(results).toEqual([
+      { ok: true, error: null },
+      { ok: true, error: null },
+    ]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'https://player.example': ['https://example.com'],
+      'https://other-player.example': ['https://other.example'],
+    });
+  });
+
+  it('reconciles stale denied links while keeping valid embedded links', async () => {
+    const state = installChromeMock({
+      grantedOrigins: [
+        'https://example.com',
+        'https://valid-player.example',
+        'https://other.example',
+      ],
+      storage: {
+        [EMBEDDED_PLAYERS_STORAGE_KEY]: {
+          'https://denied-player.example': ['https://example.com'],
+          'https://valid-player.example': ['https://example.com'],
+        },
+      },
+    });
+    await reconcileEmbeddedPlayerLinks();
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'https://valid-player.example': ['https://example.com'],
+    });
+    expect(state.unregisterCalls).toEqual([siteScriptId('https://denied-player.example')]);
+    expect(state.removeCalls).toEqual([]);
+  });
+
+  it('cleans up linked players when their parent permission is already gone', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://player.example'],
+      storage: {
+        [EMBEDDED_PLAYERS_STORAGE_KEY]: {
+          'https://player.example': ['https://example.com'],
+        },
+      },
+    });
+    await reconcileEmbeddedPlayerLinks();
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
+    expect(state.unregisterCalls).toEqual([siteScriptId('https://player.example')]);
+    expect(state.removeCalls).toEqual([['https://player.example/*']]);
   });
 
   it('cleans up linked player scripts when the parent permission is revoked externally', async () => {

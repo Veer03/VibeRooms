@@ -44,7 +44,7 @@ full AMO and Edge submission steps, listing copy, and store assets.
 ## Version and the new-version notice
 
 - `EXTENSION_VERSION` in `shared/src/extension.ts` is the single source of truth
-  (currently `0.4.1`). The extension build stamps it into `manifest.json`; the client
+  (currently `0.4.2`). The extension build stamps it into `manifest.json`; the client
   guide/landing page read it through `@viberooms/shared`; the server reports it as
   `latestVersion`.
 - The popup footer shows the installed version (read from the running manifest). On every

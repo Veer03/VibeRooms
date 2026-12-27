@@ -181,7 +181,7 @@ test('landing story scrolls to live rooms and the lobby supports create, filter,
   ).toBeVisible();
   await expect(netflixSection).toContainText('Free sideload ZIP');
   await expect(netflixSection).toContainText('Works on sites you enable');
-  await expect(netflixSection).toContainText('Extension v0.4.1');
+  await expect(netflixSection).toContainText('Extension v0.4.2');
   await expect(
     netflixSection.getByRole('link', { name: 'Start a watch night' }),
   ).toHaveAttribute('href', '/rooms?create=1');
@@ -986,7 +986,7 @@ test('Watch night offers a working extension ZIP and a browser install guide', a
   const guide = host.page.getByRole('dialog', { name: 'Install VibeRooms Sync' });
   await expect(guide).toBeVisible();
   await expect(guide).toContainText('no browser store account or fee');
-  await expect(guide).toContainText('v0.4.1');
+  await expect(guide).toContainText('v0.4.2');
   await expect(guide).toContainText(/always downloads the latest version/i);
   await expect(guide.getByText('Load unpacked', { exact: true })).toBeVisible();
   await expect(guide.getByText('chrome://extensions', { exact: true })).toBeVisible();
