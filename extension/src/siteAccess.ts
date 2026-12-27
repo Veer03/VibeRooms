@@ -5,11 +5,14 @@
  */
 
 export const BUILTIN_SITE_ORIGIN = 'https://www.netflix.com';
+export const EMBEDDED_PLAYERS_STORAGE_KEY = 'viberooms.embeddedPlayers.v1';
 
 export type SiteActionResult = {
   ok: boolean;
   error: string | null;
 };
+
+type EmbeddedPlayerLinks = Record<string, string[]>;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'Something went wrong.';
@@ -140,6 +143,122 @@ export function removeSitePermission(origin: string): Promise<SiteActionResult> 
   });
 }
 
+// Track which site embedded each player origin so disabling a site can also
+// clean up player permissions that were only granted for that site.
+function sanitizeOrigins(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  const origins = new Set<string>();
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const origin = parseSiteOrigin(value);
+    if (origin) origins.add(origin);
+  }
+  return [...origins];
+}
+
+function readEmbeddedPlayerLinks(): Promise<EmbeddedPlayerLinks> {
+  return new Promise((resolve) => {
+    try {
+      const area = chrome.storage?.local;
+      if (!area) {
+        resolve({});
+        return;
+      }
+      area.get(EMBEDDED_PLAYERS_STORAGE_KEY, (items) => {
+        void lastErrorMessage();
+        const raw = items?.[EMBEDDED_PLAYERS_STORAGE_KEY];
+        const links: EmbeddedPlayerLinks = {};
+        if (raw && typeof raw === 'object') {
+          for (const [player, parents] of Object.entries(raw as Record<string, unknown>)) {
+            const playerOrigin = parseSiteOrigin(player);
+            if (!playerOrigin) continue;
+            const validParents = sanitizeOrigins(parents).filter((parent) => parent !== playerOrigin);
+            if (validParents.length > 0) links[playerOrigin] = validParents;
+          }
+        }
+        resolve(links);
+      });
+    } catch {
+      resolve({});
+    }
+  });
+}
+
+function writeEmbeddedPlayerLinks(links: EmbeddedPlayerLinks): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const area = chrome.storage?.local;
+      if (!area) {
+        resolve();
+        return;
+      }
+      area.set({ [EMBEDDED_PLAYERS_STORAGE_KEY]: links }, () => {
+        void lastErrorMessage();
+        resolve();
+      });
+    } catch {
+      resolve();
+    }
+  });
+}
+
+async function addEmbeddedPlayerLink(playerOrigin: string, parentOrigin: string): Promise<void> {
+  const links = await readEmbeddedPlayerLinks();
+  const parents = new Set(links[playerOrigin] ?? []);
+  parents.add(parentOrigin);
+  links[playerOrigin] = [...parents];
+  await writeEmbeddedPlayerLinks(links);
+}
+
+async function removeEmbeddedPlayerLink(playerOrigin: string, parentOrigin: string): Promise<void> {
+  const links = await readEmbeddedPlayerLinks();
+  if (!(playerOrigin in links)) return;
+  const remaining = (links[playerOrigin] ?? []).filter((parent) => parent !== parentOrigin);
+  if (remaining.length > 0) links[playerOrigin] = remaining;
+  else delete links[playerOrigin];
+  await writeEmbeddedPlayerLinks(links);
+}
+
+/** Promote an origin enabled directly as a site so disabling parents leaves it on. */
+async function forgetEmbeddedPlayerOrigin(origin: string): Promise<void> {
+  const links = await readEmbeddedPlayerLinks();
+  if (!(origin in links)) return;
+  delete links[origin];
+  await writeEmbeddedPlayerLinks(links);
+}
+
+/**
+ * Remove `roots` from the embedded-player link map and collect player origins
+ * that no longer have any enabled parent site.
+ */
+async function detachDisabledOrigins(
+  roots: string[],
+): Promise<{ dependents: string[] }> {
+  const links = await readEmbeddedPlayerLinks();
+  const dependents: string[] = [];
+  const queue = [...roots];
+  const visited = new Set<string>();
+  while (queue.length > 0) {
+    const current = queue.shift() as string;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    delete links[current];
+    for (const [playerOrigin, parents] of Object.entries(links)) {
+      if (!parents.includes(current)) continue;
+      const remaining = parents.filter((parent) => parent !== current);
+      if (remaining.length === 0) {
+        delete links[playerOrigin];
+        dependents.push(playerOrigin);
+        queue.push(playerOrigin);
+      } else {
+        links[playerOrigin] = remaining;
+      }
+    }
+  }
+  await writeEmbeddedPlayerLinks(links);
+  return { dependents };
+}
+
 function getRegisteredSiteScripts(): Promise<chrome.scripting.RegisteredContentScript[]> {
   return new Promise((resolve) => {
     try {
@@ -153,32 +272,52 @@ function getRegisteredSiteScripts(): Promise<chrome.scripting.RegisteredContentS
   });
 }
 
-export async function registerSiteScript(origin: string): Promise<SiteActionResult> {
-  const id = siteScriptId(origin);
-  const existing = await getRegisteredSiteScripts();
-  if (existing.some((script) => script.id === id)) return { ok: true, error: null };
-
+function registerScriptVariant(
+  script: chrome.scripting.RegisteredContentScript,
+): Promise<SiteActionResult> {
   return new Promise((resolve) => {
     try {
-      chrome.scripting.registerContentScripts(
-        [
-          {
-            id,
-            matches: [sitePermissionPattern(origin)],
-            js: ['content.js'],
-            runAt: 'document_idle',
-            persistAcrossSessions: true,
-          },
-        ],
-        () => {
-          const error = lastErrorMessage();
-          resolve(error ? { ok: false, error } : { ok: true, error: null });
-        },
-      );
+      chrome.scripting.registerContentScripts([script], () => {
+        const error = lastErrorMessage();
+        resolve(error ? { ok: false, error } : { ok: true, error: null });
+      });
     } catch (error) {
       resolve({ ok: false, error: errorMessage(error) });
     }
   });
+}
+
+export async function registerSiteScript(origin: string): Promise<SiteActionResult> {
+  const id = siteScriptId(origin);
+  const existing = await getRegisteredSiteScripts();
+  const current = existing.find((script) => script.id === id);
+  if (current?.allFrames === true) return { ok: true, error: null };
+  if (current) {
+    const unregistered = await unregisterSiteScript(origin);
+    if (!unregistered.ok) return unregistered;
+  }
+
+  const base: chrome.scripting.RegisteredContentScript = {
+    id,
+    matches: [sitePermissionPattern(origin)],
+    js: ['content.js'],
+    runAt: 'document_idle',
+    persistAcrossSessions: true,
+    allFrames: true,
+  };
+  const withFallback = await registerScriptVariant({ ...base, matchOriginAsFallback: true });
+  if (withFallback.ok) return withFallback;
+
+  // Older engines may reject matchOriginAsFallback; allFrames still works.
+  const withoutFallback = await registerScriptVariant(base);
+  if (withoutFallback.ok) return withoutFallback;
+
+  // The background worker may have won a race and registered the same id.
+  const latest = await getRegisteredSiteScripts();
+  if (latest.some((script) => script.id === id && script.allFrames === true)) {
+    return { ok: true, error: null };
+  }
+  return withoutFallback;
 }
 
 export function unregisterSiteScript(origin: string): Promise<SiteActionResult> {
@@ -207,13 +346,20 @@ function querySiteTabs(origin: string): Promise<chrome.tabs.Tab[]> {
   });
 }
 
-export function injectSiteContentScript(tabId: number): Promise<SiteActionResult> {
+export function injectSiteContentScript(
+  tabId: number,
+  options: { allFrames?: boolean } = {},
+): Promise<SiteActionResult> {
+  const allFrames = options.allFrames ?? true;
   return new Promise((resolve) => {
     try {
-      chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] }, () => {
-        const error = lastErrorMessage();
-        resolve(error ? { ok: false, error } : { ok: true, error: null });
-      });
+      chrome.scripting.executeScript(
+        { target: { tabId, allFrames }, files: ['content.js'] },
+        () => {
+          const error = lastErrorMessage();
+          resolve(error ? { ok: false, error } : { ok: true, error: null });
+        },
+      );
     } catch (error) {
       resolve({ ok: false, error: errorMessage(error) });
     }
@@ -236,6 +382,7 @@ export async function enableSiteAccess(
     await removeSitePermission(origin);
     return registered;
   }
+  await forgetEmbeddedPlayerOrigin(origin);
 
   const targetPattern = sitePermissionPattern(origin);
   if (
@@ -247,19 +394,91 @@ export async function enableSiteAccess(
     if (!injected.ok) {
       return {
         ok: false,
-        error: `Enabled, but reload this page to load the overlay (${injected.error}).`,
+        error: `Enabled, but reload this page to load chat and sync (${injected.error}).`,
       };
     }
   }
   return { ok: true, error: null };
 }
 
-export async function disableSiteAccess(origin: string): Promise<SiteActionResult> {
-  const unregistered = await unregisterSiteScript(origin);
-  const removed = await removeSitePermission(origin);
-  if (!unregistered.ok) return unregistered;
-  if (!removed.ok && removed.error !== 'Site access could not be removed.') return removed;
+/**
+ * Enable a cross-origin embedded player found inside a parent site. The player
+ * origin gets its own host permission, all-frames registration, and link back
+ * to the parent so disabling the parent can clean it up again.
+ */
+export async function enableEmbeddedPlayerAccess(
+  playerOrigin: string,
+  context: { parentOrigin: string; tabId?: number },
+): Promise<SiteActionResult> {
+  const player = parseSiteOrigin(playerOrigin);
+  const parent = parseSiteOrigin(context.parentOrigin);
+  if (!player || !parent) return { ok: false, error: 'Could not read that player site.' };
+  if (isBuiltinSite(player)) return { ok: true, error: null };
+
+  const alreadyPermitted = await hasSitePermission(player);
+  const links = await readEmbeddedPlayerLinks();
+  const standalone = alreadyPermitted && !(links[player]?.length);
+  if (!standalone) await addEmbeddedPlayerLink(player, parent);
+
+  const permission = await requestSitePermission(player);
+  if (!permission.ok) {
+    if (!standalone) await removeEmbeddedPlayerLink(player, parent);
+    return permission;
+  }
+
+  const registered = await registerSiteScript(player);
+  if (!registered.ok) {
+    if (!standalone) await removeEmbeddedPlayerLink(player, parent);
+    await removeSitePermission(player);
+    return registered;
+  }
+
+  if (context.tabId !== undefined) {
+    const injected = await injectSiteContentScript(context.tabId);
+    if (!injected.ok) {
+      return {
+        ok: false,
+        error: `Player enabled, but reload this page to load sync (${injected.error}).`,
+      };
+    }
+  }
   return { ok: true, error: null };
+}
+
+async function disableOrigins(
+  roots: string[],
+  options: { removeRootPermission: boolean },
+): Promise<SiteActionResult> {
+  const { dependents } = await detachDisabledOrigins(roots);
+  const targets = [...roots, ...dependents];
+  let firstError: SiteActionResult | null = null;
+  const seen = new Set<string>();
+  for (const origin of targets) {
+    if (seen.has(origin) || isBuiltinSite(origin)) continue;
+    seen.add(origin);
+    const isRoot = roots.includes(origin);
+    const unregistered = await unregisterSiteScript(origin);
+    if (!unregistered.ok && !firstError) firstError = unregistered;
+    if (isRoot && !options.removeRootPermission) continue;
+    const removed = await removeSitePermission(origin);
+    if (
+      !removed.ok &&
+      removed.error !== 'Site access could not be removed.' &&
+      !firstError
+    ) {
+      firstError = removed;
+    }
+  }
+  return firstError ?? { ok: true, error: null };
+}
+
+export async function disableSiteAccess(origin: string): Promise<SiteActionResult> {
+  return disableOrigins([origin], { removeRootPermission: true });
+}
+
+/** Background cleanup after the browser already revoked a site's permission. */
+export async function forgetSiteAccess(origin: string): Promise<SiteActionResult> {
+  return disableOrigins([origin], { removeRootPermission: false });
 }
 
 /** Repair the registration if the permission is granted but the script is missing. */
@@ -278,9 +497,18 @@ export async function activateGrantedSite(origin: string): Promise<SiteActionRes
   if (!registered.ok) return registered;
 
   // Open tabs are best-effort; persisted registration covers future loads.
-  const tabs = await querySiteTabs(origin);
-  for (const tab of tabs) {
-    if (typeof tab.id === 'number') await injectSiteContentScript(tab.id);
+  // For embedded players, also revisit tabs of the parent site(s).
+  const links = await readEmbeddedPlayerLinks();
+  const parents = links[origin] ?? [];
+  const tabIds = new Set<number>();
+  for (const candidate of [origin, ...parents]) {
+    const tabs = await querySiteTabs(candidate);
+    for (const tab of tabs) {
+      if (typeof tab.id === 'number') tabIds.add(tab.id);
+    }
+  }
+  for (const tabId of tabIds) {
+    await injectSiteContentScript(tabId);
   }
   return { ok: true, error: null };
 }

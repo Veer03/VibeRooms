@@ -97,6 +97,49 @@ describe('pickMainVideo', () => {
       expect(pickMainVideo(document, null)).toBe(video);
     }
   });
+
+  it('falls back to open shadow roots when the light DOM has no qualifying video', () => {
+    const host = document.createElement('div');
+    const shadow = host.attachShadow({ mode: 'open' });
+    const video = makeVideo({ width: 960, height: 540, duration: 2_400 });
+    shadow.appendChild(video);
+    document.body.appendChild(host);
+
+    // Non-qualifying light-DOM previews should not block the shadow player.
+    document.body.appendChild(makeVideo({ width: 0, height: 0 }));
+    document.body.appendChild(makeVideo({ width: 40, height: 30 }));
+
+    expect(pickMainVideo(document, null)).toBe(video);
+  });
+
+  it('finds videos in nested open shadow roots and ignores closed ones', () => {
+    const outerHost = document.createElement('div');
+    const outer = outerHost.attachShadow({ mode: 'open' });
+    const innerHost = document.createElement('div');
+    const inner = innerHost.attachShadow({ mode: 'open' });
+    const nested = makeVideo({ width: 800, height: 450, duration: 1_800 });
+    inner.appendChild(nested);
+    outer.appendChild(innerHost);
+    document.body.appendChild(outerHost);
+
+    const closedHost = document.createElement('div');
+    const closed = closedHost.attachShadow({ mode: 'closed' });
+    closed.appendChild(makeVideo({ width: 1_920, height: 1_080, duration: 3_000 }));
+    document.body.appendChild(closedHost);
+
+    expect(pickMainVideo(document, null)).toBe(nested);
+  });
+
+  it('uses a qualifying light-DOM video without scanning shadow roots', () => {
+    const light = makeVideo({ width: 640, height: 360 });
+    const host = document.createElement('div');
+    const shadow = host.attachShadow({ mode: 'open' });
+    const shadowVideo = makeVideo({ width: 1_920, height: 1_080, duration: 3_000 });
+    shadow.appendChild(shadowVideo);
+    document.body.append(light, host);
+
+    expect(pickMainVideo(document, null)).toBe(light);
+  });
 });
 
 describe('NetflixVideoWatcher', () => {

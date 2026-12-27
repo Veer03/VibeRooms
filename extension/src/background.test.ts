@@ -89,6 +89,8 @@ let registeredScripts: Array<{
   js: string[];
   runAt?: string;
   persistAcrossSessions?: boolean;
+  allFrames?: boolean;
+  matchOriginAsFallback?: boolean;
 }> = [];
 let registeredScriptCalls: unknown[][] = [];
 let injectedScriptCalls: unknown[] = [];
@@ -722,13 +724,15 @@ describe('VibeRooms Sync background worker', () => {
           js: ['content.js'],
           runAt: 'document_idle',
           persistAcrossSessions: true,
+          allFrames: true,
+          matchOriginAsFallback: true,
         },
       ],
     ]);
     expect(tabsQueryCalls).toEqual([{ url: ['https://example.com/*'] }]);
     expect(injectedScriptCalls).toEqual([
-      { target: { tabId: 21 }, files: ['content.js'] },
-      { target: { tabId: 22 }, files: ['content.js'] },
+      { target: { tabId: 21, allFrames: true }, files: ['content.js'] },
+      { target: { tabId: 22, allFrames: true }, files: ['content.js'] },
     ]);
   });
 

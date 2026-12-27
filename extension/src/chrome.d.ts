@@ -81,6 +81,18 @@ declare namespace chrome {
       js: string[];
       runAt?: string;
       persistAcrossSessions?: boolean;
+      allFrames?: boolean;
+      matchOriginAsFallback?: boolean;
+    }
+
+    interface InjectionResult<T = unknown> {
+      frameId: number;
+      result: T;
+    }
+
+    interface InjectionTarget {
+      tabId: number;
+      allFrames?: boolean;
     }
 
     function registerContentScripts(
@@ -96,8 +108,12 @@ declare namespace chrome {
       callback: (scripts: RegisteredContentScript[]) => void,
     ): void;
     function executeScript(
-      injection: { target: { tabId: number }; files: string[] },
-      callback?: () => void,
+      injection: { target: InjectionTarget; files: string[] },
+      callback?: (results: InjectionResult<unknown>[]) => void,
+    ): void;
+    function executeScript<T, A extends unknown[] = []>(
+      injection: { target: InjectionTarget; func: (...args: A) => T; args?: A },
+      callback?: (results: InjectionResult<T>[]) => void,
     ): void;
   }
 }

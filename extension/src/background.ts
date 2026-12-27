@@ -11,9 +11,9 @@ import type {
 import { serverUrl } from './config';
 import {
   activateGrantedSite,
+  forgetSiteAccess,
   isBuiltinSite,
   siteOriginFromPattern,
-  unregisterSiteScript,
 } from './siteAccess';
 import { normalizeNetflixCode } from './codes';
 import {
@@ -527,7 +527,7 @@ try {
   chrome.permissions?.onRemoved?.addListener((removed) => {
     for (const pattern of removed.origins ?? []) {
       const origin = siteOriginFromPattern(pattern);
-      if (origin && !isBuiltinSite(origin)) void unregisterSiteScript(origin);
+      if (origin && !isBuiltinSite(origin)) void forgetSiteAccess(origin);
     }
   });
 } catch {

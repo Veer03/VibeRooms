@@ -10,8 +10,26 @@ import { chromeRecentsStore } from '../recents';
 import { NetflixSyncController } from '../syncController';
 import { NetflixVideoWatcher } from '../videoFinder';
 
+const LOADED_FLAG = '__viberoomsSyncContentLoaded';
+const OVERLAY_HOST_ID = 'viberooms-netflix-overlay';
+
+function isTopFrame(): boolean {
+  try {
+    return window.top === window;
+  } catch {
+    return false;
+  }
+}
+
 function main(): void {
-  if (document.getElementById('viberooms-netflix-overlay')) return;
+  const scope = window as Window & { [LOADED_FLAG]?: boolean };
+  if (scope[LOADED_FLAG]) return;
+
+  // Only the top frame owns the chat/sync overlay; subframes still run the
+  // playback watcher and controller so embedded iframe players sync too.
+  const topFrame = isTopFrame();
+  if (topFrame && document.getElementById(OVERLAY_HOST_ID)) return;
+  scope[LOADED_FLAG] = true;
 
   let port: chrome.runtime.Port | null = null;
   let reconnectTimer: number | undefined;
@@ -26,33 +44,38 @@ function main(): void {
     }
   }
 
-  const overlay = new NetflixOverlay({
-    recents: chromeRecentsStore(),
-    sizeStore: chromeOverlaySizeStore(),
-    onSendChat: (body) => send({ type: 'chat:send', body }),
-  });
+  const overlay = topFrame
+    ? new NetflixOverlay({
+        recents: chromeRecentsStore(),
+        sizeStore: chromeOverlaySizeStore(),
+        onSendChat: (body) => send({ type: 'chat:send', body }),
+      })
+    : null;
 
   const controller = new NetflixSyncController({
     onSendSync: (action, positionMs, playing) =>
       send({ type: 'sync:send', action, positionMs, playing }),
-    onHint: (text) => overlay.setSyncHint(text),
+    onHint: (text) => overlay?.setSyncHint(text),
   });
 
   let lastState: ExtensionPublicState | null = null;
   let lastSyncKey = '';
   let lastSessionKey = '';
 
-  const watcher = new NetflixVideoWatcher((video) => {
-    controller.attach(video);
-    const sync = lastState?.latestSync;
-    if (sync && lastState?.session) {
-      controller.applyRemote(sync, lastState.clockOffsetMs);
-    }
-  });
+  const watcher = new NetflixVideoWatcher(
+    (video) => {
+      controller.attach(video);
+      const sync = lastState?.latestSync;
+      if (sync && lastState?.session) {
+        controller.applyRemote(sync, lastState.clockOffsetMs);
+      }
+    },
+    topFrame ? 700 : 1_000,
+  );
 
   function handleState(state: ExtensionPublicState): void {
     lastState = state;
-    overlay.setState(state);
+    overlay?.setState(state);
 
     const sessionKey = state.session ? `${state.session.roomId}:${state.session.guestId}` : '';
     if (sessionKey !== lastSessionKey) {
@@ -90,7 +113,7 @@ function main(): void {
     port.onMessage.addListener((raw) => {
       const message = raw as PortServerMessage;
       if (message.type === 'state') handleState(message.state);
-      else if (message.type === 'toast') overlay.showToast(message.text, message.kind);
+      else if (message.type === 'toast') overlay?.showToast(message.text, message.kind);
     });
     port.onDisconnect.addListener(() => {
       port = null;
@@ -103,7 +126,7 @@ function main(): void {
     controller.retryBlocked();
   }
 
-  overlay.mount();
+  overlay?.mount();
   controller.start();
   watcher.start();
   document.addEventListener('pointerdown', onUserGesture, true);
@@ -115,7 +138,7 @@ function main(): void {
     if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
     watcher.stop();
     controller.destroy();
-    overlay.destroy();
+    overlay?.destroy();
   });
 }
 

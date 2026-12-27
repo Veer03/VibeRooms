@@ -44,7 +44,7 @@ full AMO and Edge submission steps, listing copy, and store assets.
 ## Version and the new-version notice
 
 - `EXTENSION_VERSION` in `shared/src/extension.ts` is the single source of truth
-  (currently `0.3.0`). The extension build stamps it into `manifest.json`; the client
+  (currently `0.4.0`). The extension build stamps it into `manifest.json`; the client
   guide/landing page read it through `@viberooms/shared`; the server reports it as
   `latestVersion`.
 - The popup footer shows the installed version (read from the running manifest). On every
@@ -107,18 +107,24 @@ Netflix needs no setup. For any other http(s) site, the user opts in per site:
    the browser asks you to confirm access to that site only. The prompt normally
    closes the popup.
 3. Once you confirm, the background worker registers the bundled `content.js` for that
-   origin and injects it into any matching open tabs, so the overlay appears without a
-   reload. Future loads pick it up automatically. The normal pairing UI works
+   origin in all frames and injects it into any matching open tabs, so the overlay appears
+   without a reload. Future loads pick it up automatically. The normal pairing UI works
    unchanged. (If a browser keeps the popup open, the popup performs the same
    registration and injection as a fallback.)
-4. Click **Disable on this site** to unregister the script and drop the permission.
-   Revoking site access from the browser's extension settings is also cleaned up by the
-   background worker (`permissions.onRemoved`). Reload an already-open tab after
-   enabling or disabling so the overlay loads or disappears.
+4. If the page loads its video from an embedded iframe on another origin, the popup's
+   **Embedded player** card lists those player origins. Click **Enable** next to a player
+   to grant that player origin only. Disabling the parent site removes linked player
+   access unless the player was also enabled as its own site.
+5. Click **Disable on this site** to unregister the script and drop the permission (and
+   any linked embedded-player permissions). Revoking site access from the browser's
+   extension settings is also cleaned up by the background worker
+   (`permissions.onRemoved`). Reload an already-open tab after enabling or disabling so
+   the overlay loads or disappears.
 
-The content script runs in the top frame only. Sites that only expose a `<video>`
-inside a cross-origin iframe (or use a non-HTML5 player) won't have a controllable
-player yet; no extra permissions are requested for those frames.
+The watcher covers top-frame light-DOM `<video>`, open shadow roots, same-origin iframes,
+and enabled cross-origin iframe players. Only the top frame mounts the chat overlay; each
+permitted frame runs playback sync for its own player. Closed shadow roots and non-HTML5
+players are not controllable.
 
 ## Permissions
 
@@ -132,7 +138,8 @@ The minimal permission set is:
 - `content_scripts` for `https://www.netflix.com/*` — the built-in Netflix experience.
 - `optional_host_permissions` for `http://*/*` and `https://*/*` — not granted at
   install time. The browser prompts for one origin only when the user clicks
-  **Enable on this site** or submits a site link in the popup.
+  **Enable on this site**, submits a site link in the popup, or enables an embedded
+  player origin.
 
 No remote code is loaded. Chat, pairing, and sync run over a WebSocket from the extension
 background worker to the VibeRooms server.

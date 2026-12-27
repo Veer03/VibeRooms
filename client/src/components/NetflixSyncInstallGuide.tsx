@@ -181,7 +181,11 @@ export default function NetflixSyncInstallGuide({ zipHref }: { zipHref: string }
             Other sites are opt-in: click <strong>Enable on this site</strong> in the popup, or
             paste a link under <strong>Enable a different site…</strong>.
           </p>
-          <p>Your browser asks you to confirm access for that site only.</p>
+          <p>
+            Your browser asks you to confirm access for that site only. Embedded iframe players
+            appear in an <strong>Embedded player</strong> card in the popup to enable that player
+            origin too.
+          </p>
         </div>
       </section>
     </div>

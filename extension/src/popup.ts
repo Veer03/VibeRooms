@@ -1,6 +1,8 @@
 import { formatNetflixCode, isCompleteNetflixCode, normalizeNetflixCode } from './codes';
+import { scanTabEmbeddedPlayers } from './frameScan';
 import {
   disableSiteAccess,
+  enableEmbeddedPlayerAccess,
   enableSiteAccess,
   ensureSiteScript,
   hasSitePermission,
@@ -64,6 +66,9 @@ const otherForm = byId<HTMLFormElement>('site-other-form');
 const siteUrlInput = byId<HTMLInputElement>('site-url');
 const otherSubmit = byId<HTMLButtonElement>('site-other-submit');
 const otherMsg = byId<HTMLParagraphElement>('site-other-msg');
+const embeddedView = byId<HTMLElement>('embedded-view');
+const embeddedList = byId<HTMLDivElement>('embedded-list');
+const embeddedErrorEl = byId<HTMLParagraphElement>('embedded-error');
 
 let port: chrome.runtime.Port | null = null;
 let state: ExtensionPublicState | null = null;
@@ -80,6 +85,12 @@ let siteBusy = false;
 let siteError: string | null = null;
 let otherBusy = false;
 let otherMessage: { text: string; tone: 'info' | 'error' } | null = null;
+
+type EmbeddedPlayerRow = { origin: string; granted: boolean };
+let embeddedPlayers: EmbeddedPlayerRow[] = [];
+let embeddedScan = 0;
+let embeddedBusyOrigin: string | null = null;
+let embeddedError: string | null = null;
 
 function send(message: PortClientMessage): void {
   if (!port) return;
@@ -162,7 +173,7 @@ function renderSite(): void {
     siteStatus.dataset.state = siteState;
     siteHint.textContent =
       siteState === 'enabled'
-        ? 'Overlay on for this site. Reload an open tab if needed.'
+        ? 'Chat and playback sync on for this site. Reload an open tab if needed.'
         : 'Turn on chat and sync for this site only. Reload to remove it from an open tab.';
     siteToggle.textContent = siteBusy
       ? siteState === 'enabled'
@@ -199,6 +210,90 @@ function queryActiveTab(): Promise<chrome.tabs.Tab | null> {
   });
 }
 
+function renderEmbedded(): void {
+  const visible =
+    siteState === 'enabled' &&
+    Boolean(siteOrigin) &&
+    !isBuiltinSite(siteOrigin) &&
+    embeddedPlayers.length > 0;
+  embeddedView.hidden = !visible;
+  embeddedErrorEl.textContent = embeddedError ?? '';
+  embeddedErrorEl.hidden = !embeddedError || !visible;
+  embeddedList.replaceChildren();
+  if (!visible) return;
+
+  for (const player of embeddedPlayers) {
+    const row = document.createElement('div');
+    row.className = 'embedded-row';
+    const host = document.createElement('p');
+    host.className = 'embedded-row__host';
+    host.textContent = siteLabel(player.origin);
+    row.appendChild(host);
+
+    if (player.granted) {
+      const pill = document.createElement('span');
+      pill.className = 'site-pill';
+      pill.dataset.state = 'enabled';
+      pill.textContent = 'Enabled';
+      row.appendChild(pill);
+    } else {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'primary embedded-row__btn';
+      const busy = embeddedBusyOrigin === player.origin;
+      button.disabled = embeddedBusyOrigin !== null;
+      button.textContent = busy ? 'Enabling…' : 'Enable';
+      button.addEventListener('click', () => {
+        void enableEmbeddedPlayer(player.origin);
+      });
+      row.appendChild(button);
+    }
+    embeddedList.appendChild(row);
+  }
+}
+
+async function refreshEmbeddedPlayers(): Promise<void> {
+  const token = ++embeddedScan;
+  const eligible =
+    siteState === 'enabled' &&
+    siteTabId !== undefined &&
+    siteOrigin !== null &&
+    !isBuiltinSite(siteOrigin);
+  if (!eligible) {
+    embeddedPlayers = [];
+    embeddedError = null;
+    renderEmbedded();
+    return;
+  }
+
+  const tabId = siteTabId as number;
+  const topOrigin = siteOrigin as string;
+  const origins = await scanTabEmbeddedPlayers(tabId, topOrigin);
+  if (token !== embeddedScan) return;
+  const rows = await Promise.all(
+    origins.map(async (origin) => ({ origin, granted: await hasSitePermission(origin) })),
+  );
+  if (token !== embeddedScan) return;
+  embeddedPlayers = rows;
+  renderEmbedded();
+}
+
+async function enableEmbeddedPlayer(origin: string): Promise<void> {
+  if (embeddedBusyOrigin || !siteOrigin) return;
+  const parentOrigin = siteOrigin;
+  embeddedBusyOrigin = origin;
+  embeddedError = null;
+  renderEmbedded();
+
+  const result = await enableEmbeddedPlayerAccess(origin, {
+    parentOrigin,
+    tabId: siteTabId,
+  });
+  embeddedBusyOrigin = null;
+  if (!result.ok) embeddedError = result.error;
+  await refreshEmbeddedPlayers();
+}
+
 async function refreshSiteState(): Promise<void> {
   const tab = await queryActiveTab();
   siteTabId = typeof tab?.id === 'number' ? tab.id : undefined;
@@ -207,26 +302,20 @@ async function refreshSiteState(): Promise<void> {
 
   if (!origin) {
     siteState = 'unsupported';
-    renderSite();
-    return;
-  }
-  if (isBuiltinSite(origin)) {
+  } else if (isBuiltinSite(origin)) {
     siteState = 'builtin';
-    renderSite();
-    return;
+  } else {
+    const granted = await hasSitePermission(origin);
+    if (!granted) {
+      siteState = 'disabled';
+    } else {
+      const repaired = await ensureSiteScript(origin);
+      if (!repaired.ok && !siteError) siteError = repaired.error;
+      siteState = 'enabled';
+    }
   }
-
-  const granted = await hasSitePermission(origin);
-  if (!granted) {
-    siteState = 'disabled';
-    renderSite();
-    return;
-  }
-
-  const repaired = await ensureSiteScript(origin);
-  if (!repaired.ok && !siteError) siteError = repaired.error;
-  siteState = 'enabled';
   renderSite();
+  void refreshEmbeddedPlayers();
 }
 
 async function toggleSiteAccess(): Promise<void> {
@@ -287,7 +376,7 @@ async function submitOtherSite(event: Event): Promise<void> {
     otherMessage = { text: result.error ?? 'Could not enable that site.', tone: 'error' };
   } else {
     otherMessage = {
-      text: `Enabled for ${siteLabel(origin)}. Open or reload the site to use the overlay.`,
+      text: `Enabled for ${siteLabel(origin)}. Open or reload the site to use chat and sync.`,
       tone: 'info',
     };
     siteUrlInput.value = '';

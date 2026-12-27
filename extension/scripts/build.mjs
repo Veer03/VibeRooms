@@ -108,6 +108,9 @@ Netflix works automatically. For another site, open its page, click the VibeRoom
 icon, and click "Enable on this site" (or paste the site link under "Enable a
 different site..."). Your browser asks you to confirm access to that site only, and
 you can click "Disable on this site" later. Then pair or reload the page as usual.
+If the page hosts its player in an embedded iframe, the popup shows an "Embedded
+player" card - click "Enable" next to the player site and confirm access for that
+origin too. Disabling the parent site removes linked player access.
 `;
 await writeFile(path.join(dist, 'INSTALL.txt'), installNote, 'utf8');
 

@@ -3,8 +3,11 @@ import {
   activateGrantedSite,
   BUILTIN_SITE_ORIGIN,
   disableSiteAccess,
+  EMBEDDED_PLAYERS_STORAGE_KEY,
+  enableEmbeddedPlayerAccess,
   enableSiteAccess,
   ensureSiteScript,
+  forgetSiteAccess,
   hasSitePermission,
   isBuiltinSite,
   parseSiteOrigin,
@@ -24,6 +27,8 @@ type RegisteredScript = {
   js: string[];
   runAt: string;
   persistAcrossSessions: boolean;
+  allFrames?: boolean;
+  matchOriginAsFallback?: boolean;
 };
 
 function flush() {
@@ -32,13 +37,22 @@ function flush() {
 
 function installChromeMock(options: {
   granted?: boolean;
+  grantedOrigins?: string[];
   requestGrant?: boolean;
   removeResult?: boolean;
   lastError?: string | null;
   registered?: RegisteredScript[];
   registerError?: string | null;
+  rejectFallback?: boolean;
   tabs?: Array<{ id?: number; url?: string }>;
+  storage?: Record<string, unknown>;
 }) {
+  const grantedPatterns = new Set<string>();
+  if (options.granted) grantedPatterns.add(sitePermissionPattern('https://example.com'));
+  for (const origin of options.grantedOrigins ?? []) {
+    grantedPatterns.add(sitePermissionPattern(origin));
+  }
+
   const state = {
     granted: options.granted ?? false,
     requestGrant: options.requestGrant ?? true,
@@ -46,10 +60,11 @@ function installChromeMock(options: {
     removeCalls: [] as string[][],
     registerCalls: [] as RegisteredScript[][],
     unregisterCalls: [] as string[],
-    executeCalls: [] as Array<{ tabId: number; files: string[] }>,
+    executeCalls: [] as Array<{ target: { tabId: number; allFrames?: boolean }; files: string[] }>,
     tabQueries: [] as Array<{ url?: string[] }>,
     tabs: [...(options.tabs ?? [])],
     registered: [...(options.registered ?? [])],
+    storage: { ...(options.storage ?? {}) },
     lastError: options.lastError ?? null,
   };
 
@@ -76,16 +91,39 @@ function installChromeMock(options: {
     },
     permissions: {
       contains: (details: { origins: string[] }, callback: (granted: boolean) => void) => {
-        callback(state.granted && details.origins.includes(sitePermissionPattern('https://example.com')));
+        callback(
+          details.origins.every((pattern) => grantedPatterns.has(pattern)),
+        );
       },
       request: (_details: { origins: string[] }, callback: (granted: boolean) => void) => {
+        if (state.requestGrant) {
+          for (const pattern of _details.origins) grantedPatterns.add(pattern);
+          state.granted = true;
+        }
         callback(state.requestGrant);
-        if (state.requestGrant) state.granted = true;
       },
       remove: (details: { origins: string[] }, callback: (removed: boolean) => void) => {
         state.removeCalls.push(details.origins);
-        if (state.removeResult) state.granted = false;
+        if (state.removeResult) {
+          for (const pattern of details.origins) grantedPatterns.delete(pattern);
+          state.granted = false;
+        }
         callback(state.removeResult);
+      },
+    },
+    storage: {
+      local: {
+        get: (key: string, callback: (items: Record<string, unknown>) => void) => {
+          callback({ [key]: state.storage[key] });
+        },
+        set: (items: Record<string, unknown>, callback?: () => void) => {
+          Object.assign(state.storage, items);
+          callback?.();
+        },
+        remove: (keys: string | string[], callback?: () => void) => {
+          for (const key of Array.isArray(keys) ? keys : [keys]) delete state.storage[key];
+          callback?.();
+        },
       },
     },
     scripting: {
@@ -93,11 +131,13 @@ function installChromeMock(options: {
         _filter: Record<string, never>,
         callback: (scripts: RegisteredScript[]) => void,
       ) => {
-        callback(state.registered);
+        callback([...state.registered]);
       },
       registerContentScripts: (scripts: RegisteredScript[], callback?: () => void) => {
         state.registerCalls.push(scripts);
-        if (options.registerError) {
+        if (options.rejectFallback && scripts[0]?.matchOriginAsFallback) {
+          state.lastError = 'Unexpected property: matchOriginAsFallback';
+        } else if (options.registerError) {
           state.lastError = options.registerError;
         } else {
           state.registered.push(...scripts);
@@ -111,12 +151,12 @@ function installChromeMock(options: {
         callback?.();
       },
       executeScript: (
-        injection: { target: { tabId: number }; files: string[] },
+        injection: { target: { tabId: number; allFrames?: boolean }; files: string[] },
         callback?: () => void,
       ) => {
         state.executeCalls.push({
-          tabId: injection.target.tabId,
-          files: injection.files,
+          target: { ...injection.target },
+          files: [...injection.files],
         });
         callback?.();
       },
@@ -217,11 +257,49 @@ describe('site access chrome wrappers', () => {
       js: ['content.js'],
       runAt: 'document_idle',
       persistAcrossSessions: true,
+      allFrames: true,
+      matchOriginAsFallback: true,
     });
 
     const second = await ensureSiteScript('https://example.com');
     expect(second).toEqual({ ok: true, error: null });
     expect(state.registerCalls).toHaveLength(1);
+  });
+
+  it('upgrades an older top-frame-only registration to all frames', async () => {
+    const state = installChromeMock({
+      registered: [
+        {
+          id: siteScriptId('https://example.com'),
+          matches: ['https://example.com/*'],
+          js: ['content.js'],
+          runAt: 'document_idle',
+          persistAcrossSessions: true,
+        },
+      ],
+    });
+    const result = await ensureSiteScript('https://example.com');
+    expect(result).toEqual({ ok: true, error: null });
+    expect(state.unregisterCalls).toEqual([siteScriptId('https://example.com')]);
+    expect(state.registerCalls).toHaveLength(1);
+    expect(state.registerCalls[0]?.[0]).toMatchObject({
+      allFrames: true,
+      matchOriginAsFallback: true,
+    });
+  });
+
+  it('retries without matchOriginAsFallback when the browser rejects it', async () => {
+    const state = installChromeMock({ rejectFallback: true });
+    const result = await ensureSiteScript('https://example.com');
+    expect(result).toEqual({ ok: true, error: null });
+    expect(state.registerCalls).toHaveLength(2);
+    expect(state.registerCalls[0]?.[0]).toMatchObject({
+      allFrames: true,
+      matchOriginAsFallback: true,
+    });
+    expect(state.registerCalls[1]?.[0]).toMatchObject({ allFrames: true });
+    expect(state.registerCalls[1]?.[0]?.matchOriginAsFallback).toBeUndefined();
+    expect(state.registered[0]).toMatchObject({ allFrames: true });
   });
 
   it('activates a newly granted site by registering it and injecting matching open tabs', async () => {
@@ -238,8 +316,29 @@ describe('site access chrome wrappers', () => {
     expect(state.tabQueries).toEqual([{ url: ['https://example.com/*'] }]);
     expect(state.registerCalls).toHaveLength(1);
     expect(state.executeCalls).toEqual([
-      { tabId: 11, files: ['content.js'] },
-      { tabId: 12, files: ['content.js'] },
+      { target: { tabId: 11, allFrames: true }, files: ['content.js'] },
+      { target: { tabId: 12, allFrames: true }, files: ['content.js'] },
+    ]);
+  });
+
+  it('injects into open parent tabs when an embedded player permission is granted', async () => {
+    const state = installChromeMock({
+      storage: {
+        [EMBEDDED_PLAYERS_STORAGE_KEY]: { 'https://player.example': ['https://example.com'] },
+      },
+      tabs: [
+        { id: 31, url: 'https://example.com/watch' },
+        { id: 32, url: 'https://other.example/' },
+      ],
+    });
+    const result = await activateGrantedSite('https://player.example');
+    expect(result).toEqual({ ok: true, error: null });
+    expect(state.tabQueries).toEqual([
+      { url: ['https://player.example/*'] },
+      { url: ['https://example.com/*'] },
+    ]);
+    expect(state.executeCalls).toEqual([
+      { target: { tabId: 31, allFrames: true }, files: ['content.js'] },
     ]);
   });
 
@@ -261,7 +360,9 @@ describe('site access chrome wrappers', () => {
     });
     expect(result).toEqual({ ok: true, error: null });
     expect(state.registerCalls).toHaveLength(1);
-    expect(state.executeCalls).toEqual([{ tabId: 7, files: ['content.js'] }]);
+    expect(state.executeCalls).toEqual([
+      { target: { tabId: 7, allFrames: true }, files: ['content.js'] },
+    ]);
   });
 
   it('does not inject when enabling a site other than the current tab', async () => {
@@ -312,9 +413,149 @@ describe('site access chrome wrappers', () => {
 
   it('ignores an already-missing permission when disabling', async () => {
     const state = installChromeMock({ granted: false, removeResult: false });
-    const result = await disableSiteAccess('https://example.com');
+    const result: SiteActionResult = await disableSiteAccess('https://example.com');
     expect(result).toEqual({ ok: true, error: null });
     expect(state.unregisterCalls).toHaveLength(1);
+  });
+
+  it('enables an embedded player origin with all-frames access and injects it', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com'],
+    });
+    const result = await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 9,
+    });
+    expect(result).toEqual({ ok: true, error: null });
+    expect(state.registerCalls).toHaveLength(1);
+    expect(state.registerCalls[0]?.[0]).toMatchObject({
+      id: siteScriptId('https://player.example'),
+      matches: ['https://player.example/*'],
+      allFrames: true,
+      matchOriginAsFallback: true,
+    });
+    expect(state.executeCalls).toEqual([
+      { target: { tabId: 9, allFrames: true }, files: ['content.js'] },
+    ]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'https://player.example': ['https://example.com'],
+    });
+  });
+
+  it('drops the link when the embedded player permission is denied', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com'],
+      requestGrant: false,
+    });
+    const result = await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 9,
+    });
+    expect(result.ok).toBe(false);
+    expect(state.registerCalls).toEqual([]);
+    expect(state.executeCalls).toEqual([]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
+  });
+
+  it('rolls back permission and link when registering the embedded player fails', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com'],
+      registerError: 'Invalid match pattern',
+    });
+    const result = await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 9,
+    });
+    expect(result.ok).toBe(false);
+    expect(state.removeCalls).toEqual([['https://player.example/*']]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
+  });
+
+  it('disables linked embedded players when their parent site is disabled', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com'],
+    });
+    await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 9,
+    });
+
+    const result = await disableSiteAccess('https://example.com');
+    expect(result).toEqual({ ok: true, error: null });
+    expect(state.unregisterCalls).toEqual([
+      siteScriptId('https://example.com'),
+      siteScriptId('https://player.example'),
+    ]);
+    expect(state.removeCalls).toEqual([
+      ['https://example.com/*'],
+      ['https://player.example/*'],
+    ]);
+    expect(state.registered).toEqual([]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
+  });
+
+  it('keeps an embedded player that has another parent site', async () => {
+    const state = installChromeMock({
+      grantedOrigins: ['https://example.com', 'https://other.example'],
+    });
+    await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 9,
+    });
+    await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://other.example',
+      tabId: 10,
+    });
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'https://player.example': ['https://example.com', 'https://other.example'],
+    });
+
+    await disableSiteAccess('https://example.com');
+    expect(state.registered.some((script) => script.id === siteScriptId('https://player.example'))).toBe(
+      true,
+    );
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({
+      'https://player.example': ['https://other.example'],
+    });
+
+    await disableSiteAccess('https://other.example');
+    expect(state.registered).toEqual([]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
+  });
+
+  it('keeps an independently enabled player when its parent site is disabled', async () => {
+    const state = installChromeMock({ granted: false });
+    const direct = await enableSiteAccess('https://player.example');
+    expect(direct).toEqual({ ok: true, error: null });
+
+    const embedded = await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 1,
+    });
+    expect(embedded).toEqual({ ok: true, error: null });
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY] ?? {}).toEqual({});
+
+    await disableSiteAccess('https://example.com');
+    expect(
+      state.registered.some((script) => script.id === siteScriptId('https://player.example')),
+    ).toBe(true);
+    expect(state.removeCalls).toEqual([['https://example.com/*']]);
+  });
+
+  it('cleans up linked player scripts when the parent permission is revoked externally', async () => {
+    const state = installChromeMock({ grantedOrigins: ['https://example.com'] });
+    await enableEmbeddedPlayerAccess('https://player.example', {
+      parentOrigin: 'https://example.com',
+      tabId: 9,
+    });
+    const result = await forgetSiteAccess('https://example.com');
+    expect(result).toEqual({ ok: true, error: null });
+    expect(state.unregisterCalls).toEqual([
+      siteScriptId('https://example.com'),
+      siteScriptId('https://player.example'),
+    ]);
+    expect(state.removeCalls).toEqual([['https://player.example/*']]);
+    expect(state.storage[EMBEDDED_PLAYERS_STORAGE_KEY]).toEqual({});
   });
 
   it('lets async callbacks settle in tests', async () => {

@@ -61,7 +61,7 @@ export const LEGAL_DOCS: Record<LegalSlug, LegalDoc> = {
           'When paired, it sends your token, chat messages, and playback state (play, pause, seek, position) to the VibeRooms server over a WebSocket.',
         ],
         bullets: [
-          'Works automatically on netflix.com. Other sites run only after you click Enable on this site.',
+          'Works automatically on netflix.com. Other sites and embedded iframe player origins run only after you click Enable on this site or Enable in the Embedded player card; disabling the parent site removes linked player access.',
           'Only finds the video player and shows the chat and sync overlay.',
           'Never reads passwords, saves account details, or tracks browsing history.',
           'Loads no remote code and sends data only to your VibeRooms server.',

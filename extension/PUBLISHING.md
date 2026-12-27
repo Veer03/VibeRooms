@@ -26,7 +26,7 @@ trailing slash.
 $env:VIBEROOMS_SERVER_URL = 'https://<your-render-service>.onrender.com'
 npm run build -w @viberooms/extension
 New-Item -ItemType Directory -Force extension/store-assets | Out-Null
-Copy-Item client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.3.0.zip
+Copy-Item client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.4.0.zip
 Remove-Item Env:VIBEROOMS_SERVER_URL
 ```
 
@@ -35,7 +35,7 @@ Remove-Item Env:VIBEROOMS_SERVER_URL
 ```bash
 VIBEROOMS_SERVER_URL='https://<your-render-service>.onrender.com' npm run build -w @viberooms/extension
 mkdir -p extension/store-assets
-cp client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.3.0.zip
+cp client/public/viberooms-netflix-sync.zip extension/store-assets/viberooms-netflix-sync-v0.4.0.zip
 ```
 
 Alternatively, if Vercel already builds with `VITE_SERVER_URL` set, download the deployed ZIP:
@@ -45,7 +45,7 @@ Alternatively, if Vercel already builds with `VITE_SERVER_URL` set, download the
 
 1. Unzip it and open `INSTALL.txt` — the `Server:` line must show your production server.
 2. `background.js` must not contain `localhost:4000` (`Select-String -Path background.js -Pattern 'localhost:4000'` should be empty).
-3. `manifest.json` must show `"version": "0.3.0"` and
+3. `manifest.json` must show `"version": "0.4.0"` and
    `"data_collection_permissions": { "required": ["authenticationInfo", "personalCommunications", "websiteActivity"] }`.
 
 The copy in `extension/store-assets/` is just a saved artifact for upload. Rebuild without
@@ -68,13 +68,13 @@ automatically when you upload a new version.
 3. Complete the developer profile if prompted (name/email; an email is needed for review
    notifications).
 
-### Submit version 0.3.0
+### Submit version 0.4.0
 
 1. In the Developer Hub, click **Submit a New Add-on** (may be labelled **Submit New Add-on**).
 2. Choose **On this site** (listed) — recommended: it gives a public listing, permanent
    install, and automatic updates. (**On your own** gives only a signed file for you to host;
    it still installs permanently.)
-3. Upload `extension/store-assets/viberooms-netflix-sync-v0.3.0.zip`.
+3. Upload `extension/store-assets/viberooms-netflix-sync-v0.4.0.zip`.
 4. If AMO asks about source code / build steps: the extension is built with esbuild (not
    minified). Either link the public GitHub repository with the build command
    `npm run build -w @viberooms/extension`, or upload a source archive:
@@ -100,14 +100,14 @@ automatically when you upload a new version.
    WATCH TOGETHER
    - Play, pause, and seek sync through your private VibeRooms room.
    - Chat and emoji reactions live in the VibeRooms Sync overlay.
-   - Works on Netflix automatically. For another site, open its page, click the extension icon, and choose "Enable on this site" (or paste its link in the popup). You confirm access for that site only and can disable it at any time.
+   - Works on Netflix automatically. For another site, open its page, click the extension icon, and choose "Enable on this site" (or paste its link in the popup). You confirm access for that site only and can disable it at any time. If the player is inside an embedded iframe, the popup's "Embedded player" card lets you enable that player origin too; disabling the parent site removes linked access.
    - Voice stays in the VibeRooms room tab.
    - The popup shows the installed version and tells you when a newer version is ready.
 
    PRIVATE AND LIGHTWEIGHT
    - Works only with private VibeRooms rooms.
    - No VibeRooms account or password.
-   - Requests storage, activeTab, and scripting, plus optional per-site host access only when you enable a site. No remote code, analytics, ads, or data sold to anyone.
+   - Requests storage, activeTab, and scripting, plus optional per-site host access only when you enable a site or embedded player. No remote code, analytics, ads, or data sold to anyone.
 
    Works on desktop/laptop Chrome, Edge, Brave, Opera, and Firefox. Mobile browsers cannot load extensions.
    ```
@@ -121,14 +121,14 @@ automatically when you upload a new version.
 
     - `authenticationInfo` — the one-time pairing code/token that connects the extension to a private VibeRooms room.
     - `personalCommunications` — chat messages and emoji reactions sent in the room.
-    - `websiteActivity` — playback state (play, pause, seek, position) on netflix.com and on sites the user explicitly enables, sent only to the paired VibeRooms server.
+    - `websiteActivity` — playback state (play, pause, seek, position) on netflix.com and on sites and embedded players the user explicitly enables, sent only to the paired VibeRooms server.
 
 11. **Notes to reviewer** (adjust URLs):
 
     ```text
-    To test: open https://<your-vercel-domain>/, create a private room (no account needed) on a desktop-width window, click "Watch night" in the room header, and copy the 8-character pairing code. Open https://www.netflix.com, click the extension toolbar icon, enter the code, and press Pair. Start any video on netflix.com to see the VibeRooms Sync launcher in the bottom-right corner. To test optional site access, open any other https:// page, click the toolbar icon, click "Enable on this site", and confirm the browser prompt for that site only. The prompt may close the popup; once you click Allow, the overlay loads in any matching open tab. Chat and playback sync need a second participant in the same private room.
+    To test: open https://<your-vercel-domain>/, create a private room (no account needed) on a desktop-width window, click "Watch night" in the room header, and copy the 8-character pairing code. Open https://www.netflix.com, click the extension toolbar icon, enter the code, and press Pair. Start any video on netflix.com to see the VibeRooms Sync launcher in the bottom-right corner. To test optional site access, open any other https:// page, click the toolbar icon, click "Enable on this site", and confirm the browser prompt for that site only. The prompt may close the popup; once you click Allow, the overlay loads in any matching open tab. If that page embeds its player from another origin, enable it in the popup's "Embedded player" card (same one-origin prompt). Chat and playback sync need a second participant in the same private room.
 
-    The extension requests storage, activeTab (to read the current tab URL when the popup opens), and scripting (to register the bundled content script on sites the user enables). Host access for other sites is optional and requested one origin at a time only after the user clicks Enable or submits a site link. It loads no remote code and connects only to https://<your-render-service>.onrender.com over WebSocket. Source: <public GitHub URL or "source ZIP attached">. Build: npm run build -w @viberooms/extension.
+    The extension requests storage, activeTab (to read the current tab URL when the popup opens), and scripting (to register the bundled content script on sites and embedded players the user enables). Host access for other sites and embedded players is optional and requested one origin at a time only after the user clicks Enable, submits a site link, or enables an embedded player. It loads no remote code and connects only to https://<your-render-service>.onrender.com over WebSocket. Source: <public GitHub URL or "source ZIP attached">. Build: npm run build -w @viberooms/extension.
     ```
 
 12. **License:** choose your own license (or “All Rights Reserved” if the repo has no LICENSE file).
@@ -160,11 +160,11 @@ automatically when you upload a new version.
    Edge extensions is free; if a checkout or fee screen appears, stop and check before paying.
 3. Complete company/individual details and verification if prompted.
 
-### Submit version 0.3.0
+### Submit version 0.4.0
 
 1. In Partner Center, open **Microsoft Edge** → **Extensions** → **New extension** (or
    **Create new submission**).
-2. **Packages:** upload `extension/store-assets/viberooms-netflix-sync-v0.3.0.zip`.
+2. **Packages:** upload `extension/store-assets/viberooms-netflix-sync-v0.4.0.zip`.
    Edge uses the Chromium MV3 manifest; the Firefox-only `browser_specific_settings` key is
    ignored.
 3. **Properties / Store listing** (labels vary slightly by Partner Center revision):
@@ -196,9 +196,9 @@ automatically when you upload a new version.
    ```text
    storage — keeps the private room pairing token, recent emoji, and the chat panel size so pairing and layout survive browser restarts.
    activeTab — reads the current tab URL when the popup opens so it can offer "Enable on this site" for that page. No browsing history is collected.
-   scripting — registers the bundled content.js script for a site after the user enables it and injects it into the current tab.
+   scripting — registers the bundled content.js script for a site or embedded player after the user enables it and injects it into open matching tabs (all reachable frames).
    netflix.com content script — shows the chat and playback-sync overlay on netflix.com after the user pairs with a private VibeRooms room. Works out of the box.
-   optional host permissions (http/https) — not granted at install. The browser prompt asks for one origin only when the user clicks "Enable on this site" or submits a site link in the popup; users can disable it anytime. No remote code is loaded; all scripts are bundled in the package. Connects only to the user's VibeRooms server.
+   optional host permissions (http/https) — not granted at install. The browser prompt asks for one origin only when the user clicks "Enable on this site", submits a site link in the popup, or enables an embedded player origin; users can disable it anytime. No remote code is loaded; all scripts are bundled in the package. Connects only to the user's VibeRooms server.
    ```
 
    Add the same reviewer test steps as the AMO section (with your URLs).
@@ -251,7 +251,15 @@ Watch in sync with your private VibeRooms room on Netflix or sites you enable �
 
 Use the AMO description block in section 2 above (it works for both stores).
 
-**What’s new / release notes for 0.3.0**
+**What’s new / release notes for 0.4.0**
+
+```text
+- Embedded iframe players now sync: same-origin iframes, open shadow roots, and cross-origin player origins enabled from the popup's "Embedded player" card.
+- Content scripts register for all frames, and the popup scans reachable frames for visible player iframes.
+- Disabling a parent site cleans up linked player permissions; standalone-enabled players stay on. Revoking access from browser settings is cleaned up too.
+```
+
+**Release notes for 0.3.0**
 
 ```text
 - Chat bubbles are grouped by sender: own messages are right-aligned, other members show a colored name once per group, and system lines appear as subtle centered pills.
@@ -271,7 +279,7 @@ Use the AMO description block in section 2 above (it works for both stores).
 - [ ] `npm test` passes.
 - [ ] `npm run build` passes and `client/public/viberooms-netflix-sync.zip` is fresh.
 - [ ] Production ZIP built with `VIBEROOMS_SERVER_URL=https://<your-render-service>.onrender.com`.
-- [ ] `manifest.json` has version `0.3.0`, `activeTab` + `scripting` permissions,
+- [ ] `manifest.json` has version `0.4.0`, `activeTab` + `scripting` permissions,
       `optional_host_permissions` for http/https, and the `data_collection_permissions`
       required list.
 - [ ] `npx --yes web-ext lint --source-dir extension/dist` → 0 errors (2 expected warnings:
@@ -279,7 +287,7 @@ Use the AMO description block in section 2 above (it works for both stores).
       `engine.io-client` fallback).
 - [ ] Privacy policy URL live: `https://<your-vercel-domain>/privacy`.
 - [ ] `extension/store-assets/` logo, screenshots, and promo tile look right.
-- [ ] Store builds uploaded from `extension/store-assets/viberooms-netflix-sync-v0.3.0.zip`.
+- [ ] Store builds uploaded from `extension/store-assets/viberooms-netflix-sync-v0.4.0.zip`.
 - [ ] After approval, send both store URLs back so the guide can link them.
 
 ## 7. After both stores approve
