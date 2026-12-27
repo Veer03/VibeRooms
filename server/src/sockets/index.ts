@@ -15,10 +15,12 @@ export function attachSocketHandlers(
 
     socket.on('time:ping', (payload, ack) => {
       const serverNow = Date.now();
+      const rawT0 = (payload as { t0?: unknown } | null | undefined)?.t0;
+      const t0 = typeof rawT0 === 'number' && Number.isFinite(rawT0) ? rawT0 : 0;
       if (typeof ack === 'function') {
-        ack({ t0: payload.t0, serverNow });
+        ack({ t0, serverNow });
       } else {
-        socket.emit('time:pong', { t0: payload.t0, serverNow });
+        socket.emit('time:pong', { t0, serverNow });
       }
     });
   });

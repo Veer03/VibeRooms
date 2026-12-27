@@ -356,7 +356,14 @@ export function attachRoomHandlers(
       }
 
       const roomId = parsed.data.roomId;
-      const deleted = await registry.delete(roomId);
+      let deleted: boolean;
+      try {
+        deleted = await registry.delete(roomId);
+      } catch (error) {
+        console.error(`[room] could not delete room ${roomId}`, error);
+        ack?.({ ok: false, error: 'Could not delete this room' });
+        return;
+      }
       if (!deleted) {
         ack?.({ ok: false, error: 'Room not found' });
         return;
@@ -901,6 +908,7 @@ export function attachRoomHandlers(
         roomId: parsed.data.roomId,
         guestId,
         nickname: member.nickname,
+        credentialHash: engine.getCredentialHash(guestId),
       });
       ack?.({
         ok: true,
@@ -931,7 +939,16 @@ export function attachRoomHandlers(
         ack?.({ ok: false, error: 'VibeRooms Sync only works in private rooms' });
         return;
       }
-      const joined = joinPairedClient(io, registry, socket, engine, record.roomId, record.guestId, record.nickname);
+      const joined = joinPairedClient(
+        io,
+        registry,
+        socket,
+        engine,
+        record.roomId,
+        record.guestId,
+        record.nickname,
+        record.credentialHash,
+      );
       if (!joined.ok) {
         ack?.({ ok: false, error: joined.error });
         return;
@@ -940,6 +957,8 @@ export function attachRoomHandlers(
         roomId: record.roomId,
         guestId: joined.member.userId,
         nickname: joined.member.nickname,
+        credentialHash:
+          record.credentialHash ?? engine.getCredentialHash(joined.member.userId),
       });
       ack?.({
         ok: true,
@@ -983,6 +1002,7 @@ export function attachRoomHandlers(
         session.roomId,
         session.guestId,
         session.nickname,
+        session.credentialHash,
       );
       if (!joined.ok) {
         netflix.deleteSession(session.token);
@@ -1235,6 +1255,7 @@ function joinPairedClient(
   roomId: string,
   guestId: string,
   nickname: string,
+  credentialHash?: string,
 ): { ok: true; member: ReturnType<RoomEngine['getMembers']>[number]; snapshot: ReturnType<RoomEngine['snapshot']> } | { ok: false; error: string } {
   const data = socket.data as RoomSocketData;
   const previousIdentity = joinedIdentity(data, roomId);
@@ -1242,7 +1263,7 @@ function joinPairedClient(
     leaveRoom(io, registry, socket, roomId);
   }
   const wasMember = engine.getMembers().some((member) => member.userId === guestId);
-  const result = engine.joinPaired({ userId: guestId, nickname });
+  const result = engine.joinPaired({ userId: guestId, nickname, credentialHash });
   if (!result.ok) return { ok: false, error: result.error };
 
   if (!data.joinedRooms) data.joinedRooms = new Map();

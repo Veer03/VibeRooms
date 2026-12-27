@@ -359,16 +359,29 @@ export class RoomEngine {
   joinPaired(params: {
     userId: string;
     nickname: string;
+    /** Stored credential fingerprint carried by the server-side pairing grant. */
+    credentialHash?: string;
     now?: number;
   }): EngineResult<RoomMember> {
     const userId = params.userId.trim();
     const nickname = clampName(params.nickname);
+    const credentialHash = params.credentialHash?.trim() || undefined;
     if (!userId) return { ok: false, error: 'Missing user id' };
     if (!nickname) return { ok: false, error: 'Pick a nickname first' };
     if (this.banned.has(userId)) return { ok: false, error: 'You are banned from this room' };
 
     const existing = this.members.get(userId);
     if (existing) {
+      if (credentialHash) {
+        if (!this.credentials.has(userId)) this.credentials.set(userId, credentialHash);
+        if (
+          this.config.hostId === userId &&
+          !this.config.hostCredentialHash
+        ) {
+          this.config.hostCredentialHash = credentialHash;
+          this.markDirty();
+        }
+      }
       this.emptySince = null;
       if (this.config.hostId === userId) this.hostGraceUntil = null;
       return { ok: true, value: existing };
@@ -382,8 +395,16 @@ export class RoomEngine {
       // An empty room with no host left: the returning paired member is the
       // first person back, so they lead until a real host claim arrives.
       this.config.hostId = userId;
+      this.config.hostCredentialHash = credentialHash ?? null;
       this.hostGraceUntil = null;
       this.markDirty();
+    }
+    if (credentialHash) {
+      this.credentials.set(userId, credentialHash);
+      if (this.config.hostId === userId && !this.config.hostCredentialHash) {
+        this.config.hostCredentialHash = credentialHash;
+        this.markDirty();
+      }
     }
 
     const member: RoomMember = {
@@ -415,6 +436,8 @@ export class RoomEngine {
     this.members.delete(userId);
     this.credentials.delete(userId);
     this.chatTimes.delete(userId);
+    this.addTimes.delete(userId);
+    this.skipVoters.delete(userId);
     this.media.delete(userId);
     if (this.members.size === 0) this.emptySince = now;
     if (this.config.hostId === userId) {
@@ -647,6 +670,16 @@ export class RoomEngine {
 
   skipState(): { votes: number; needed: number } {
     return { votes: this.skipVoters.size, needed: this.skipNeeded() };
+  }
+
+  /** Server-only credential fingerprint for an active member, if known. */
+  getCredentialHash(userId: string): string | undefined {
+    const stored = this.credentials.get(userId);
+    if (stored) return stored;
+    if (this.config.hostId === userId && this.config.hostCredentialHash) {
+      return this.config.hostCredentialHash;
+    }
+    return undefined;
   }
 
   pause(userId: string, now = Date.now()): EngineResult<PlaybackState> {
@@ -1139,6 +1172,8 @@ export class RoomEngine {
     this.members.delete(userId);
     this.credentials.delete(userId);
     this.chatTimes.delete(userId);
+    this.addTimes.delete(userId);
+    this.skipVoters.delete(userId);
     this.media.delete(userId);
     if (this.members.size === 0) this.emptySince = now;
     this.pushMessage({

@@ -176,6 +176,16 @@ describe('room socket handlers', () => {
     expect(state).toBeNull();
   });
 
+  it('answers time:pings safely even with malformed payloads', async () => {
+    const client = await connect();
+    const valid = await ack<{ t0: number; serverNow: number }>(client, 'time:ping', { t0: 12345 });
+    expect(valid.t0).toBe(12345);
+    expect(typeof valid.serverNow).toBe('number');
+
+    const malformed = await ack<{ t0: number; serverNow: number }>(client, 'time:ping', null);
+    expect(malformed).toEqual({ t0: 0, serverNow: expect.any(Number) });
+  });
+
   it('resolves a pasted link and starts synced playback', async () => {
     const room = registry.create({ name: 'Test Room' });
     const client = await connect();
@@ -446,6 +456,25 @@ describe('room socket handlers', () => {
       member.emit('room:delete', { roomId: room.id }, resolve);
     });
     expect(ack).toEqual({ ok: false, error: 'Only the host can delete this room' });
+    expect(registry.get(room.id)).toBeDefined();
+  });
+
+  it('reports a failed room deletion without crashing the server', async () => {
+    const room = registry.create({
+      name: 'Stuck Room',
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const host = await connect();
+    await join(host, room.id, 'guest-a', 'Host');
+    registry.delete = async () => {
+      throw new Error('database unavailable');
+    };
+
+    const reply = await ack<{ ok: boolean; error?: string }>(host, 'room:delete', {
+      roomId: room.id,
+    });
+    expect(reply).toEqual({ ok: false, error: 'Could not delete this room' });
     expect(registry.get(room.id)).toBeDefined();
   });
 
@@ -925,6 +954,42 @@ describe('room socket handlers', () => {
     const returned = await join(host, room.id, 'guest-a', 'Host', 'secret-guest-a');
     expect(returned?.members).toHaveLength(1);
     expect(registry.get(room.id)?.isHost('guest-a')).toBe(true);
+  });
+
+  it('preserves a non-host member secret across a paired-only restore', async () => {
+    const room = registry.create({
+      name: 'Private Room',
+      isPublic: false,
+      hostId: 'guest-a',
+      hostSecret: 'secret-guest-a',
+    });
+    const [host, member, ext] = await Promise.all([connect(), connect(), connect()]);
+    await join(host, room.id, 'guest-a', 'Host');
+    await join(member, room.id, 'guest-b', 'Sam');
+
+    const created = await ack<{ code: string }>(member, 'netflix:code', { roomId: room.id });
+    const paired = await ack<{ ok: boolean; token: string }>(ext, 'netflix:pair', {
+      code: created.code,
+    });
+    expect(paired.ok).toBe(true);
+
+    // Both original sockets leave/close, so only the pairing session remains.
+    member.emit('room:leave', { roomId: room.id });
+    await sleep(40);
+    ext.disconnect();
+    await waitUntil(() => registry.get(room.id)?.getMembers().length === 1);
+
+    const ext2 = await connect();
+    const resumed = await ack<{ ok: boolean; guestId: string }>(ext2, 'netflix:resume', {
+      token: paired.token,
+    });
+    expect(resumed).toMatchObject({ ok: true, guestId: 'guest-b' });
+
+    // The restored identity still belongs to the original secret.
+    const impostor = await connect();
+    await expect(join(impostor, room.id, 'guest-b', 'Sam', 'wrong-secret')).resolves.toBeNull();
+    const returned = await join(member, room.id, 'guest-b', 'Sam', 'secret-guest-b');
+    expect(returned?.members).toHaveLength(2);
   });
 
   it('unpairing the extension leaves the VibeRooms tab as the member and invalidates the token', async () => {

@@ -20,6 +20,8 @@ export type NetflixPairingCode = {
   roomId: string;
   guestId: string;
   nickname: string;
+  /** Server-side credential fingerprint for restoring the guest's identity binding. */
+  credentialHash?: string;
   expiresAt: number;
 };
 
@@ -28,6 +30,8 @@ export type NetflixPairingSession = {
   roomId: string;
   guestId: string;
   nickname: string;
+  /** Server-side credential fingerprint for restoring the guest's identity binding. */
+  credentialHash?: string;
   lastUsedAt: number;
 };
 
@@ -60,7 +64,12 @@ export class NetflixPairingStore {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  createCode(input: { roomId: string; guestId: string; nickname: string }): {
+  createCode(input: {
+    roomId: string;
+    guestId: string;
+    nickname: string;
+    credentialHash?: string;
+  }): {
     code: string;
     expiresAt: number;
   } {
@@ -80,6 +89,7 @@ export class NetflixPairingStore {
       roomId: input.roomId,
       guestId: input.guestId,
       nickname: input.nickname,
+      credentialHash: input.credentialHash,
       expiresAt,
     });
     this.trim(this.codes, MAX_CODES);
@@ -98,7 +108,12 @@ export class NetflixPairingStore {
     return record;
   }
 
-  createSession(input: { roomId: string; guestId: string; nickname: string }): NetflixPairingSession {
+  createSession(input: {
+    roomId: string;
+    guestId: string;
+    nickname: string;
+    credentialHash?: string;
+  }): NetflixPairingSession {
     const now = this.now();
     this.prune(now);
     // One active extension session per guest per room; re-pairing replaces it.
@@ -113,6 +128,7 @@ export class NetflixPairingStore {
       roomId: input.roomId,
       guestId: input.guestId,
       nickname: input.nickname,
+      credentialHash: input.credentialHash,
       lastUsedAt: now,
     };
     this.sessions.set(token, session);

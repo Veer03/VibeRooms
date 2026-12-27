@@ -340,4 +340,56 @@ describe('RoomEngine', () => {
     room.banMember('guest-3', 'host-1');
     expect(room.joinPaired({ userId: 'guest-3', nickname: 'Cara' }).ok).toBe(false);
   });
+
+  it('preserves credential binding when a paired client restores a member or an empty-room host', () => {
+    const hostHash = hashGuestSecret('host-secret');
+    const guestHash = hashGuestSecret('guest-secret');
+    const room = makeRoom({ isPublic: false, maxMembers: 5 });
+    room.join({ userId: 'host-1', nickname: 'Host', credentialHash: hostHash, now: 1 });
+    room.join({ userId: 'guest-2', nickname: 'Sam', credentialHash: guestHash, now: 2 });
+
+    room.leave('host-1', 3);
+    room.leave('guest-2', 4);
+    expect(room.isEmpty()).toBe(true);
+
+    const restoredGuest = room.joinPaired({
+      userId: 'guest-2',
+      nickname: 'Sam',
+      credentialHash: guestHash,
+      now: 5,
+    });
+    expect(restoredGuest.ok).toBe(true);
+    expect(
+      room.join({
+        userId: 'guest-2',
+        nickname: 'Sam',
+        credentialHash: hashGuestSecret('wrong'),
+      }).ok,
+    ).toBe(false);
+    expect(
+      room.join({ userId: 'guest-2', nickname: 'Sam', credentialHash: guestHash }).ok,
+    ).toBe(true);
+
+    // Once the room is empty and host handoff clears the host, a paired
+    // restore must still bind the host to the original secret.
+    room.leave('guest-2', 7);
+    expect(room.resolveHostHandoff(7 + HOST_HANDOFF_GRACE_MS)).toEqual({ action: 'cleared' });
+    const restoredHost = room.joinPaired({
+      userId: 'host-1',
+      nickname: 'Host',
+      credentialHash: hostHash,
+      now: 8,
+    });
+    expect(restoredHost.ok && restoredHost.value.role).toBe('host');
+    expect(
+      room.join({
+        userId: 'host-1',
+        nickname: 'Host',
+        credentialHash: hashGuestSecret('wrong'),
+      }).ok,
+    ).toBe(false);
+    expect(
+      room.join({ userId: 'host-1', nickname: 'Host', credentialHash: hostHash }).ok,
+    ).toBe(true);
+  });
 });

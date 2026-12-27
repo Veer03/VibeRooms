@@ -142,6 +142,21 @@ describe('skip votes, pause, and resume', () => {
     expect(room.skipState().votes).toBe(0);
   });
 
+  it('drops skip votes from members who leave or are removed', () => {
+    const room = makeRoom();
+    room.addSongToQueue({ song, source, addedBy: 'u1', addedByNickname: 'Aman', now: 0 });
+    queueSecond(room);
+
+    expect(room.castSkipVote('u1', 5)).toMatchObject({ ok: true, value: { votes: 1, needed: 2 } });
+    room.leave('u1', 6);
+    expect(room.skipState()).toEqual({ votes: 0, needed: 2 });
+
+    expect(room.castSkipVote('u2', 7)).toMatchObject({ ok: true, value: { votes: 1, needed: 2 } });
+    expect(room.getPlayback().song?.id).toBe('song-1');
+    expect(room.kickMember('u2', 'host', 8).ok).toBe(true);
+    expect(room.skipState()).toEqual({ votes: 0, needed: 1 });
+  });
+
   it('only lets the host pause and resume', () => {
     const room = makeRoom();
     room.addSongToQueue({ song, source, addedBy: 'u1', addedByNickname: 'Aman', now: 1_000 });

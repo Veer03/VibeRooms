@@ -133,7 +133,10 @@ function main(): void {
   document.addEventListener('keydown', onUserGesture, true);
   connectPort();
 
-  window.addEventListener('pagehide', () => {
+  window.addEventListener('pagehide', (event) => {
+    // Keep the overlay and sync state alive when the page enters the
+    // back/forward cache so Back navigation resumes without a reload.
+    if (event.persisted) return;
     destroyed = true;
     if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
     watcher.stop();
