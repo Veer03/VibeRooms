@@ -305,6 +305,33 @@ describe('RoomEngine', () => {
     expect(room.toSnapshot().settings).toMatchObject({ voiceAccess: 'everyone' });
   });
 
+  it('persists when a room became empty and restores that timestamp', () => {
+    const room = makeRoom();
+    room.join({ userId: 'host-1', nickname: 'Host', now: 1 });
+    room.leave('host-1', 10);
+    expect(room.getEmptySince()).toBe(10);
+
+    const snapshot = room.toSnapshot(12);
+    expect(snapshot.emptySince).toBe(10);
+    expect(RoomEngine.fromSnapshot(snapshot, 1_000).getEmptySince()).toBe(10);
+    // Clock skew backwards must not make the room look fresher than now.
+    expect(RoomEngine.fromSnapshot(snapshot, 5).getEmptySince()).toBe(5);
+  });
+
+  it('falls back to savedAt for legacy snapshots and gives occupied snapshots a fresh window', () => {
+    const room = makeRoom();
+    room.join({ userId: 'host-1', nickname: 'Host', now: 1 });
+
+    const occupied = room.toSnapshot(50);
+    expect(occupied.emptySince).toBeNull();
+    expect(RoomEngine.fromSnapshot(occupied, 100).getEmptySince()).toBe(100);
+
+    room.leave('host-1', 60);
+    const legacy = room.toSnapshot(65);
+    delete legacy.emptySince;
+    expect(RoomEngine.fromSnapshot(legacy, 1_000).getEmptySince()).toBe(65);
+  });
+
   it('re-attaches paired companion clients without changing identity or host ownership', () => {
     const hostHash = hashGuestSecret('host-secret');
     const guestHash = hashGuestSecret('guest-secret');

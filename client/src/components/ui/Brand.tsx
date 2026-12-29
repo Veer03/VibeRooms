@@ -21,7 +21,7 @@ export function BrandMark({ className = '' }: { className?: string }) {
 }
 
 type Props = {
-  /** Destination for the wordmark. Pass null when it is decorative (e.g. inside a live room). */
+  /** Destination for the wordmark. Pass null when it is purely decorative. */
   to?: string | null;
   compact?: boolean;
   className?: string;

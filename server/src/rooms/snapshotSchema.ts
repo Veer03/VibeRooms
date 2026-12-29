@@ -294,6 +294,11 @@ export function sanitizeSnapshot(value: unknown): RoomSnapshot | null {
   }
 
   const savedAt = typeof raw.savedAt === 'number' && Number.isFinite(raw.savedAt) ? raw.savedAt : Date.now();
+  let emptySince: number | null | undefined;
+  if (raw.emptySince === null) emptySince = null;
+  else if (typeof raw.emptySince === 'number' && Number.isFinite(raw.emptySince)) {
+    emptySince = raw.emptySince;
+  }
 
   return {
     version: 1,
@@ -307,5 +312,6 @@ export function sanitizeSnapshot(value: unknown): RoomSnapshot | null {
     bannedUsers,
     reports,
     savedAt,
+    ...(emptySince !== undefined ? { emptySince } : {}),
   };
 }

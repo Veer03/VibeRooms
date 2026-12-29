@@ -81,6 +81,57 @@ describe('RoomRegistry', () => {
     expect(registry.get(created.id)).toBeDefined();
   });
 
+  it('does not revive stale empty rooms when a persisted snapshot is loaded', async () => {
+    const store = new MemoryRoomStore();
+    const now = Date.now();
+    const emptyAt = now - 5 * 60 * MINUTE; // left five hours before the server woke
+    const source = new RoomRegistry();
+    const oldRoom = source.create({ name: 'Yo' }, emptyAt - MINUTE);
+    const legacyRoom = source.create({ name: 'Legacy Yo' }, emptyAt - MINUTE);
+    const oldEngine = source.get(oldRoom.id)!;
+    const legacyEngine = source.get(legacyRoom.id)!;
+    for (const engine of [oldEngine, legacyEngine]) {
+      engine.join({ userId: 'host', nickname: 'Host', now: emptyAt - MINUTE });
+      engine.leave('host', emptyAt);
+    }
+    const oldSnapshot = oldEngine.toSnapshot(emptyAt + 2_000);
+    const legacySnapshot = legacyEngine.toSnapshot(emptyAt + 2_000);
+    delete legacySnapshot.emptySince;
+    await store.save(oldSnapshot);
+    await store.save(legacySnapshot);
+
+    const restarted = new RoomRegistry(store);
+    expect(await restarted.load()).toBe(2);
+    // Five hours later (a night-time restart): neither room looks live.
+    expect(restarted.listPublic(now)).toHaveLength(0);
+    expect(restarted.randomPublic(now)).toBeNull();
+    // Direct links still resolve, and cleanup prunes both expired snapshots.
+    expect(restarted.get(oldRoom.id)).toBeDefined();
+    expect(await restarted.pruneEmpty(now, 120 * MINUTE)).toEqual(
+      expect.arrayContaining([oldRoom.id, legacyRoom.id]),
+    );
+    expect(restarted.count()).toBe(0);
+    expect(await store.loadAll()).toHaveLength(0);
+  });
+
+  it('keeps a recently emptied room visible in the lobby after a restart until grace expires', async () => {
+    const store = new MemoryRoomStore();
+    const now = Date.now();
+    const leftAt = now - 2 * MINUTE;
+    const source = new RoomRegistry();
+    const created = source.create({ name: 'Just Left' }, leftAt - 10 * MINUTE);
+    const engine = source.get(created.id)!;
+    engine.join({ userId: 'u1', nickname: 'Aman', now: leftAt - 5 * MINUTE });
+    engine.leave('u1', leftAt);
+    await store.save(engine.toSnapshot(leftAt + 1_000));
+
+    const restarted = new RoomRegistry(store);
+    expect(await restarted.load()).toBe(1);
+    // Two minutes after leaving, the room is still inside the grace window.
+    expect(restarted.listPublic(now).map((room) => room.id)).toEqual([created.id]);
+    expect(restarted.listPublic(leftAt + 5 * MINUTE)).toHaveLength(0);
+  });
+
   it('lists empty rooms again once someone joins and hides them after they leave', () => {
     const registry = new RoomRegistry();
     const room = registry.create({ name: 'Visited Room' }, 0);

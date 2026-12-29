@@ -50,7 +50,8 @@ export function HeadphonesArt({ className = '' }: { className?: string }) {
 /** Headphone band and cups — layered behind the headline so words stay readable. */
 export function HeroPhonesArt({ className = '' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 360 310" fill="none" className={className} aria-hidden="true">
+    // The art spans y=74..302; shift the viewBox so it sits centered vertically.
+    <svg viewBox="0 33 360 310" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id="vr-hero-cup-l" x1="8" y1="176" x2="106" y2="302" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="var(--accent)" />

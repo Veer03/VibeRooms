@@ -246,6 +246,10 @@ test('landing story scrolls to live rooms and the lobby supports create, filter,
   await expect(host.page).toHaveURL(/\/room\/[^/]+$/);
   await expect(host.page.getByText('Connected', { exact: true })).toBeVisible();
 
+  // The room top-bar mark links back to the landing page.
+  await host.page.getByRole('link', { name: 'VibeRooms home' }).click();
+  await expect(host.page).toHaveURL('/');
+
   await host.context.close();
 });
 

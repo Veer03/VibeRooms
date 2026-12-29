@@ -125,4 +125,10 @@ describe('sanitizeSnapshot', () => {
     expect(cleaned?.messages).toHaveLength(50);
     expect(cleaned?.messages[0]?.body).toBe('message 30');
   });
+
+  it('preserves a recorded empty timestamp and ignores malformed values', () => {
+    expect(sanitizeSnapshot({ ...baseSnapshot(), emptySince: 1234 })?.emptySince).toBe(1234);
+    expect(sanitizeSnapshot({ ...baseSnapshot(), emptySince: null })?.emptySince).toBeNull();
+    expect(sanitizeSnapshot({ ...baseSnapshot(), emptySince: 'soon' })?.emptySince).toBeUndefined();
+  });
 });

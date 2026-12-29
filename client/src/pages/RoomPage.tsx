@@ -1055,7 +1055,7 @@ export default function RoomPage() {
         className="site-header relative z-30 flex h-12 shrink-0 items-center gap-2 border-b border-line px-2.5 sm:h-14 sm:gap-3 sm:px-4"
         data-scrolled="false"
       >
-        <Brand to={null} compact />
+        <Brand to="/" compact />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate font-display text-[1rem] font-semibold leading-tight tracking-tight sm:text-[1.05rem]">

@@ -77,6 +77,8 @@ export type RoomSnapshot = {
   bannedUserIds?: string[];
   bannedUsers?: BannedUser[];
   reports?: Report[];
+  /** When the room last became empty, or null if listeners were present at save time. */
+  emptySince?: number | null;
   savedAt: number;
 };
 
@@ -133,6 +135,21 @@ function isMature(song: Song): boolean {
   return MATURE_WORDS.some((word) => haystack.includes(word));
 }
 
+/**
+ * Work out when a restored room became empty so a restart does not reset its
+ * lobby grace window or cleanup TTL. Rooms saved while occupied start empty
+ * from the restart; legacy snapshots without emptySince fall back to savedAt.
+ */
+function restoredEmptySince(snapshot: RoomSnapshot, now: number): number {
+  if (snapshot.emptySince === null) return now;
+  const recorded =
+    typeof snapshot.emptySince === 'number' && Number.isFinite(snapshot.emptySince)
+      ? snapshot.emptySince
+      : snapshot.savedAt;
+  if (!Number.isFinite(recorded)) return now;
+  return Math.min(recorded, now);
+}
+
 export class RoomEngine {
   private readonly config: RoomConfig;
   private readonly members = new Map<string, RoomMember>();
@@ -168,6 +185,7 @@ export class RoomEngine {
   /** Rebuild a room from a persisted snapshot. Playback restarts from the current song. */
   static fromSnapshot(snapshot: RoomSnapshot, now = Date.now()): RoomEngine {
     const room = new RoomEngine(snapshot.config, now);
+    room.emptySince = restoredEmptySince(snapshot, now);
     // Restored rooms start with no listeners. A persisted host gets the usual
     // grace period to reconnect; if nobody reclaims it, the next listener leads.
     room.hostGraceUntil = snapshot.config.hostId ? now + HOST_HANDOFF_GRACE_MS : null;
@@ -226,6 +244,7 @@ export class RoomEngine {
       bannedUserIds: [...this.banned.keys()],
       bannedUsers: this.getBans(),
       reports: this.getReports(),
+      emptySince: this.emptySince,
       savedAt: now,
     };
   }
